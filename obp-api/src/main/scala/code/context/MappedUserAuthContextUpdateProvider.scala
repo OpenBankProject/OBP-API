@@ -42,7 +42,6 @@ import net.liftweb.common.{Box, Empty, Failure, Full}
 import net.liftweb.util.Helpers
 import net.liftweb.util.Helpers.tryo
 
-import scala.compat.Platform
 import scala.concurrent.Future
 
 /** One user-auth-context-update row, standing in for the Lift entity in return types. */
@@ -158,7 +157,7 @@ object MappedUserAuthContextUpdateProvider extends UserAuthContextUpdateProvider
 
   private def processUacAnswer(consent: UserAuthContextUpdateRow, challenge: String, consentId: String): Box[UserAuthContextUpdate] = {
     val expiredDateTime: Long = consent.createdAt.getTime + Helpers.seconds(APIUtil.userAuthContextUpdateRequestChallengeTtl)
-    if (expiredDateTime <= Platform.currentTime) {
+    if (expiredDateTime <= System.currentTimeMillis()) {
       Failure(s"${ErrorMessages.OneTimePasswordExpired} Current expiration time is ${APIUtil.userAuthContextUpdateRequestChallengeTtl} seconds")
     } else {
       consent.status match {

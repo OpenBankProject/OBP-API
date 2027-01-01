@@ -1,5 +1,6 @@
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.{APIUtil, DoobieUtil}
 import doobie.implicits._
 import doobie.implicits.javasql._
@@ -60,10 +61,10 @@ class PolicyStatisticsEndpointTest extends V600ServerSetup {
     Scenario("anonymous access is 401, and a user without the Role gets 403", ApiEndpoint, VersionOfApi) {
       val anonymous = makeGetRequest(policyStatistics.GET)
       anonymous.code should equal(401)
-      anonymous.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      anonymous.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
       val noRole = makeGetRequest(policyStatistics.GET <@ (user1))
       noRole.code should equal(403)
-      noRole.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetPolicyStatistics)
+      noRole.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetPolicyStatistics)
     }
 
     Scenario("a badly formed month, months in the wrong order, or a range over 24 months is refused with 400", ApiEndpoint, VersionOfApi) {
@@ -75,7 +76,7 @@ class PolicyStatisticsEndpointTest extends V600ServerSetup {
         )) {
           val response = makeGetRequest(policyStatistics.GET <@ (user1) <<? params)
           response.code should equal(400)
-          response.body.extract[ErrorMessage].message should equal(InvalidPolicyStatisticsMonths)
+          response.body.extractAs[ErrorMessage].message should equal(InvalidPolicyStatisticsMonths)
         }
       }
     }
@@ -113,7 +114,7 @@ class PolicyStatisticsEndpointTest extends V600ServerSetup {
         val response = withRole(makeGetRequest(policyStatistics.GET <@ (user1) <<?
           List("from_month" -> testMonth, "to_month" -> testMonth)))
         response.code should equal(200)
-        val statistics = response.body.extract[PolicyStatisticsJsonV700]
+        val statistics = response.body.extractAs[PolicyStatisticsJsonV700]
         statistics.minimum_group_size should equal(PolicyStatistics.DefaultMinimumGroupSize)
 
         Then("the ten calls to getBanks are one group under their licence type and the endpoint's first tag")

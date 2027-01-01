@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
@@ -229,7 +230,7 @@ class DynamicEntityTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
 
       {
         When(s"We make a request $ApiEndpoint2 v4.0.0")
@@ -238,7 +239,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 401")
         response400.code should equal(401)
         And("error should be " + AuthenticatedUserIsRequired)
-        response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
       }
 
       {
@@ -248,7 +249,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 401")
         response400.code should equal(401)
         And("error should be " + AuthenticatedUserIsRequired)
-        response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+        response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
       }
 
       {
@@ -258,7 +259,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 401")
         response400.code should equal(401)
         And("error should be " + AuthenticatedUserIsRequired)
-        response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+        response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
       }
     }
 
@@ -269,7 +270,7 @@ class DynamicEntityTest extends V400ServerSetup {
       Then("We should get a 403")
       response400.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateDynamicEntityDefinition)
-      response400.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanCreateDynamicEntityDefinition)
+      response400.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + CanCreateDynamicEntityDefinition)
 
       {
         When(s"We make a request $ApiEndpoint2 v4.0.0")
@@ -278,7 +279,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 403")
         response400.code should equal(403)
         And("error should be " + UserHasMissingRoles + CanUpdateDynamicEntityDefinition)
-        response400.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanUpdateDynamicEntityDefinition)
+        response400.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + CanUpdateDynamicEntityDefinition)
       }
 
       {
@@ -288,7 +289,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 403")
         response400.code should equal(403)
         And("error should be " + UserHasMissingRoles + CanGetDynamicEntityDefinitions)
-        response400.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanGetDynamicEntityDefinitions)
+        response400.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + CanGetDynamicEntityDefinitions)
       }
 
       {
@@ -298,7 +299,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 403")
         response400.code should equal(403)
         And("error should be " + UserHasMissingRoles + CanDeleteDynamicEntityDefinition)
-        response400.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanDeleteDynamicEntityDefinition)
+        response400.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + CanDeleteDynamicEntityDefinition)
       }
     }
 
@@ -316,7 +317,7 @@ class DynamicEntityTest extends V400ServerSetup {
       val response400User2 = makePostRequest(request400User2, write(rightEntity))
       Then("We should get a 400")
       response400User2.code should equal(400)
-      val errorMessage = response400User2.body.extract[ErrorMessage].message
+      val errorMessage = response400User2.body.extractAs[ErrorMessage].message
       errorMessage contains DynamicEntityNameAlreadyExists should be (true)
     }
     
@@ -328,7 +329,7 @@ class DynamicEntityTest extends V400ServerSetup {
       val response400User2 = makePostRequest(request400User2, write(wrongRootEntity))
       Then("We should get a 400")
       response400User2.code should equal(400)
-      val errorMessage = response400User2.body.extract[ErrorMessage].message
+      val errorMessage = response400User2.body.extractAs[ErrorMessage].message
       errorMessage contains DynamicEntityInstanceValidateFail should be (true)
       errorMessage contains "The Json root object should have exactly one entity field" should be (true)
     }
@@ -341,7 +342,7 @@ class DynamicEntityTest extends V400ServerSetup {
       val response400User2 = makePostRequest(request400User2, write(wrongRootEntity2))
       Then("We should get a 400")
       response400User2.code should equal(400)
-      val errorMessage = response400User2.body.extract[ErrorMessage].message
+      val errorMessage = response400User2.body.extractAs[ErrorMessage].message
       errorMessage contains DynamicEntityInstanceValidateFail should be (true)
       errorMessage contains "The Json root object should have exactly one entity field" should be (true)
     }
@@ -392,7 +393,7 @@ class DynamicEntityTest extends V400ServerSetup {
         val response404 = makePutRequest(request404, compactRender(updateRequest))
         Then("We should get a 404")
         response404.code should equal(404)
-        response404.body.extract[ErrorMessage].message should startWith (DynamicEntityNotFoundByDynamicEntityId)
+        response404.body.extractAs[ErrorMessage].message should startWith (DynamicEntityNotFoundByDynamicEntityId)
       }
 
       {
@@ -402,7 +403,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
+        response400.body.extractAs[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
       }
 
       {
@@ -412,7 +413,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
+        response400.body.extractAs[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
       }
 
       {
@@ -422,7 +423,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
+        response400.body.extractAs[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
       }
 
       Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, CanGetDynamicEntityDefinitions.toString)
@@ -468,7 +469,7 @@ class DynamicEntityTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
 
       {
         When("We make a request v4.0.0")
@@ -477,7 +478,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 401")
         response400.code should equal(401)
         And("error should be " + AuthenticatedUserIsRequired)
-        response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+        response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
       }
 
       {
@@ -487,7 +488,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 401")
         response400.code should equal(401)
         And("error should be " + AuthenticatedUserIsRequired)
-        response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+        response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
       }
 
       {
@@ -497,7 +498,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 401")
         response400.code should equal(401)
         And("error should be " + AuthenticatedUserIsRequired)
-        response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+        response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
       }
 
 
@@ -508,8 +509,8 @@ class DynamicEntityTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(rightEntity))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message contains UserHasMissingRoles should be (true)
-      response400.body.extract[ErrorMessage].message contains CanCreateDynamicEntityDefinition.toString() should be (true)
+      response400.body.extractAs[ErrorMessage].message contains UserHasMissingRoles should be (true)
+      response400.body.extractAs[ErrorMessage].message contains CanCreateDynamicEntityDefinition.toString() should be (true)
 
 
       {
@@ -518,8 +519,8 @@ class DynamicEntityTest extends V400ServerSetup {
         val response400 = makePutRequest(request400, write(rightEntity))
         Then("We should get a 403")
         response400.code should equal(403)
-        response400.body.extract[ErrorMessage].message contains UserHasMissingRoles should be (true)
-        response400.body.extract[ErrorMessage].message contains CanUpdateDynamicEntityDefinition.toString() should be (true)
+        response400.body.extractAs[ErrorMessage].message contains UserHasMissingRoles should be (true)
+        response400.body.extractAs[ErrorMessage].message contains CanUpdateDynamicEntityDefinition.toString() should be (true)
       }
 
       {
@@ -528,8 +529,8 @@ class DynamicEntityTest extends V400ServerSetup {
         val response400 = makeGetRequest(request400)
         Then("We should get a 403")
         response400.code should equal(403)
-        response400.body.extract[ErrorMessage].message contains UserHasMissingRoles should be (true)
-        response400.body.extract[ErrorMessage].message contains CanGetDynamicEntityDefinitions.toString() should be (true)
+        response400.body.extractAs[ErrorMessage].message contains UserHasMissingRoles should be (true)
+        response400.body.extractAs[ErrorMessage].message contains CanGetDynamicEntityDefinitions.toString() should be (true)
       }
 
       {
@@ -538,8 +539,8 @@ class DynamicEntityTest extends V400ServerSetup {
         val response400 = makeDeleteRequest(request400)
         Then("We should get a 403")
         response400.code should equal(403)
-        response400.body.extract[ErrorMessage].message contains UserHasMissingRoles should be (true)
-        response400.body.extract[ErrorMessage].message contains CanDeleteDynamicEntityDefinition.toString() should be (true)
+        response400.body.extractAs[ErrorMessage].message contains UserHasMissingRoles should be (true)
+        response400.body.extractAs[ErrorMessage].message contains CanDeleteDynamicEntityDefinition.toString() should be (true)
       }
 
     }
@@ -556,7 +557,7 @@ class DynamicEntityTest extends V400ServerSetup {
       val response400User2BankLevel = makePostRequest(request400User2BankLevel, write(rightEntity))
       Then("We should get a 400")
       response400User2BankLevel.code should equal(400)
-      val errorMessageBankLevel = response400User2BankLevel.body.extract[ErrorMessage].message
+      val errorMessageBankLevel = response400User2BankLevel.body.extractAs[ErrorMessage].message
       errorMessageBankLevel contains DynamicEntityNameAlreadyExists should be (true)
     }
 
@@ -629,7 +630,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 403")
         responseGet.code should equal(403)
         And("error should be " + UserHasMissingRoles + CanGetDynamicEntityDefinitions)
-        val errorMessage = responseGet.body.extract[ErrorMessage].message
+        val errorMessage = responseGet.body.extractAs[ErrorMessage].message
         errorMessage contains UserHasMissingRoles should be (true)
         errorMessage contains CanGetDynamicEntityDefinitions.toString() should be (true)
         //we grant the role and try it again.
@@ -668,7 +669,7 @@ class DynamicEntityTest extends V400ServerSetup {
         val response404 = makePutRequest(request404, compactRender(updateRequest))
         Then("We should get a 404")
         response404.code should equal(404)
-        response404.body.extract[ErrorMessage].message should startWith (DynamicEntityNotFoundByDynamicEntityId)
+        response404.body.extractAs[ErrorMessage].message should startWith (DynamicEntityNotFoundByDynamicEntityId)
       }
 
       {
@@ -678,7 +679,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
+        response400.body.extractAs[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
       }
 
       {
@@ -688,7 +689,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
+        response400.body.extractAs[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
       }
 
       {
@@ -698,7 +699,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
+        response400.body.extractAs[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
       }
 
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanCreateDynamicEntityDefinition.toString)
@@ -734,21 +735,21 @@ class DynamicEntityTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
 
       val request400Put = (v4_0_0_Request / "my" / "dynamic-entities" / dynamicEntityId).PUT
       val response400Put = makePutRequest(request400Put, write(rightEntity))
       Then("We should get a 401")
       response400Put.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400Put.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400Put.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
 
       val request400Delete = (v4_0_0_Request / "my" / "dynamic-entities" / dynamicEntityId).DELETE
       val response400Delete = makeDeleteRequest(request400Delete)
       Then("We should get a 401")
       response400Delete.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400Delete.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400Delete.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
 
     Scenario("Test the CRUD Success cases ", ApiEndpoint1, ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
@@ -818,7 +819,7 @@ class DynamicEntityTest extends V400ServerSetup {
         val response404 = makePutRequest(request404, compactRender(updateRequest))
         Then("We should get a 404")
         response404.code should equal(400)
-        response404.body.extract[ErrorMessage].message should startWith (InvalidMyDynamicEntityUser)
+        response404.body.extractAs[ErrorMessage].message should startWith (InvalidMyDynamicEntityUser)
       }
 
       {
@@ -828,7 +829,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
+        response400.body.extractAs[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
       }
 
       {
@@ -838,7 +839,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
+        response400.body.extractAs[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
       }
 
       {
@@ -848,7 +849,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
+        response400.body.extractAs[ErrorMessage].message should startWith (DynamicEntityInstanceValidateFail)
       }
 
       {
@@ -858,7 +859,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (InvalidMyDynamicEntityUser)
+        response400.body.extractAs[ErrorMessage].message should startWith (InvalidMyDynamicEntityUser)
       }
 
       When(s"We make a $ApiEndpoint5 request" )
@@ -894,7 +895,7 @@ class DynamicEntityTest extends V400ServerSetup {
         Then("We should get a 400")
 
         response400.code should equal(400)
-        response400.body.extract[ErrorMessage].message should startWith (InvalidMyDynamicEntityUser)
+        response400.body.extractAs[ErrorMessage].message should startWith (InvalidMyDynamicEntityUser)
       }
 
       {
@@ -944,7 +945,7 @@ class DynamicEntityTest extends V400ServerSetup {
       val requestDelete = (v4_0_0_Request / "my" / "dynamic-entities" / dynamicEntityId).DELETE <@(user2)
       val responseDelete = makeDeleteRequest(requestDelete)
       responseDelete.code should equal(400)
-      responseDelete.body.extract[ErrorMessage].message should startWith (InvalidMyDynamicEntityUser)
+      responseDelete.body.extractAs[ErrorMessage].message should startWith (InvalidMyDynamicEntityUser)
 
       And("user1 still sees it as their own")
       val requestGet = (v4_0_0_Request / "my" / "dynamic-entities").GET <@(user1)
@@ -1211,36 +1212,36 @@ class DynamicEntityTest extends V400ServerSetup {
           // application/json, not http4s' default text/plain.
           responseCreateFoobar.headers.map(_.get("Content-Type")).getOrElse("").toLowerCase should include("application/json")
           And("error should be " + UserHasMissingRoles)
-          responseCreateFoobar.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
-          responseCreateFoobar.body.extract[ErrorMessage].message contains ("CanCreateDynamicEntityRecord_FooBar") should be (true)
+          responseCreateFoobar.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseCreateFoobar.body.extractAs[ErrorMessage].message contains ("CanCreateDynamicEntityRecord_FooBar") should be (true)
 
           val requestGetFoobars = (dynamicEntity_Request / "FooBar").GET <@(user2)
           val responseGetFoobars = makeGetRequest(requestGetFoobars)
           responseGetFoobars.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseGetFoobars.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
-          responseGetFoobars.body.extract[ErrorMessage].message contains ("CanGetDynamicEntityRecord_FooBar") should be (true)
+          responseGetFoobars.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseGetFoobars.body.extractAs[ErrorMessage].message contains ("CanGetDynamicEntityRecord_FooBar") should be (true)
 
           val requestGetFoobar = (dynamicEntity_Request / "FooBar" / dynamicEntityId ).GET <@(user2)
           val responseGetFoobar = makeGetRequest(requestGetFoobar)
           responseGetFoobar.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseGetFoobar.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
-          responseGetFoobar.body.extract[ErrorMessage].message contains ("CanGetDynamicEntityRecord_FooBar") should be (true)
+          responseGetFoobar.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseGetFoobar.body.extractAs[ErrorMessage].message contains ("CanGetDynamicEntityRecord_FooBar") should be (true)
 
           val requestUpdateFoobar = (dynamicEntity_Request / "FooBar" / dynamicEntityId).PUT <@(user2)
           val responseUpdateFoobar = makePutRequest(requestUpdateFoobar, write(foobarUpdateObject))
           responseUpdateFoobar.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseUpdateFoobar.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
-          responseUpdateFoobar.body.extract[ErrorMessage].message contains ("CanUpdateDynamicEntityRecord_FooBar") should be (true)
+          responseUpdateFoobar.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseUpdateFoobar.body.extractAs[ErrorMessage].message contains ("CanUpdateDynamicEntityRecord_FooBar") should be (true)
 
           val requestDeleteFoobar = (dynamicEntity_Request / "FooBar" / dynamicEntityId ).DELETE <@(user2)
           val responseDeleteFoobar = makeDeleteRequest(requestDeleteFoobar)
           responseDeleteFoobar.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseDeleteFoobar.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
-          responseDeleteFoobar.body.extract[ErrorMessage].message contains ("CanDeleteDynamicEntityRecord_FooBar") should be (true)
+          responseDeleteFoobar.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseDeleteFoobar.body.extractAs[ErrorMessage].message contains ("CanDeleteDynamicEntityRecord_FooBar") should be (true)
         }
 
         {
@@ -1317,37 +1318,37 @@ class DynamicEntityTest extends V400ServerSetup {
           val responseCreateFoobar = makePostRequest(requestCreateFoobar, write(foobarObject))
           responseCreateFoobar.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseCreateFoobar.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
-          responseCreateFoobar.body.extract[ErrorMessage].message contains ("CanCreateDynamicEntityRecord_FooBar") should be (true)
+          responseCreateFoobar.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseCreateFoobar.body.extractAs[ErrorMessage].message contains ("CanCreateDynamicEntityRecord_FooBar") should be (true)
 
           val requestGetFoobars = (dynamicEntity_Request /"banks"/ testBankId1.value / "FooBar").GET <@(user2)
           val responseGetFoobars = makeGetRequest(requestGetFoobars)
           responseGetFoobars.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseGetFoobars.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
-          responseGetFoobars.body.extract[ErrorMessage].message contains ("CanGetDynamicEntityRecord_FooBar") should be (true)
+          responseGetFoobars.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseGetFoobars.body.extractAs[ErrorMessage].message contains ("CanGetDynamicEntityRecord_FooBar") should be (true)
           
 
           val requestGetFoobar = (dynamicEntity_Request / "banks"/ testBankId1.value / "FooBar" / dynamicEntityId ).GET <@(user2)
           val responseGetFoobar = makeGetRequest(requestGetFoobar)
           responseGetFoobar.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseGetFoobar.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
-          responseGetFoobar.body.extract[ErrorMessage].message contains ("CanGetDynamicEntityRecord_FooBar") should be (true)
+          responseGetFoobar.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseGetFoobar.body.extractAs[ErrorMessage].message contains ("CanGetDynamicEntityRecord_FooBar") should be (true)
 
           val requestUpdateFoobar = (dynamicEntity_Request / "banks"/ testBankId1.value /"FooBar" / dynamicEntityId).PUT <@(user2)
           val responseUpdateFoobar = makePutRequest(requestUpdateFoobar, write(foobarUpdateObject))
           responseUpdateFoobar.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseUpdateFoobar.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
-          responseUpdateFoobar.body.extract[ErrorMessage].message contains ("CanUpdateDynamicEntityRecord_FooBar") should be (true)
+          responseUpdateFoobar.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseUpdateFoobar.body.extractAs[ErrorMessage].message contains ("CanUpdateDynamicEntityRecord_FooBar") should be (true)
 
           val requestDeleteFoobar = (dynamicEntity_Request / "banks"/ testBankId1.value /"FooBar" / dynamicEntityId ).DELETE <@(user2)
           val responseDeleteFoobar = makeDeleteRequest(requestDeleteFoobar)
           responseDeleteFoobar.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseDeleteFoobar.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
-          responseDeleteFoobar.body.extract[ErrorMessage].message contains ("CanDeleteDynamicEntityRecord_FooBar") should be (true)
+          responseDeleteFoobar.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseDeleteFoobar.body.extractAs[ErrorMessage].message contains ("CanDeleteDynamicEntityRecord_FooBar") should be (true)
         }
         
         {
@@ -1423,7 +1424,7 @@ class DynamicEntityTest extends V400ServerSetup {
           val responseCreateFoobarUser2 = makeGetRequest(requestCreateFoobarUser2)
           responseCreateFoobarUser2.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseCreateFoobarUser2.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseCreateFoobarUser2.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
         }
 
         Then("we grant user2 can get FooBar role, user2 can get the foobar records. ")
@@ -1437,7 +1438,7 @@ class DynamicEntityTest extends V400ServerSetup {
           val request400 = (v4_0_0_Request / "management" / "system-dynamic-entities" / dynamicEntityId).DELETE <@(user1)
           val response400 = makeDeleteRequest(request400)
           response400.code should equal(400)
-          response400.body.extract[ErrorMessage].message contains (DynamicEntityOperationNotAllowed) should be (true)
+          response400.body.extractAs[ErrorMessage].message contains (DynamicEntityOperationNotAllowed) should be (true)
         }
 
         Then("user1 delete the FooBar data first")
@@ -1466,7 +1467,7 @@ class DynamicEntityTest extends V400ServerSetup {
         val responseCreateFoobarUser1 = makePostRequest(requestCreateFoobarUser1, write(foobarObject))
         responseCreateFoobarUser1.code should equal(403)
         And("error should be " + UserHasMissingRoles)
-        responseCreateFoobarUser1.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+        responseCreateFoobarUser1.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
       }
 
       Then("we test the bank level")
@@ -1490,7 +1491,7 @@ class DynamicEntityTest extends V400ServerSetup {
           val responseCreateFoobarUser2 = makeGetRequest(requestCreateFoobarUser2)
           responseCreateFoobarUser2.code should equal(403)
           And("error should be " + UserHasMissingRoles)
-          responseCreateFoobarUser2.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+          responseCreateFoobarUser2.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
         }
         {
           Then("we grant user2 can get FooBar role ")
@@ -1526,7 +1527,7 @@ class DynamicEntityTest extends V400ServerSetup {
         val responseCreateFoobarUser1 = makePostRequest(requestCreateFoobarUser1, write(foobarObject))
         responseCreateFoobarUser1.code should equal(403)
         And("error should be " + UserHasMissingRoles)
-        responseCreateFoobarUser1.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+        responseCreateFoobarUser1.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
 
       }
 
@@ -1581,25 +1582,25 @@ class DynamicEntityTest extends V400ServerSetup {
       val responseCreateFoobarUser2 = makePostRequest(requestCreateFoobarUser2, write(foobarObject))
       responseCreateFoobarUser2.code should equal(403)
       And("error should be " + UserHasMissingRoles)
-      responseCreateFoobarUser2.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+      responseCreateFoobarUser2.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
 
       val requestGetFoobarsUser2 = (dynamicEntity_Request / "FooBar").GET <@(user2)
       val responseGetFoobarsUser2 = makeGetRequest(requestGetFoobarsUser2)
       responseGetFoobarsUser2.code should equal(403)
       And("error should be " + UserHasMissingRoles)
-      responseGetFoobarsUser2.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+      responseGetFoobarsUser2.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
 
       val requestGetFoobarUser2 = (dynamicEntity_Request / "FooBar" / dynamicEntityId ).GET <@(user2)
       val responseGetFoobarUser2 = makeGetRequest(requestGetFoobarUser2)
       responseGetFoobarUser2.code should equal(403)
       And("error should be " + UserHasMissingRoles)
-      responseGetFoobarUser2.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+      responseGetFoobarUser2.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
 
       val requestUpdateFoobarUser2 = (dynamicEntity_Request / "FooBar" / dynamicEntityId).PUT <@(user2)
       val responseUpdateFoobarUser2 = makePutRequest(requestUpdateFoobarUser2, write(foobarUpdateObject))
       responseUpdateFoobarUser2.code should equal(403)
       And("error should be " + UserHasMissingRoles)
-      responseUpdateFoobarUser2.body.extract[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
+      responseUpdateFoobarUser2.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) should be (true)
 
       val requestDeleteFoobarUser2 = (dynamicEntity_Request / "FooBar" / dynamicEntityId ).DELETE <@(user2)
       val responseDeleteFoobarUser2 = makeDeleteRequest(requestDeleteFoobarUser2)
@@ -1706,7 +1707,7 @@ class DynamicEntityTest extends V400ServerSetup {
       }
       val typeResponse = makePutRequest(updateRequest, write(typeChanged))
       typeResponse.code should equal(400)
-      typeResponse.body.extract[ErrorMessage].message should include (DynamicEntityUpdateNotSchemaCompatible)
+      typeResponse.body.extractAs[ErrorMessage].message should include (DynamicEntityUpdateNotSchemaCompatible)
 
       Then("making an existing optional property required is refused")
       val requiredGrown = rightEntity.transformField { case JField("required", JArray(items)) =>
@@ -1714,7 +1715,7 @@ class DynamicEntityTest extends V400ServerSetup {
       }
       val requiredResponse = makePutRequest(updateRequest, write(requiredGrown))
       requiredResponse.code should equal(400)
-      requiredResponse.body.extract[ErrorMessage].message should include (DynamicEntityUpdateNotSchemaCompatible)
+      requiredResponse.body.extractAs[ErrorMessage].message should include (DynamicEntityUpdateNotSchemaCompatible)
 
       val colour = JField("colour", JObject(List(JField("type", JString("string")), JField("example", JString("red")))))
       def withColour(entity: JValue): JValue = entity.transformField { case JField("properties", JObject(fields)) =>
@@ -1727,7 +1728,7 @@ class DynamicEntityTest extends V400ServerSetup {
       }
       val requiredAddedResponse = makePutRequest(updateRequest, write(requiredAdded))
       requiredAddedResponse.code should equal(400)
-      requiredAddedResponse.body.extract[ErrorMessage].message should include (DynamicEntityUpdateNotSchemaCompatible)
+      requiredAddedResponse.body.extractAs[ErrorMessage].message should include (DynamicEntityUpdateNotSchemaCompatible)
 
       Then("adding an optional property is accepted, and the record is kept")
       val addResponse = makePutRequest(updateRequest, write(withColour(rightEntity)))
@@ -1739,7 +1740,7 @@ class DynamicEntityTest extends V400ServerSetup {
       Then("removing that property again is refused")
       val removeResponse = makePutRequest(updateRequest, write(rightEntity))
       removeResponse.code should equal(400)
-      removeResponse.body.extract[ErrorMessage].message should include (DynamicEntityUpdateNotSchemaCompatible)
+      removeResponse.body.extractAs[ErrorMessage].message should include (DynamicEntityUpdateNotSchemaCompatible)
     }
   }
 

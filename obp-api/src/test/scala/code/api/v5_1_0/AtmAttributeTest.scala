@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
 import code.api.util.APIUtil.OAuth._
@@ -82,7 +83,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       responseGet.code should equal(401)
-      responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      responseGet.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint1 without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
       When("We make the request")
@@ -91,7 +92,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanCreateAtmAttribute entitlement required")
       responseGet.code should equal(403)
-      responseGet.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanCreateAtmAttribute)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanCreateAtmAttribute)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint1 with proper role but invalid ATM - Authorized access", ApiEndpoint1, VersionOfApi) {
       When("We make the request")
@@ -101,7 +102,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       responseGet.code should equal(404)
-      responseGet.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint1 with proper systemm role but invalid ATM - Authorized access", ApiEndpoint1, VersionOfApi) {
@@ -112,7 +113,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       responseGet.code should equal(404)
-      responseGet.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
   }
@@ -126,7 +127,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       responseGet.code should equal(401)
-      responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      responseGet.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint2 without proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
       When("We make the request")
@@ -135,7 +136,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanUpdateAtmAttribute entitlement required")
       responseGet.code should equal(403)
-      responseGet.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanUpdateAtmAttribute)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanUpdateAtmAttribute)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint2 with proper role but invalid ATM - Authorized access", ApiEndpoint2, VersionOfApi) {
       When("We make the request")
@@ -145,7 +146,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       responseGet.code should equal(404)
-      responseGet.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint2 with proper system role but invalid ATM - Authorized access", ApiEndpoint2, VersionOfApi) {
@@ -156,7 +157,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       responseGet.code should equal(404)
-      responseGet.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
     Scenario(s"We try to update an ATM attribute of another bank via $ApiEndpoint2 - Authorized access", ApiEndpoint2, VersionOfApi) {
@@ -174,7 +175,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       val response = makePutRequest(request, write(atmAttributeJsonV510))
       Then("We should get a 404 and the attribute should be unchanged")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(AtmAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(AtmAttributeNotFound)
       val stored = Await.result(DoobieAtmAttributeProvider.getAtmAttributeById(otherAttribute.atmAttributeId), Duration(30, "seconds"))
         .openOrThrowException("the test attribute should still exist")
       stored.bankId should equal(otherBankId)
@@ -194,7 +195,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint3 without proper role - Authorized access", ApiEndpoint3, VersionOfApi) {
       When("We make the request")
@@ -203,7 +204,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanDeleteAtmAttribute entitlement required")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanDeleteAtmAttribute)
+      response.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanDeleteAtmAttribute)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint3 with proper role but invalid ATM - Authorized access", ApiEndpoint3, VersionOfApi) {
       When("We make the request")
@@ -213,7 +214,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      response.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint3 with proper system role but invalid ATM - Authorized access", ApiEndpoint3, VersionOfApi) {
@@ -224,7 +225,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      response.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
     Scenario(s"We try to delete an ATM attribute of another bank or ATM via $ApiEndpoint3 - Authorized access", ApiEndpoint3, VersionOfApi) {
@@ -249,7 +250,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
         val response = deleteAttribute(otherAttribute.atmAttributeId)
         Then("We should get a 404 and the attribute should still exist")
         response.code should equal(404)
-        response.body.extract[ErrorMessage].message should startWith(AtmAttributeNotFound)
+        response.body.extractAs[ErrorMessage].message should startWith(AtmAttributeNotFound)
         isStored(otherAttribute.atmAttributeId) should equal(true)
       }
 
@@ -257,7 +258,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       val unknownResponse = deleteAttribute("DOES_NOT_EXIST")
       Then("We should get the same 404")
       unknownResponse.code should equal(404)
-      unknownResponse.body.extract[ErrorMessage].message should startWith(AtmAttributeNotFound)
+      unknownResponse.body.extractAs[ErrorMessage].message should startWith(AtmAttributeNotFound)
 
       When("We delete the attribute of the ATM in the path")
       val ownResponse = deleteAttribute(ownAttribute.atmAttributeId)
@@ -277,7 +278,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint4 without proper role - Authorized access", ApiEndpoint4, VersionOfApi) {
       When("We make the request")
@@ -286,7 +287,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanGetAtmAttribute entitlement required")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetAtmAttribute)
+      response.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetAtmAttribute)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint4 with proper role but invalid ATM - Authorized access", ApiEndpoint4, VersionOfApi) {
       When("We make the request")
@@ -296,7 +297,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      response.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint4 with proper system role but invalid ATM - Authorized access", ApiEndpoint4, VersionOfApi) {
@@ -307,7 +308,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      response.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
   }
@@ -320,7 +321,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint5 without proper role - Authorized access", ApiEndpoint5, VersionOfApi) {
       When("We make the request")
@@ -329,7 +330,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanGetAtmAttribute entitlement required")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetAtmAttribute)
+      response.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetAtmAttribute)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint5 with proper role but invalid ATM - Authorized access", ApiEndpoint5, VersionOfApi) {
       When("We make the request")
@@ -339,7 +340,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      response.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint5 with proper system role but invalid ATM - Authorized access", ApiEndpoint5, VersionOfApi) {
@@ -350,7 +351,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      response.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
     Scenario(s"We try to get an ATM attribute of another bank via $ApiEndpoint5 - Authorized access", ApiEndpoint5, VersionOfApi) {
@@ -368,7 +369,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("We should get a 404")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(AtmAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(AtmAttributeNotFound)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
   }

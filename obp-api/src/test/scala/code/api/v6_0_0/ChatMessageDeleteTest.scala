@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.{ChatMessageNotFound, ChatRoomNotFound}
@@ -73,7 +74,7 @@ class ChatMessageDeleteTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId).DELETE <@ (user1)
       val response = makeDeleteRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
       isDeleted(messageId) should equal(false)
     }
 
@@ -84,7 +85,7 @@ class ChatMessageDeleteTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId2.value / "chat-rooms" / roomId / "messages" / messageId).DELETE <@ (user1)
       val response = makeDeleteRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomNotFound)
       isDeleted(messageId) should equal(false)
     }
 
@@ -107,7 +108,7 @@ class ChatMessageDeleteTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId).DELETE <@ (user1)
       val response = makeDeleteRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
       isDeleted(messageId) should equal(false)
     }
   }

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.sweep
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import cats.effect.unsafe.IORuntime
 import code.api.{Constant, RequestHeader}
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -215,7 +216,7 @@ class ViewAccessSweepTest extends ServerSetupWithTestData with DefaultUsers with
     withClue(s"the account's owner could not create the consent: ${compact(render(json))} ") {
       created shouldBe 201
     }
-    val consent = json.extract[ConsentJsonV310]
+    val consent = json.extractAs[ConsentJsonV310]
     // A consent is used only once its challenge is answered, which makes it ACCEPTED
     val (answered, answer) = callApi("POST", s"/obp/v5.1.0/banks/$bankId/consents/${consent.consent_id}/challenge",
       ownerHeaders, compact(render(Extraction.decompose(PostConsentChallengeJsonV310(Consent.challengeAnswerAtTestEnvironment)))))

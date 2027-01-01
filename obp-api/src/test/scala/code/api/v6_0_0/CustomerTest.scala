@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.postCustomerLegalNameJsonV510
 import code.api.util.APIUtil.OAuth._
@@ -80,7 +81,7 @@ class CustomerTest extends V600ServerSetup {
     val request = (v6_0_0_Request / "banks" / bankId / "customers").POST <@ (user1)
     val response = makePostRequest(request, write(postJson))
     response.code should equal(201)
-    response.body.extract[CustomerJsonV600]
+    response.body.extractAs[CustomerJsonV600]
   }
 
   Feature(s"$ApiEndpoint1 - Get Customers by Legal Name $VersionOfApi") {
@@ -92,7 +93,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("We will call the endpoint without the proper role", ApiEndpoint1, VersionOfApi) {
@@ -102,8 +103,8 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetCustomersAtOneBank)
-      response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
-      response.body.extract[ErrorMessage].message should include(CanGetCustomersAtOneBank.toString)
+      response.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles)
+      response.body.extractAs[ErrorMessage].message should include(CanGetCustomersAtOneBank.toString)
     }
 
     Scenario("We will call the endpoint with the proper role", ApiEndpoint1, VersionOfApi) {
@@ -118,7 +119,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 200")
       response.code should equal(200)
       And("The response should contain the customer")
-      val customers = response.body.extract[CustomerJSONsV600]
+      val customers = response.body.extractAs[CustomerJSONsV600]
       customers.customers.length should be > 0
       customers.customers.exists(_.customer_id == customer.customer_id) should be(true)
     }
@@ -133,7 +134,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("We will call the endpoint without the proper role", ApiEndpoint2, VersionOfApi) {
@@ -143,7 +144,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetCustomersAtOneBank)
-      val errorMessage = response.body.extract[ErrorMessage].message
+      val errorMessage = response.body.extractAs[ErrorMessage].message
       errorMessage should startWith(UserHasMissingRoles)
       errorMessage should include(CanGetCustomersAtOneBank.toString)
     }
@@ -156,7 +157,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 404")
       response.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+      response.body.extractAs[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
     }
 
     Scenario("We will call the endpoint with the proper role and valid customer ID", ApiEndpoint2, VersionOfApi) {
@@ -170,7 +171,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 200")
       response.code should equal(200)
       And("The response should contain the customer details")
-      val customerResponse = response.body.extract[CustomerWithAttributesJsonV600]
+      val customerResponse = response.body.extractAs[CustomerWithAttributesJsonV600]
       customerResponse.customer_id should equal(customer.customer_id)
       customerResponse.legal_name should equal(customer.legal_name)
     }
@@ -186,7 +187,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 404")
       response.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+      response.body.extractAs[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
     }
   }
 
@@ -199,7 +200,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("We will call the endpoint without the proper role", ApiEndpoint3, VersionOfApi) {
@@ -209,7 +210,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetCustomersAtOneBank)
-      val errorMessage = response.body.extract[ErrorMessage].message
+      val errorMessage = response.body.extractAs[ErrorMessage].message
       errorMessage should startWith(UserHasMissingRoles)
       errorMessage should include(CanGetCustomersAtOneBank.toString)
     }
@@ -223,7 +224,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 404")
       response.code should equal(404)
       And("error should be " + CustomerNotFound)
-      response.body.extract[ErrorMessage].message should startWith(CustomerNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(CustomerNotFound)
     }
 
     Scenario("We will call the endpoint with the proper role and valid customer number", ApiEndpoint3, VersionOfApi) {
@@ -238,7 +239,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 200")
       response.code should equal(200)
       And("The response should contain the customer details")
-      val customerResponse = response.body.extract[CustomerWithAttributesJsonV600]
+      val customerResponse = response.body.extractAs[CustomerWithAttributesJsonV600]
       customerResponse.customer_id should equal(customer.customer_id)
       customerResponse.customer_number should equal(customer.customer_number)
       customerResponse.legal_name should equal(customer.legal_name)
@@ -263,7 +264,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 409")
       response.code should equal(409)
       And("error should be " + CustomerNumberAlreadyExists)
-      response.body.extract[ErrorMessage].message should equal(CustomerNumberAlreadyExists)
+      response.body.extractAs[ErrorMessage].message should equal(CustomerNumberAlreadyExists)
     }
 
     Scenario("We will refuse a parent customer from another bank", ApiEndpoint4, VersionOfApi) {
@@ -278,7 +279,7 @@ class CustomerTest extends V600ServerSetup {
       val parentRequest = (v6_0_0_Request / "banks" / otherBankId / "customers").POST <@ (user1)
       val parentResponse = makePostRequest(parentRequest, write(parentJson))
       parentResponse.code should equal(201)
-      val parent = parentResponse.body.extract[CustomerJsonV600]
+      val parent = parentResponse.body.extractAs[CustomerJsonV600]
 
       When("We create a customer at the first bank with that customer as its parent")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
@@ -293,7 +294,7 @@ class CustomerTest extends V600ServerSetup {
       Then("We should get a 404")
       response.code should equal(404)
       And("error should be " + ParentCustomerNotFound)
-      response.body.extract[ErrorMessage].message should equal(ParentCustomerNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ParentCustomerNotFound)
     }
   }
 }

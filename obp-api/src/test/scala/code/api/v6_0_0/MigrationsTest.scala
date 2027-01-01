@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.CanGetMigrations
@@ -55,7 +56,7 @@ class MigrationsTest extends V600ServerSetup {
       val response600 = makeGetRequest(request600)
       Then("We should get a 401")
       response600.code should equal(401)
-      response600.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response600.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -67,7 +68,7 @@ class MigrationsTest extends V600ServerSetup {
       Then("We should get a 403")
       response600.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetMigrations)
-      response600.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetMigrations)
+      response600.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetMigrations)
     }
 
     Scenario("We will call the endpoint with proper Role", ApiEndpoint1, VersionOfApi) {
@@ -78,7 +79,7 @@ class MigrationsTest extends V600ServerSetup {
       Then("We should get a 200")
       response600.code should equal(200)
       And("we should get the correct response format")
-      val migrationsJson = response600.body.extract[MigrationScriptLogsJsonV600]
+      val migrationsJson = response600.body.extractAs[MigrationScriptLogsJsonV600]
       migrationsJson.migration_script_logs should not be null
       migrationsJson.migration_script_logs shouldBe a[List[_]]
     }
@@ -93,7 +94,7 @@ class MigrationsTest extends V600ServerSetup {
       Then("We should get a 200")
       response600.code should equal(200)
       And("The response should have the correct structure")
-      val migrationsJson = response600.body.extract[MigrationScriptLogsJsonV600]
+      val migrationsJson = response600.body.extractAs[MigrationScriptLogsJsonV600]
       migrationsJson.migration_script_logs should not be null
       
       if (migrationsJson.migration_script_logs.nonEmpty) {

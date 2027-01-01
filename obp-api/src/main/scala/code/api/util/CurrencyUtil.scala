@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases.parse
 
@@ -43,7 +44,7 @@ object CurrencyUtil {
     val filename = s"/currency/currency.json"
     Option(getClass.getResourceAsStream(filename))
       .map(is => scala.io.Source.fromInputStream(is, "UTF-8").mkString)
-      .map(payload => parse(payload).extract[CurrenciesJson])
+      .map(payload => parse(payload).extractAs[CurrenciesJson])
   }
   
   def getCurrencyCodes(): List[String] = {

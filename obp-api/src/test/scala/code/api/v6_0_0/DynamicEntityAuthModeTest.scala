@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import com.openbankproject.commons.model.ErrorMessage
@@ -89,7 +90,7 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       val (code, body) = createSystemEntity(entityJson("am_default", None))
       code should equal(201)
       (body \ "auth_mode") should equal(JNothing)
-      deleteSystemEntity((body \ "dynamic_entity_id").extract[String])
+      deleteSystemEntity((body \ "dynamic_entity_id").extractAs[String])
     }
 
     Scenario("is accepted and ignored when an older client still sends it, whatever its value", VersionOfApi) {
@@ -97,14 +98,14 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
         val (code, body) = createSystemEntity(entityJson(name, Some(mode)))
         code should equal(201)
         (body \ "auth_mode") should equal(JNothing)
-        deleteSystemEntity((body \ "dynamic_entity_id").extract[String])
+        deleteSystemEntity((body \ "dynamic_entity_id").extractAs[String])
       }
     }
 
     Scenario("ApplicationOnly on a personal entity is accepted too", VersionOfApi) {
       val (code, body) = createSystemEntity(entityJson("am_personal_app", Some("ApplicationOnly"), personal = true))
       code should equal(201)
-      deleteSystemEntity((body \ "dynamic_entity_id").extract[String])
+      deleteSystemEntity((body \ "dynamic_entity_id").extractAs[String])
     }
   }
 
@@ -114,7 +115,7 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       val entityName = "am_useronly_data"
       val (code, body) = createSystemEntity(entityJson(entityName, None))
       code should equal(201)
-      val entityId = (body \ "dynamic_entity_id").extract[String]
+      val entityId = (body \ "dynamic_entity_id").extractAs[String]
       val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString, getRoleName(entityName))
       try {
         makeGetRequest((dynamicEntity_Request / entityName).GET <@(application2)).code should equal(200)
@@ -128,13 +129,13 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       val entityName = "am_not_platform"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
-      val entityId = (body \ "dynamic_entity_id").extract[String]
+      val entityId = (body \ "dynamic_entity_id").extractAs[String]
       val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString, getRoleName(entityName))
       _root_.code.platformapp.PlatformApps.platformAppProvider.vend.deletePlatformApp(testConsumer2.consumerId)
       try {
         val response = makeGetRequest((dynamicEntity_Request / entityName).GET <@(Some((consumer2, tokenApplication2))))
         response.code should equal(403)
-        response.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+        response.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
       } finally {
         ensurePlatformApp(testConsumer2)
         Scope.scope.vend.deleteScope(scope)
@@ -146,7 +147,7 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       val entityName = "am_either_data"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
-      val entityId = (body \ "dynamic_entity_id").extract[String]
+      val entityId = (body \ "dynamic_entity_id").extractAs[String]
       val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString, getRoleName(entityName))
       try {
         val response = makeGetRequest((dynamicEntity_Request / entityName).GET <@(application2))
@@ -161,12 +162,12 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       val entityName = "am_either_person"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
-      val entityId = (body \ "dynamic_entity_id").extract[String]
+      val entityId = (body \ "dynamic_entity_id").extractAs[String]
       val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString, getRoleName(entityName))
       try {
         val response = makeGetRequest((dynamicEntity_Request / entityName).GET <@(user2))
         response.code should equal(403)
-        response.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+        response.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
       } finally {
         Scope.scope.vend.deleteScope(scope)
         deleteSystemEntity(entityId)
@@ -177,7 +178,7 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       val entityName = "am_either_user"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
-      val entityId = (body \ "dynamic_entity_id").extract[String]
+      val entityId = (body \ "dynamic_entity_id").extractAs[String]
       Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser2.userId, getRoleName(entityName))
       try {
         val response = makeGetRequest((dynamicEntity_Request / entityName).GET <@(user2))
@@ -191,12 +192,12 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       val entityName = "am_either_scoped"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
-      val entityId = (body \ "dynamic_entity_id").extract[String]
+      val entityId = (body \ "dynamic_entity_id").extractAs[String]
       val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString, getRoleName(entityName))
       try {
         val response = makePostRequest((dynamicEntity_Request / entityName).POST <@(application2), write(("name" -> "x"): JObject))
         response.code should equal(403)
-        response.body.extract[ErrorMessage].message should include(createRoleName(entityName))
+        response.body.extractAs[ErrorMessage].message should include(createRoleName(entityName))
       } finally {
         Scope.scope.vend.deleteScope(scope)
         deleteSystemEntity(entityId)
@@ -207,7 +208,7 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       val entityName = "am_both_data"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserAndApplication")))
       code should equal(201)
-      val entityId = (body \ "dynamic_entity_id").extract[String]
+      val entityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser2.userId, getRoleName(entityName))
         makeGetRequest((dynamicEntity_Request / entityName).GET <@(user2)).code should equal(200)

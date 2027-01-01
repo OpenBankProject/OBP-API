@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
  */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import org.json4s.jvalue2extractable
@@ -128,7 +129,7 @@ class DynamicCodeKillSwitchTest extends V400ServerSetup with EnvVarOverride {
 
         Then("We should get a 400, not a 500 and not a 201")
         response.code should equal(400)
-        response.body.extract[ErrorMessage].message should equal(DynamicCodeExecutionDisabled)
+        response.body.extractAs[ErrorMessage].message should equal(DynamicCodeExecutionDisabled)
 
         And("nothing should have been persisted")
         ConnectorMethodProvider.provider.vend.getAll().size should equal(countBefore)
@@ -148,7 +149,7 @@ class DynamicCodeKillSwitchTest extends V400ServerSetup with EnvVarOverride {
 
       Then("We should get a 201")
       response.code should equal(201)
-      val connectorMethod = response.body.extract[JsonConnectorMethod]
+      val connectorMethod = response.body.extractAs[JsonConnectorMethod]
       connectorMethod.connectorMethodId shouldNot be(null)
 
       And("it should be persisted")
@@ -170,7 +171,7 @@ class DynamicCodeKillSwitchTest extends V400ServerSetup with EnvVarOverride {
 
         Then("We should get a 400, not a 500 and not a 201")
         response.code should equal(400)
-        response.body.extract[ErrorMessage].message should equal(DynamicCodeExecutionDisabled)
+        response.body.extractAs[ErrorMessage].message should equal(DynamicCodeExecutionDisabled)
       }
     }
 
@@ -185,7 +186,7 @@ class DynamicCodeKillSwitchTest extends V400ServerSetup with EnvVarOverride {
 
       Then("We should get a 201")
       response.code should equal(201)
-      val dynamicResourceDoc = response.body.extract[JsonDynamicResourceDoc]
+      val dynamicResourceDoc = response.body.extractAs[JsonDynamicResourceDoc]
       dynamicResourceDoc.dynamicResourceDocId shouldNot be(null)
     }
   }
@@ -209,7 +210,7 @@ class DynamicCodeKillSwitchTest extends V400ServerSetup with EnvVarOverride {
 
         Then("We should get a 400, not a 500 and not a 201")
         response.code should equal(400)
-        response.body.extract[ErrorMessage].message should equal(DynamicCodeExecutionDisabled)
+        response.body.extractAs[ErrorMessage].message should equal(DynamicCodeExecutionDisabled)
       }
     }
 
@@ -231,7 +232,7 @@ class DynamicCodeKillSwitchTest extends V400ServerSetup with EnvVarOverride {
 
         Then("We should get a 201")
         response.code should equal(201)
-        (response.body \ "rule_language").extract[String] should be("cel")
+        (response.body \ "rule_language").extractAs[String] should be("cel")
       }
     }
 
@@ -254,7 +255,7 @@ class DynamicCodeKillSwitchTest extends V400ServerSetup with EnvVarOverride {
 
       Then("We should get a 201")
       response.code should equal(201)
-      (response.body \ "abac_rule_id").extract[String] shouldNot be("")
+      (response.body \ "abac_rule_id").extractAs[String] shouldNot be("")
     }
   }
 
@@ -288,7 +289,7 @@ class DynamicCodeKillSwitchTest extends V400ServerSetup with EnvVarOverride {
       Then("We should still get a 201 — Dynamic Entities do not execute user code")
       response.code should equal(201)
 
-      val dynamicEntityId = (response.body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (response.body \ "dynamic_entity_id").extractAs[String]
 
       Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, CanDeleteDynamicEntityDefinition.toString)
       val deleteRequest = (v4_0_0_Request / "management" / "system-dynamic-entities" / dynamicEntityId).DELETE <@ (user1)

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.obp.grpc.logcache
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.cache.RedisLogger
 import code.api.util.APIUtil
@@ -128,19 +129,19 @@ object LogCacheStreamServiceImpl extends LogCacheStreamServiceGrpc.LogCacheStrea
   }
 
   private def jsonToLogCacheEntry(jv: JValue): LogCacheEntry = {
-    val levelStr = (jv \ "level").extractOrElse[String]("")
+    val levelStr = (jv \ "level").extractOrElseAs[String]("")
     val level = try {
       fromRedis(RedisLogger.LogLevel.valueOf(levelStr))
     } catch { case _: Throwable => LogLevel.LOG_LEVEL_UNSPECIFIED }
-    val ts = (jv \ "ts").extractOrElse[Long](0L)
+    val ts = (jv \ "ts").extractOrElseAs[Long](0L)
     val timestamp =
       if (ts > 0) Some(Timestamp(seconds = ts / 1000L, nanos = ((ts % 1000L) * 1000000L).toInt))
       else None
     LogCacheEntry(
       level = level,
-      message = (jv \ "message").extractOrElse[String](""),
+      message = (jv \ "message").extractOrElseAs[String](""),
       timestamp = timestamp,
-      apiInstanceId = (jv \ "api_instance_id").extractOrElse[String]("")
+      apiInstanceId = (jv \ "api_instance_id").extractOrElseAs[String]("")
     )
   }
 }

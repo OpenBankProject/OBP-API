@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.CanReadAggregateMetrics
@@ -59,7 +60,7 @@ class MetricTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -70,7 +71,7 @@ class MetricTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("error should be " + UserHasMissingRoles + CanReadAggregateMetrics)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanReadAggregateMetrics)
+      response.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanReadAggregateMetrics)
     }
   }
   
@@ -119,7 +120,7 @@ class MetricTest extends V510ServerSetup {
       val response = makeGetRequest(req = request)
       Then("We get successful response")
       response.code should equal(200)
-      val aggregateMetricJSON = response.body.extract[AggregateMetricJSON]
+      val aggregateMetricJSON = response.body.extractAs[AggregateMetricJSON]
       aggregateMetricJSON.count shouldBe(7)
 
       MetricBatchWriter.flush()
@@ -129,7 +130,7 @@ class MetricTest extends V510ServerSetup {
       Then("We get successful response")
       response2.code should equal(200)
       request2.toRequest()
-      val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+      val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
       aggregateMetricJSON2.count shouldBe (15)
 
       {
@@ -140,7 +141,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (23)
       }
 
@@ -151,7 +152,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (12)
       }
 
@@ -162,7 +163,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (21)
       }
 
@@ -173,7 +174,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (9)
       }
 
@@ -184,7 +185,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (9)
       }
 
@@ -195,7 +196,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (0)
       }
 
@@ -206,7 +207,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (0)
       }
       
@@ -217,7 +218,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe(7)
       }
 
@@ -228,7 +229,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (7)
       }
       
@@ -239,7 +240,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (7)
       }
       
@@ -250,7 +251,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (0)
       }
       
@@ -261,7 +262,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (0)
       }
       
@@ -273,7 +274,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count > 25 shouldBe (true)
       }
       
@@ -284,7 +285,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (12)
       }
       
@@ -295,7 +296,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (7)
       }
       {
@@ -305,7 +306,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (0)
       }
       {
@@ -315,7 +316,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count shouldBe (12)
       }
       {
@@ -325,7 +326,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count > (21) should be (true)
       }
       {
@@ -335,7 +336,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count should be (0)
       }
       {
@@ -345,7 +346,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count > (21) should be (true)
       }
       {
@@ -355,7 +356,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count should be (0)
       }
       {
@@ -365,7 +366,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count should be (0)
       }
 
@@ -390,7 +391,7 @@ class MetricTest extends V510ServerSetup {
         Then("We get successful response")
         response2.code should equal(200)
         request2.toRequest()
-        val aggregateMetricJSON2 = response2.body.extract[AggregateMetricJSON]
+        val aggregateMetricJSON2 = response2.body.extractAs[AggregateMetricJSON]
         aggregateMetricJSON2.count > (0) shouldBe(true )
       }
 

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.CanLockUser
@@ -58,7 +59,7 @@ class LockUserTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, "")
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access") {
@@ -68,7 +69,7 @@ class LockUserTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, "")
       Then("error should be " + UserHasMissingRoles + CanLockUser)
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanLockUser)
+      response400.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanLockUser)
     }
   }
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access with proper Role") {
@@ -80,7 +81,7 @@ class LockUserTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, "")
       Then("We should get a 404")
       response400.code should equal(404)
-      response400.body.extract[ErrorMessage].message should be (s"$UserNotFoundByProviderAndUsername($username)")
+      response400.body.extractAs[ErrorMessage].message should be (s"$UserNotFoundByProviderAndUsername($username)")
     }
   }
   

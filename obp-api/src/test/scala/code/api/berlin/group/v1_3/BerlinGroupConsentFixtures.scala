@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.accountholders.AccountHolders
 import org.json4s.jvalue2extractable
 import code.api.berlin.group.ConstantsBG
@@ -107,7 +108,7 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
     val stored = Consents.consentProvider.vend.getConsentByConsentId(consentId)
       .openOrThrowException(s"test consent lookup failed for $consentId")
     JwtUtil.getSignedPayloadAsJson(stored.jsonWebToken)
-      .map(JsonAliases.parse(_).extract[ConsentJWT])
+      .map(JsonAliases.parse(_).extractAs[ConsentJWT])
       .openOrThrowException(s"test consent JWT could not be read for $consentId")
       .views
   }

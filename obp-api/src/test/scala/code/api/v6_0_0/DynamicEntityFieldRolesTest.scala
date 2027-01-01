@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.util.ApiRole._
@@ -107,7 +108,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
     ("has_personal_entity" -> true) ~
     ("schema" -> schema)
 
-  private def recordId(createBody: JValue): String = (createBody \ single \ idName).extract[String]
+  private def recordId(createBody: JValue): String = (createBody \ single \ idName).extractAs[String]
 
   // ---- Per-entity fixtures for the per-field authorisation scenarios ----
   // Each scenario uses a UNIQUE entity name so the (entity-scoped) role names don't collide with grants
@@ -127,7 +128,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
          |"internal_note":{"type":"string","example":"set via patch","write_role_required":true},
          |"secret_note":{"type":"string","example":"hush","read_role_required":true}}}""".stripMargin))
 
-  private def recordIdFor(n: String, body: JValue): String = (body \ n \ s"${n}_id").extract[String]
+  private def recordIdFor(n: String, body: JValue): String = (body \ n \ s"${n}_id").extractAs[String]
 
   // ==================== Scenarios ====================
 
@@ -136,13 +137,13 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
     Scenario("A definition with field-level keywords can be created", VersionOfApi) {
       val (code, body) = createSystemEntity(entity)
       try code should equal(201)
-      finally deleteSystemEntity((body \ "dynamic_entity_id").extract[String])
+      finally deleteSystemEntity((body \ "dynamic_entity_id").extractAs[String])
     }
 
     Scenario("POST drops a write-restricted field", VersionOfApi) {
       val (code, body) = createSystemEntity(entity)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         grant(createRole); grant(getRole)
         When("We POST a record that includes the write-restricted internal_note")
@@ -154,7 +155,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
         Then("GET should not contain internal_note (it was stripped at create)")
         val getResp = makeGetRequest((dynamicEntity_Request / entityName / id).GET <@(user1))
         getResp.code should equal(200)
-        (getResp.body \ single \ "name").extract[String] should equal("Acme")
+        (getResp.body \ single \ "name").extractAs[String] should equal("Acme")
         (getResp.body \ single \ "internal_note") should equal(JNothing)
       } finally deleteSystemEntity(dynamicEntityId)
     }
@@ -162,7 +163,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
     Scenario("PUT cannot set a write-restricted field", VersionOfApi) {
       val (code, body) = createSystemEntity(entity)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         grant(createRole); grant(getRole); grant(updateRole)
         val createResp = makePostRequest((dynamicEntity_Request / entityName).POST <@(user1), write(parse("""{"name":"Acme"}""")))
@@ -175,7 +176,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
 
         Then("internal_note remains unset; the unrestricted field updated")
         val getResp = makeGetRequest((dynamicEntity_Request / entityName / id).GET <@(user1))
-        (getResp.body \ single \ "name").extract[String] should equal("Acme2")
+        (getResp.body \ single \ "name").extractAs[String] should equal("Acme2")
         (getResp.body \ single \ "internal_note") should equal(JNothing)
       } finally deleteSystemEntity(dynamicEntityId)
     }
@@ -183,7 +184,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
     Scenario("PATCH a write-restricted field requires the field write role", VersionOfApi) {
       val (code, body) = createSystemEntity(entity)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         grant(createRole); grant(getRole); grant(updateRole)
         val createResp = makePostRequest((dynamicEntity_Request / entityName).POST <@(user1), write(parse("""{"name":"Acme"}""")))
@@ -202,15 +203,15 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
         Then("We get 200 and the value is set; the other field is preserved")
         patch2.code should equal(200)
         val getResp = makeGetRequest((dynamicEntity_Request / entityName / id).GET <@(user1))
-        (getResp.body \ single \ "internal_note").extract[String] should equal("viaPatch")
-        (getResp.body \ single \ "name").extract[String] should equal("Acme")
+        (getResp.body \ single \ "internal_note").extractAs[String] should equal("viaPatch")
+        (getResp.body \ single \ "name").extractAs[String] should equal("Acme")
       } finally deleteSystemEntity(dynamicEntityId)
     }
 
     Scenario("GET omits a read-restricted field unless the caller holds the read role", VersionOfApi) {
       val (code, body) = createSystemEntity(entity)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         grant(createRole); grant(getRole)
         When("We POST a record with secret_note (read-restricted but writable)")
@@ -227,7 +228,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
         grant(readSecretRole)
         Then("GET now includes secret_note")
         val getResp2 = makeGetRequest((dynamicEntity_Request / entityName / id).GET <@(user1))
-        (getResp2.body \ single \ "secret_note").extract[String] should equal("hush")
+        (getResp2.body \ single \ "secret_note").extractAs[String] should equal("hush")
       } finally deleteSystemEntity(dynamicEntityId)
     }
   }
@@ -238,7 +239,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
       val n = "fr_field_alone"
       val (code, body) = createSystemEntity(fieldRolesEntity(n))   // user1 is the creator (auto-granted entity roles)
       code should equal(201)
-      val deId = (body \ "dynamic_entity_id").extract[String]
+      val deId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         val createResp = makePostRequest((dynamicEntity_Request / n).POST <@(user1), write(parse("""{"name":"Acme"}""")))
         createResp.code should equal(201)
@@ -251,8 +252,8 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
         Then("It succeeds — a field role alone is sufficient to write that field")
         patch.code should equal(200)
         val getResp = makeGetRequest((dynamicEntity_Request / n / id).GET <@(user1))
-        (getResp.body \ n \ "internal_note").extract[String] should equal("viaPatch")
-        (getResp.body \ n \ "name").extract[String] should equal("Acme")
+        (getResp.body \ n \ "internal_note").extractAs[String] should equal("viaPatch")
+        (getResp.body \ n \ "name").extractAs[String] should equal("Acme")
       } finally deleteSystemEntity(deId)
     }
 
@@ -260,7 +261,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
       val n = "fr_unrestricted_denied"
       val (code, body) = createSystemEntity(fieldRolesEntity(n))   // user1 is the creator
       code should equal(201)
-      val deId = (body \ "dynamic_entity_id").extract[String]
+      val deId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         val createResp = makePostRequest((dynamicEntity_Request / n).POST <@(user1), write(parse("""{"name":"Acme"}""")))
         val id = recordIdFor(n, createResp.body)
@@ -271,7 +272,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
         val patch1 = makePatchRequest((dynamicEntity_Request / n / id).PATCH <@(user2), write(parse("""{"name":"Acme2"}""")))
         Then("We get 403 naming the entity update role")
         patch1.code should equal(403)
-        patch1.body.extract[ErrorMessage].message should include(updateRoleFor(n))
+        patch1.body.extractAs[ErrorMessage].message should include(updateRoleFor(n))
 
         And("A mixed body (restricted + unrestricted) is also rejected")
         val patch2 = makePatchRequest((dynamicEntity_Request / n / id).PATCH <@(user2), write(parse("""{"internal_note":"x","name":"Acme2"}""")))
@@ -279,7 +280,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
 
         And("The unrestricted field is unchanged")
         val getResp = makeGetRequest((dynamicEntity_Request / n / id).GET <@(user1))
-        (getResp.body \ n \ "name").extract[String] should equal("Acme")
+        (getResp.body \ n \ "name").extractAs[String] should equal("Acme")
       } finally deleteSystemEntity(deId)
     }
 
@@ -287,7 +288,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
       val n = "fr_baseline_only"
       val (code, body) = createSystemEntity(fieldRolesEntity(n))
       code should equal(201)
-      val deId = (body \ "dynamic_entity_id").extract[String]
+      val deId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         grant(createRoleFor(n)); grant(getRoleFor(n)); grant(updateRoleFor(n))   // NOT the field write role
         val createResp = makePostRequest((dynamicEntity_Request / n).POST <@(user1), write(parse("""{"name":"Acme"}""")))
@@ -302,7 +303,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
         val patch2 = makePatchRequest((dynamicEntity_Request / n / id).PATCH <@(user1), write(parse("""{"internal_note":"x"}""")))
         Then("We get 403 naming the field write role")
         patch2.code should equal(403)
-        patch2.body.extract[ErrorMessage].message should include(writeNoteRoleFor(n))
+        patch2.body.extractAs[ErrorMessage].message should include(writeNoteRoleFor(n))
       } finally deleteSystemEntity(deId)
     }
 
@@ -310,7 +311,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
       val n = "fr_unchanged_value"
       val (code, body) = createSystemEntity(fieldRolesEntity(n))
       code should equal(201)
-      val deId = (body \ "dynamic_entity_id").extract[String]
+      val deId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         grant(createRoleFor(n)); grant(getRoleFor(n)); grant(updateRoleFor(n)); grant(writeNoteRoleFor(n))
         val createResp = makePostRequest((dynamicEntity_Request / n).POST <@(user1), write(parse("""{"name":"Acme"}""")))
@@ -322,7 +323,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
         val patch = makePatchRequest((dynamicEntity_Request / n / id).PATCH <@(user2), write(parse("""{"internal_note":"verified"}""")))
         Then("It is still rejected — presence in the body is checked, not whether the value changed")
         patch.code should equal(403)
-        patch.body.extract[ErrorMessage].message should include(writeNoteRoleFor(n))
+        patch.body.extractAs[ErrorMessage].message should include(writeNoteRoleFor(n))
       } finally deleteSystemEntity(deId)
     }
 
@@ -330,7 +331,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
       val n = "fr_personal"
       val (code, body) = createSystemEntity(fieldRolesEntity(n))   // has_personal_entity=true, personal_requires_role defaults false
       code should equal(201)
-      val deId = (body \ "dynamic_entity_id").extract[String]
+      val deId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         // user2 holds no roles for this entity; personal_requires_role defaults false.
         When("user2 creates a personal record without any entity role")
@@ -344,7 +345,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
         And("PATCH of the restricted field is still rejected without the field write role")
         val patch1 = makePatchRequest((dynamicEntity_Request / "my" / n / id).PATCH <@(user2), write(parse("""{"internal_note":"x"}""")))
         patch1.code should equal(403)
-        patch1.body.extract[ErrorMessage].message should include(writeNoteRoleFor(n))
+        patch1.body.extractAs[ErrorMessage].message should include(writeNoteRoleFor(n))
 
         And("Granting the field write role lets the restricted field be PATCHed")
         grantTo(resourceUser2.userId, writeNoteRoleFor(n))
@@ -368,7 +369,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
              |"status_code":{"type":"string","example":"verified","write_role":"$explicitRole",
              |"description":"in_progress, verified, failed"}}}""".stripMargin)))
       code should equal(201)
-      val deId = (body \ "dynamic_entity_id").extract[String]
+      val deId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         grant(createRoleFor(n)); grant(getRoleFor(n))   // user1 (creator already auto-granted, but explicit for clarity)
         val createResp = makePostRequest((dynamicEntity_Request / n).POST <@(user1), write(parse("""{"some_id":"x1"}""")))
@@ -379,7 +380,7 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
         val patch1 = makePatchRequest((dynamicEntity_Request / n / id).PATCH <@(user2), write(parse("""{"status_code":"verified"}""")))
         Then("We get 403 naming the explicit role (NOT the auto-generated field role)")
         patch1.code should equal(403)
-        patch1.body.extract[ErrorMessage].message should include(explicitRole)
+        patch1.body.extractAs[ErrorMessage].message should include(explicitRole)
 
         When("We grant the explicit role to user2 and PATCH again")
         grantTo(resourceUser2.userId, explicitRole)
@@ -387,8 +388,8 @@ class DynamicEntityFieldRolesTest extends V600ServerSetup {
         Then("It succeeds on the explicit field role alone — no entity update role needed")
         patch2.code should equal(200)
         val getResp = makeGetRequest((dynamicEntity_Request / n / id).GET <@(user1))
-        (getResp.body \ n \ "status_code").extract[String] should equal("verified")
-        (getResp.body \ n \ "some_id").extract[String] should equal("x1")
+        (getResp.body \ n \ "status_code").extractAs[String] should equal("verified")
+        (getResp.body \ n \ "some_id").extractAs[String] should equal("x1")
       } finally deleteSystemEntity(deId)
     }
   }

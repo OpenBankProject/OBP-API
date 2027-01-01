@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors.ethereum
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil._
 import code.api.util.{CallContext, ErrorMessages, NewStyle}
@@ -136,15 +137,15 @@ trait EthereumConnector_vSept2025 extends Connector with MdcLoggable {
         val j: JValue = json.parse(body)
         val errorNode = (j \ "error")
         if (errorNode != json.JNothing && errorNode != json.JNull) {
-          val msg = (errorNode \ "message").extractOpt[String].getOrElse("Unknown Ethereum RPC error")
-          val code = (errorNode \ "code").extractOpt[BigInt].map(_.toString).getOrElse("?")
+          val msg = (errorNode \ "message").extractOptAs[String].getOrElse("Unknown Ethereum RPC error")
+          val code = (errorNode \ "code").extractOptAs[BigInt].map(_.toString).getOrElse("?")
           scala.concurrent.Future.successful(Failure(s"Ethereum RPC error(code=$code): $msg"))
         } else {
           NewStyle.function.tryons(ErrorMessages.InvalidJsonFormat + " Failed to parse Ethereum RPC response", 500, callContext) {
             val resultHashOpt: Option[String] =
-              (j \ "result").extractOpt[String]
-                .orElse((j \ "result" \ "hash").extractOpt[String])
-                .orElse((j \ "result" \ "transactionHash").extractOpt[String])
+              (j \ "result").extractOptAs[String]
+                .orElse((j \ "result" \ "hash").extractOptAs[String])
+                .orElse((j \ "result" \ "transactionHash").extractOptAs[String])
             resultHashOpt match {
               case Some(hash) if hash.nonEmpty => TransactionId(hash)
               case _ => throw new RuntimeException("Empty transaction hash")

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v1_4_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.util.APIUtil.OAuth._
@@ -100,7 +101,7 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       Then("We should get a 200")
       responsePost2Entitlement.code should equal(200)
       And("We should get the right information back")
-      val infoPost = responsePost2Entitlement.body.extract[CustomerJsonV140]
+      val infoPost = responsePost2Entitlement.body.extractAs[CustomerJsonV140]
 
       When("We make the request")
       val requestGet = (v1_4Request / "banks" / testBankId1.value / "customer").GET <@ (user1)
@@ -110,7 +111,7 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       responseGet.code should equal(200)
 
       And("We should get the right information back")
-      val infoGet = responseGet.body.extract[CustomerJsonV140]
+      val infoGet = responseGet.body.extractAs[CustomerJsonV140]
 
       And("POST feedback and GET feedback must be the same")
       infoGet should equal(infoPost)
@@ -124,7 +125,7 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       Then("We should get a 400")
       secondResponsePost.code should equal(400)
       And("We should get a message: " + ErrorMessages.CustomerNumberAlreadyExists)
-      secondResponsePost.body.extract[ErrorMessage].message should startWith (ErrorMessages.CustomerNumberAlreadyExists)
+      secondResponsePost.body.extractAs[ErrorMessage].message should startWith (ErrorMessages.CustomerNumberAlreadyExists)
       And("User is linked to 1 customer")
       UserCustomerLink.userCustomerLink.vend.getUserCustomerLinksByUserId(customerPostJSON1.user_id).size should equal(1)
 
@@ -154,7 +155,7 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       Then("We should get a 400")
       secondResponsePost3.code should equal(400)
       And("We should get a message: " + ErrorMessages.CustomerNumberAlreadyExists)
-      secondResponsePost3.body.extract[ErrorMessage].message should startWith (ErrorMessages.CustomerNumberAlreadyExists)
+      secondResponsePost3.body.extractAs[ErrorMessage].message should startWith (ErrorMessages.CustomerNumberAlreadyExists)
       And("User is linked to 3 customers")
       UserCustomerLink.userCustomerLink.vend.getUserCustomerLinksByUserId(customerPostJSON3.user_id).size should equal(3)
     }

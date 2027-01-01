@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.productFeeJsonV400
@@ -76,7 +77,7 @@ class ProductFeeTest extends V400ServerSetup {
     val response400 = makePutRequest(request400, write(json))
     Then("We should get a 201")
     response400.code should equal(201)
-    val product = response400.body.extract[ProductJsonV400]
+    val product = response400.body.extractAs[ProductJsonV400]
     product.product_code shouldBe code
     product.parent_product_code shouldBe json.parent_product_code
     product.bank_id shouldBe testBankId
@@ -109,7 +110,7 @@ class ProductFeeTest extends V400ServerSetup {
       val responseGet400 = makeGetRequest(requestGet400)
       Then("We should get a 200")
       responseGet400.code should equal(200)
-      val product1 = responseGet400.body.extract[ProductJsonV400]
+      val product1 = responseGet400.body.extractAs[ProductJsonV400]
 
       // Create an child
       val childPutProductJsonV400 = parentPutProductJsonV400.copy(parent_product_code = product.product_code)
@@ -120,7 +121,7 @@ class ProductFeeTest extends V400ServerSetup {
       val responseGetAll400 = makeGetRequest(requestGetAll400)
       Then("We should get a 200")
       responseGetAll400.code should equal(200)
-      val products: ProductsJsonV400 = responseGetAll400.body.extract[ProductsJsonV400]
+      val products: ProductsJsonV400 = responseGetAll400.body.extractAs[ProductsJsonV400]
       products.products.size shouldBe 3
 
       // then we createProductFee
@@ -129,7 +130,7 @@ class ProductFeeTest extends V400ServerSetup {
       val responseCreateProductFee = makePostRequest(requestCreateProductFee, write(productFeeJsonV400))
       
       responseCreateProductFee.code should equal(201)
-      val productFeeCreate1: ProductFeeResponseJsonV400 = responseCreateProductFee.body.extract[ProductFeeResponseJsonV400]
+      val productFeeCreate1: ProductFeeResponseJsonV400 = responseCreateProductFee.body.extractAs[ProductFeeResponseJsonV400]
 
       productFeeCreate1.name should be(productFeeJsonV400.name)
       // then we create second Product Fee
@@ -137,7 +138,7 @@ class ProductFeeTest extends V400ServerSetup {
       
       responseCreateProductFee2.code should equal(201)
       
-      val productFeeCreate2: ProductFeeResponseJsonV400 = responseCreateProductFee2.body.extract[ProductFeeResponseJsonV400]
+      val productFeeCreate2: ProductFeeResponseJsonV400 = responseCreateProductFee2.body.extractAs[ProductFeeResponseJsonV400]
       productFeeCreate2.name should be(productFeeJsonV400.name)
       
       // then we getProductFees
@@ -145,7 +146,7 @@ class ProductFeeTest extends V400ServerSetup {
 
       val responseGetProductFees = makeGetRequest(requestGetProductFees)
       responseGetProductFees.code should equal(200)
-      val productFees: ProductFeesResponseJsonV400 = responseGetProductFees.body.extract[ProductFeesResponseJsonV400]
+      val productFees: ProductFeesResponseJsonV400 = responseGetProductFees.body.extractAs[ProductFeesResponseJsonV400]
       
       productFees.product_fees.length should be (2)
       val productFeeId = productFees.product_fees.head.product_fee_id
@@ -154,7 +155,7 @@ class ProductFeeTest extends V400ServerSetup {
       val requestGetProductFee = (v4_0_0_Request / "banks" / product.bank_id / "products" / product.product_code / "fees" / productFeeId).GET <@(user1)
       val responseGetProductFee = makeGetRequest(requestGetProductFee)
       responseGetProductFee.code should equal(200)
-      val productFee: ProductFeeResponseJsonV400 = responseGetProductFee.body.extract[ProductFeeResponseJsonV400]
+      val productFee: ProductFeeResponseJsonV400 = responseGetProductFee.body.extractAs[ProductFeeResponseJsonV400]
 
       productFee should be (productFees.product_fees.head)
       
@@ -163,12 +164,12 @@ class ProductFeeTest extends V400ServerSetup {
       val updatedName = "test Case 123"
       val responsePutProductFee = makePutRequest(requestPutProductFee,write(productFeeJsonV400.copy(name = updatedName)) )
       responsePutProductFee.code should equal(201)
-      val putProductFee: ProductFeeResponseJsonV400 = responsePutProductFee.body.extract[ProductFeeResponseJsonV400]
+      val putProductFee: ProductFeeResponseJsonV400 = responsePutProductFee.body.extractAs[ProductFeeResponseJsonV400]
       putProductFee.name should be (updatedName)
       
       // then we getProductFee
       val responseGetProductFeeUpdated = makeGetRequest(requestGetProductFee)
-      val productFeeUpdated: ProductFeeResponseJsonV400 = responseGetProductFeeUpdated.body.extract[ProductFeeResponseJsonV400]
+      val productFeeUpdated: ProductFeeResponseJsonV400 = responseGetProductFeeUpdated.body.extractAs[ProductFeeResponseJsonV400]
 
       productFeeUpdated.name should be (updatedName)
       
@@ -275,11 +276,11 @@ class ProductFeeTest extends V400ServerSetup {
       if (code.api.util.APIUtil.getProductsIsPublic) {
         Then("We should get a 200")
         response.code should equal(200)
-        response.body.extract[ProductFeesResponseJsonV400].product_fees shouldBe empty
+        response.body.extractAs[ProductFeesResponseJsonV400].product_fees shouldBe empty
       } else {
         Then("We should get a 401")
         response.code should equal(401)
-        response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
       }
     }
 
@@ -298,11 +299,11 @@ class ProductFeeTest extends V400ServerSetup {
       if (code.api.util.APIUtil.getProductsIsPublic) {
         Then("We should get a 200")
         response.code should equal(200)
-        response.body.extract[ProductFeeResponseJsonV400].product_fee_id should equal(fee.productFeeId)
+        response.body.extractAs[ProductFeeResponseJsonV400].product_fee_id should equal(fee.productFeeId)
       } else {
         Then("We should get a 401")
         response.code should equal(401)
-        response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
       }
     }
 
@@ -326,7 +327,7 @@ class ProductFeeTest extends V400ServerSetup {
         val responsePut = makePutRequest(requestPut, write(productFeeJsonV400.copy(name = "updated fee")))
         Then("We should get a 404")
         responsePut.code should equal(404)
-        responsePut.body.extract[ErrorMessage].message should equal (s"$ProductFeeNotFoundById {${fee.productFeeId}}")
+        responsePut.body.extractAs[ErrorMessage].message should equal (s"$ProductFeeNotFoundById {${fee.productFeeId}}")
         And("The fee stays at its own bank and product, unchanged")
         val stored = Await.result(
           MappedProductFeeProvider.getProductFeeById(fee.productFeeId),
@@ -356,7 +357,7 @@ class ProductFeeTest extends V400ServerSetup {
         val responseDelete = makeDeleteRequest(requestDelete)
         Then("We should get a 404")
         responseDelete.code should equal(404)
-        responseDelete.body.extract[ErrorMessage].message should equal (s"$ProductFeeNotFoundById {${fee.productFeeId}}")
+        responseDelete.body.extractAs[ErrorMessage].message should equal (s"$ProductFeeNotFoundById {${fee.productFeeId}}")
         And("The fee is still there")
         Await.result(
           MappedProductFeeProvider.getProductFeeById(fee.productFeeId),

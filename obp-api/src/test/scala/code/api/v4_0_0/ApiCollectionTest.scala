@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
  */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -78,7 +79,7 @@ class ApiCollectionTest extends V400ServerSetup {
       Then("We should get a 201")
       response.code should equal(201)
 
-      val apiCollectionJson400 = response.body.extract[ApiCollectionJson400]
+      val apiCollectionJson400 = response.body.extractAs[ApiCollectionJson400]
 
       apiCollectionJson400.is_sharable should be (postApiCollectionJson.is_sharable)
       apiCollectionJson400.api_collection_name should be (postApiCollectionJson.api_collection_name)
@@ -104,7 +105,7 @@ class ApiCollectionTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGet.code should equal(200)
 
-      val apiCollectionsJsonGet400 = responseGet.body.extract[ApiCollectionsJson400]
+      val apiCollectionsJsonGet400 = responseGet.body.extractAs[ApiCollectionsJson400]
 
       apiCollectionsJsonGet400.api_collections.length should be (1)
       apiCollectionsJsonGet400.api_collections.head should be (apiCollectionJson400)
@@ -144,7 +145,7 @@ class ApiCollectionTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGetSingle.code should equal(200)
 
-      val apiCollectionsJsonGetSingle400 = responseGetSingle.body.extract[ApiCollectionJson400]
+      val apiCollectionsJsonGetSingle400 = responseGetSingle.body.extractAs[ApiCollectionJson400]
 
       apiCollectionsJsonGetSingle400 should be (apiCollectionJson400)
 
@@ -168,7 +169,7 @@ class ApiCollectionTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGetAfterDelete.code should equal(200)
 
-      val apiCollectionsJsonGetAfterDelete = responseGetAfterDelete.body.extract[ApiCollectionsJson400]
+      val apiCollectionsJsonGetAfterDelete = responseGetAfterDelete.body.extractAs[ApiCollectionsJson400]
 
       apiCollectionsJsonGetAfterDelete.api_collections.length should be (0)
     }
@@ -179,7 +180,7 @@ class ApiCollectionTest extends V400ServerSetup {
       val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
       val response = makePostRequest(request, write(SwaggerDefinitionsJSON.postApiCollectionJson400))
       response.code should equal(201)
-      val apiCollectionJson400 = response.body.extract[ApiCollectionJson400]
+      val apiCollectionJson400 = response.body.extractAs[ApiCollectionJson400]
 
       Then("user2 deletes it and gets a 404")
       val requestDelete = (v4_0_0_Request / "my" / "api-collections" / apiCollectionJson400.api_collection_id).DELETE <@ (user2)
@@ -190,7 +191,7 @@ class ApiCollectionTest extends V400ServerSetup {
       Then("user1 still has the apiCollection")
       val responseGet = makeGetRequest((v4_0_0_Request / "my" / "api-collections").GET <@ (user1))
       responseGet.code should equal(200)
-      responseGet.body.extract[ApiCollectionsJson400].api_collections should contain (apiCollectionJson400)
+      responseGet.body.extractAs[ApiCollectionsJson400].api_collections should contain (apiCollectionJson400)
     }
 
     // a user must not read another user's api collection by its id: it is answered as not found
@@ -200,7 +201,7 @@ class ApiCollectionTest extends V400ServerSetup {
       val postJson = SwaggerDefinitionsJSON.postApiCollectionJson400.copy(is_sharable = false, api_collection_name = "privateByIdName")
       val response = makePostRequest(request, write(postJson))
       response.code should equal(201)
-      val apiCollectionJson400 = response.body.extract[ApiCollectionJson400]
+      val apiCollectionJson400 = response.body.extractAs[ApiCollectionJson400]
 
       Then("user2 gets it by id and gets a 404")
       val requestGet = (v4_0_0_Request / "my" / "api-collections" / apiCollectionJson400.api_collection_id).GET <@ (user2)
@@ -220,7 +221,7 @@ class ApiCollectionTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postApiCollectionJson))
       Then("We should get a 201")
       response.code should equal(201)
-      val apiCollectionJson400 = response.body.extract[ApiCollectionJson400]
+      val apiCollectionJson400 = response.body.extractAs[ApiCollectionJson400]
       
       Then(s"we test the $ApiEndpoint5 without Authentication")
       val requestApiEndpoint5 = (v4_0_0_Request  / "api-collections" / "sharable" / apiCollectionJson400.api_collection_id).GET 
@@ -228,7 +229,7 @@ class ApiCollectionTest extends V400ServerSetup {
       val responseApiEndpoint5 = makeGetRequest(requestApiEndpoint5)
       responseApiEndpoint5.code should equal(200)
       
-      val apiCollectionsJsonApiEndpoint5 = responseApiEndpoint5.body.extract[ApiCollectionJson400]
+      val apiCollectionsJsonApiEndpoint5 = responseApiEndpoint5.body.extractAs[ApiCollectionJson400]
       apiCollectionsJsonApiEndpoint5 should be (apiCollectionJson400)
       
       {
@@ -238,7 +239,7 @@ class ApiCollectionTest extends V400ServerSetup {
         val response = makePostRequest(request, write(postApiCollectionJson))
         Then("We should get a 201")
         response.code should equal(201)
-        val apiCollectionJson400 = response.body.extract[ApiCollectionJson400]
+        val apiCollectionJson400 = response.body.extractAs[ApiCollectionJson400]
 
         Then(s"we test the $ApiEndpoint5 without Authentication")
         val requestApiEndpoint5 = (v4_0_0_Request  / "api-collections" / "sharable" / apiCollectionJson400.api_collection_id).GET
@@ -275,7 +276,7 @@ class ApiCollectionTest extends V400ServerSetup {
       
       Then("We should get a 200")
       responseApiEndpoint6WithRole.code should equal(200)
-      val apiCollectionsResponseApiEndpoint6 = responseApiEndpoint6WithRole.body.extract[ApiCollectionsJson400]
+      val apiCollectionsResponseApiEndpoint6 = responseApiEndpoint6WithRole.body.extractAs[ApiCollectionsJson400]
       apiCollectionsResponseApiEndpoint6.api_collections.head should be (apiCollectionJson400)
      
     }

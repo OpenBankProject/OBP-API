@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanReadMetrics
@@ -62,7 +63,7 @@ class TopConsumersTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -73,7 +74,7 @@ class TopConsumersTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("error should be " + UserHasMissingRoles + CanReadMetrics)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be(UserHasMissingRoles + CanReadMetrics)
+      response.body.extractAs[ErrorMessage].message should be(UserHasMissingRoles + CanReadMetrics)
     }
   }
 
@@ -98,7 +99,7 @@ class TopConsumersTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("We get both consumers ranked by count")
       response.code should equal(200)
-      val topConsumers = response.body.extract[TopConsumersJsonV700].top_consumers
+      val topConsumers = response.body.extractAs[TopConsumersJsonV700].top_consumers
       topConsumers.length shouldBe 2
       topConsumers.head.count shouldBe 5
       topConsumers.head.consumer_id shouldBe testConsumer.consumerId
@@ -113,7 +114,7 @@ class TopConsumersTest extends V600ServerSetup {
       val response2 = makeGetRequest(request2)
       Then("Only the busiest consumer is returned")
       response2.code should equal(200)
-      val topConsumers2 = response2.body.extract[TopConsumersJsonV700].top_consumers
+      val topConsumers2 = response2.body.extractAs[TopConsumersJsonV700].top_consumers
       topConsumers2.length shouldBe 1
       topConsumers2.head.consumer_id shouldBe testConsumer.consumerId
     }

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.accountholders.AccountHolders
 import code.api.Constant._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -73,7 +74,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
   private val otherProductAttributeName = "other product attribute"
   private val testPhoneNumber = "+49 123 456"
 
-  private def messageOf(body: JValue): String = (body \ messageField).extract[String]
+  private def messageOf(body: JValue): String = (body \ messageField).extractAs[String]
 
   // ─── Product attributes: from v3.1.0 ProductAttributeTest ────────────────────────────────
 
@@ -139,7 +140,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canGetProductAttribute.toString)
       val response = makeGetRequest(attributePath(attribute.productAttributeId).GET <@ (user1))
       response.code should equal(200)
-      response.body.extract[ProductAttributeResponseJsonV400].product_attribute_id should equal(attribute.productAttributeId)
+      response.body.extractAs[ProductAttributeResponseJsonV400].product_attribute_id should equal(attribute.productAttributeId)
     }
 
     // user3 is given no role in this suite, so the role check is not passed by a role another scenario granted.
@@ -194,7 +195,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
     Entitlement.entitlement.vend.addEntitlement(bank, resourceUser1.userId, ApiRole.canGetUserCustomerLink.toString)
     val response = makeGetRequest((v5_1_0_Request / "banks" / bank / "user_customer_links" / "customers" / customerId).GET <@ (user1))
     response.code should equal(200)
-    (response.body \ "user_customer_links").children.map(l => (l \ "user_id").extract[String])
+    (response.body \ "user_customer_links").children.map(l => (l \ "user_id").extractAs[String])
   }
 
   Feature("User Auth Context updates (v5.0.0 createUserAuthContextUpdateRequest and answerUserAuthContextUpdateChallenge)") {
@@ -228,7 +229,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
 
       val created = requestUpdate(bankId, user1, customer.customer_number)
       created.code should equal(201)
-      val authContextUpdateId = (created.body \ "user_auth_context_update_id").extract[String]
+      val authContextUpdateId = (created.body \ "user_auth_context_update_id").extractAs[String]
       val challenge = challengeOf(resourceUser1.userId, authContextUpdateId)
 
       val atOtherBank = answer(testBankId2.value, authContextUpdateId, user1, challenge)
@@ -238,7 +239,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
 
       val atRequestBank = answer(bankId, authContextUpdateId, user1, challenge)
       atRequestBank.code should equal(200)
-      (atRequestBank.body \ "status").extract[String] should equal(UserAuthContextUpdateStatus.ACCEPTED.toString)
+      (atRequestBank.body \ "status").extractAs[String] should equal(UserAuthContextUpdateStatus.ACCEPTED.toString)
       isLinked(resourceUser1.userId, customer.customer_id) should equal(true)
       linkedUserIdsViaApi(bankId, customer.customer_id) should contain(resourceUser1.userId)
       isLinked(resourceUser1.userId, customerIdAtOtherBank) should equal(false)
@@ -249,7 +250,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       val customer = createCustomerEndpointV510(bankId, "Customer for the other user check", testPhoneNumber)
       val created = requestUpdate(bankId, user1, customer.customer_number)
       created.code should equal(201)
-      val authContextUpdateId = (created.body \ "user_auth_context_update_id").extract[String]
+      val authContextUpdateId = (created.body \ "user_auth_context_update_id").extractAs[String]
       val challenge = challengeOf(resourceUser1.userId, authContextUpdateId)
 
       val byUser2 = answer(bankId, authContextUpdateId, user2, challenge)
@@ -260,7 +261,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
 
       val byUser1 = answer(bankId, authContextUpdateId, user1, challenge)
       byUser1.code should equal(200)
-      (byUser1.body \ "status").extract[String] should equal(UserAuthContextUpdateStatus.ACCEPTED.toString)
+      (byUser1.body \ "status").extractAs[String] should equal(UserAuthContextUpdateStatus.ACCEPTED.toString)
       isLinked(resourceUser1.userId, customer.customer_id) should equal(true)
       val linked = linkedUserIdsViaApi(bankId, customer.customer_id)
       linked should contain(resourceUser1.userId)
@@ -282,11 +283,11 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
   }
 
   private def balanceAccountIds(body: JValue): List[String] =
-    (body \ "accounts").children.map(a => (a \ "account_id").extract[String])
+    (body \ "accounts").children.map(a => (a \ "account_id").extractAs[String])
 
   Feature("Balances (v5.1.0 getBankAccountsBalances and getAllBankAccountBalances)") {
     Scenario("a user without access to an account sees none of its balances", VersionOfApi) {
-      val account = getPrivateAccountsViaEndpoint(bankId, user1).body.extract[BasicAccountsJSON].accounts.head
+      val account = getPrivateAccountsViaEndpoint(bankId, user1).body.extractAs[BasicAccountsJSON].accounts.head
       val oneAccount = makeGetRequest((v5_1_0_Request / "banks" / bankId / "accounts" / account.id / "balances").GET <@ (user2))
       oneAccount.code should equal(403)
       messageOf(oneAccount.body) should include(CAN_SEE_BANK_ACCOUNT_BALANCE)
@@ -298,7 +299,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
 
     Scenario("a custom view without the balance permission does not show the balance, even when the same view id allows it on another account",
       VersionOfApi) {
-      val accounts = getPrivateAccountsViaEndpoint(bankId, user1).body.extract[BasicAccountsJSON].accounts
+      val accounts = getPrivateAccountsViaEndpoint(bankId, user1).body.extractAs[BasicAccountsJSON].accounts
       accounts.length should be >= 2
       val accountWithBalance = accounts(0)
       val accountWithoutBalance = accounts(1)
@@ -335,7 +336,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
 
       val created = makePostRequest(viewsRequest.POST <@ (user1), write(view))
       created.code should equal(201)
-      (created.body \ "id").extract[String] should equal(viewName)
+      (created.body \ "id").extractAs[String] should equal(viewName)
     }
   }
 
@@ -487,11 +488,11 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       Then("the proper card is created with the fields it was sent")
       val created = post(write(properCard))
       created.code should equal(201)
-      (created.body \ "card_number").extract[String] should equal(properCard.card_number)
-      (created.body \ "issue_number").extract[String] should equal(properCard.issue_number)
-      (created.body \ "name_on_card").extract[String] should equal(properCard.name_on_card)
-      (created.body \ "account" \ "id").extract[String] should equal(properCard.account_id)
-      (created.body \ "brand").extract[String] should equal(properCard.brand)
+      (created.body \ "card_number").extractAs[String] should equal(properCard.card_number)
+      (created.body \ "issue_number").extractAs[String] should equal(properCard.issue_number)
+      (created.body \ "name_on_card").extractAs[String] should equal(properCard.name_on_card)
+      (created.body \ "account" \ "id").extractAs[String] should equal(properCard.account_id)
+      (created.body \ "brand").extractAs[String] should equal(properCard.brand)
 
       Then("the same card number and issue number at the bank are refused")
       val duplicate = post(write(properCard))

@@ -1,5 +1,6 @@
 package code.api.util
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import com.openbankproject.commons.model.JsonFieldReName
 import com.openbankproject.commons.util.optional
 import org.json4s._
@@ -18,7 +19,7 @@ class OptionalFieldDefaultTest extends AnyFlatSpec with Matchers {
   private implicit val formats: Formats = JsonSerializers.commonFormats
 
   "an @optional field the JSON carries" should "keep its value" in {
-    val probe = parse("""{"count": 5, "label": "set", "full_name": "x"}""").extract[OptionalFieldProbe]
+    val probe = parse("""{"count": 5, "label": "set", "full_name": "x"}""").extractAs[OptionalFieldProbe]
     probe.count should equal(5)
     probe.label should equal("set")
   }
@@ -33,14 +34,14 @@ class OptionalFieldDefaultTest extends AnyFlatSpec with Matchers {
   }
 
   "an @optional field the JSON leaves out" should "get its default" in {
-    val probe = parse("""{"full_name": "x"}""").extract[OptionalFieldProbe]
+    val probe = parse("""{"full_name": "x"}""").extractAs[OptionalFieldProbe]
     probe.count should equal(0)
     probe.label should equal(null)
   }
 
   "an @optional Option field of an OBP commons class that the JSON leaves out" should "be None, not null" in {
     val body = parse("""{"value": {"currency": "EUR", "amount": "1"}, "description": "d"}""")
-      .extract[com.openbankproject.commons.model.TransactionRequestBodyAllTypes]
+      .extractAs[com.openbankproject.commons.model.TransactionRequestBodyAllTypes]
     body.to_sandbox_tan should equal(None)
     body.to_simple should equal(None)
     body.description should equal("d")

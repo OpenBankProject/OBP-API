@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -102,7 +103,7 @@ class AccountNumberAssignmentTest extends V400ServerSetup with DefaultUsers {
       val iban = AccountRoutingJsonV121("IBAN", "GB29NWBK6016" + newNumber())
       val response = create(List(iban))
       response.code should equal(201)
-      val account = response.body.extract[CreateAccountResponseJsonV310]
+      val account = response.body.extractAs[CreateAccountResponseJsonV310]
       account.account_routings should equal(List(iban))
       val number = numberFieldOf(account.account_id)
       number should fullyMatch regex "[0-9]{10}"
@@ -113,7 +114,7 @@ class AccountNumberAssignmentTest extends V400ServerSetup with DefaultUsers {
     Scenario("An ACCOUNT_NUMBER routing with an empty address: a number is assigned", AccountNumbers) {
       val response = create(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", "")))
       response.code should equal(201)
-      val account = response.body.extract[CreateAccountResponseJsonV310]
+      val account = response.body.extractAs[CreateAccountResponseJsonV310]
       numberRoutingsIn(account) should equal(Nil)
       val number = numberFieldOf(account.account_id)
       number should fullyMatch regex "[0-9]{10}"
@@ -124,7 +125,7 @@ class AccountNumberAssignmentTest extends V400ServerSetup with DefaultUsers {
       val numbers = (1 to 5).map { _ =>
         val response = create(Nil)
         response.code should equal(201)
-        numberFieldOf(response.body.extract[CreateAccountResponseJsonV310].account_id)
+        numberFieldOf(response.body.extractAs[CreateAccountResponseJsonV310].account_id)
       }
       numbers.distinct.size should equal(5)
     }
@@ -132,7 +133,7 @@ class AccountNumberAssignmentTest extends V400ServerSetup with DefaultUsers {
     Scenario("An empty address for a scheme OBP cannot assign is refused with 400", AccountNumbers) {
       val response = create(List(AccountRoutingJsonV121("IBAN", "")))
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(AccountRoutingAddressNotAssigned.split(":").head)
+      response.body.extractAs[ErrorMessage].message should startWith(AccountRoutingAddressNotAssigned.split(":").head)
     }
   }
 
@@ -143,7 +144,7 @@ class AccountNumberAssignmentTest extends V400ServerSetup with DefaultUsers {
       val number = newNumber()
       val response = create(List(AccountRoutingJsonV121("NUMBER", number)))
       response.code should equal(201)
-      val account = response.body.extract[CreateAccountResponseJsonV310]
+      val account = response.body.extractAs[CreateAccountResponseJsonV310]
       numberRoutingsIn(account) should equal(List(AccountRoutingJsonV121("NUMBER", number)))
       numberFieldOf(account.account_id) should equal(number)
       v6NumbersOf(account.account_id) should equal(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", number)))
@@ -157,21 +158,21 @@ class AccountNumberAssignmentTest extends V400ServerSetup with DefaultUsers {
       create(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", number))).code should equal(201)
       val response = create(List(AccountRoutingJsonV121("AccountNumber", number)))
       response.code should equal(409)
-      response.body.extract[ErrorMessage].message should startWith(AccountNumberAlreadyExists.split(":").head)
+      response.body.extractAs[ErrorMessage].message should startWith(AccountNumberAlreadyExists.split(":").head)
     }
 
     Scenario("Two different numbers in one request are refused with 400", AccountNumbers) {
       setPropsValues("allow_sandbox_account_creation" -> "true")
       val response = create(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", newNumber()), AccountRoutingJsonV121("NUMBER", newNumber())))
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(TooManyAccountNumbers.split(":").head)
+      response.body.extractAs[ErrorMessage].message should startWith(TooManyAccountNumbers.split(":").head)
     }
 
     Scenario("Not on a sandbox, a given number is refused with 400", AccountNumbers) {
       setPropsValues("allow_sandbox_account_creation" -> "false")
       val response = create(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", newNumber())))
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(AccountNumberAssignedByBank.split(":").head)
+      response.body.extractAs[ErrorMessage].message should startWith(AccountNumberAssignedByBank.split(":").head)
     }
 
     Scenario("Not on a sandbox, a user with CanCreateAccountWithAccountNumber may give a number", AccountNumbers) {
@@ -179,7 +180,7 @@ class AccountNumberAssignmentTest extends V400ServerSetup with DefaultUsers {
       val number = newNumber()
       val response = create(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", number)), Some(ApiRole.canCreateAccountWithAccountNumber))
       response.code should equal(201)
-      numberRoutingsIn(response.body.extract[CreateAccountResponseJsonV310]) should equal(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", number)))
+      numberRoutingsIn(response.body.extractAs[CreateAccountResponseJsonV310]) should equal(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", number)))
     }
 
     Scenario("Not on a sandbox, no number given: a number is still assigned", AccountNumbers) {

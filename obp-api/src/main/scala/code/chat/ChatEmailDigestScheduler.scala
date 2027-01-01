@@ -70,10 +70,10 @@ object ChatEmailDigestScheduler extends MdcLoggable {
 
   def start(tickSeconds: Long): Unit = {
     implicit val executor = ObpActorSystem.localActorSystem.dispatcher
-    ObpActorSystem.localActorSystem.scheduler.schedule(
+    ObpActorSystem.localActorSystem.scheduler.scheduleAtFixedRate(
       initialDelay = scala.concurrent.duration.Duration(tickSeconds, TimeUnit.SECONDS),
-      interval = scala.concurrent.duration.Duration(tickSeconds, TimeUnit.SECONDS),
-      runnable = new Runnable {
+      interval = scala.concurrent.duration.Duration(tickSeconds, TimeUnit.SECONDS)
+    )(new Runnable {
         def run(): Unit =
           try digestOnePass()
           catch { case e: Throwable => logger.error("chat email digest pass failed", e) }

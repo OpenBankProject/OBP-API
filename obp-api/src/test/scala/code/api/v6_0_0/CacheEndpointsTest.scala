@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanGetCacheConfig, CanGetCacheInfo, CanInvalidateCacheNamespace}
@@ -61,7 +62,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -73,7 +74,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetCacheConfig)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCacheConfig)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCacheConfig)
     }
   }
 
@@ -90,7 +91,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       response.code should equal(200)
 
       And("The response should have the correct structure")
-      val cacheConfig = response.body.extract[CacheConfigJsonV600]
+      val cacheConfig = response.body.extractAs[CacheConfigJsonV600]
       cacheConfig.instance_id should not be empty
       cacheConfig.environment should not be empty
       cacheConfig.global_prefix should not be empty
@@ -118,7 +119,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -130,7 +131,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetCacheInfo)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCacheInfo)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCacheInfo)
     }
   }
 
@@ -147,7 +148,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       response.code should equal(200)
 
       And("The response should have the correct structure")
-      val cacheInfo = response.body.extract[CacheInfoJsonV600]
+      val cacheInfo = response.body.extractAs[CacheInfoJsonV600]
       cacheInfo.namespaces should not be null
       cacheInfo.total_keys should be >= 0
       cacheInfo.redis_available shouldBe a[Boolean]
@@ -189,7 +190,7 @@ class CacheEndpointsTest extends V600ServerSetup {
         Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetCacheInfo.toString)
         val response = makeGetRequest((v6_0_0_Request / "system" / "cache" / "info").GET <@ (user1))
         response.code should equal(200)
-        val cacheInfo = response.body.extract[CacheInfoJsonV600]
+        val cacheInfo = response.body.extractAs[CacheInfoJsonV600]
         Then("Redis is available and the namespace counts at least the seven keys")
         cacheInfo.redis_available should equal(true)
         val abac = cacheInfo.namespaces.find(_.namespace_id == Constant.ABAC_RULE_NAMESPACE)
@@ -211,7 +212,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       val response = makePostRequest(request, write(InvalidateCacheNamespaceJsonV600("rd_localised")))
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -223,7 +224,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanInvalidateCacheNamespace)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanInvalidateCacheNamespace)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanInvalidateCacheNamespace)
     }
   }
 
@@ -239,7 +240,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       Then("We should get a 400")
       response.code should equal(400)
       And("error should be InvalidJsonFormat")
-      response.body.extract[ErrorMessage].message should startWith(InvalidJsonFormat)
+      response.body.extractAs[ErrorMessage].message should startWith(InvalidJsonFormat)
     }
   }
 
@@ -255,7 +256,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       Then("We should get a 400")
       response.code should equal(400)
       And("error should mention invalid namespace_id")
-      val errorMessage = response.body.extract[ErrorMessage].message
+      val errorMessage = response.body.extractAs[ErrorMessage].message
       errorMessage should include("Invalid namespace_id")
       errorMessage should include("invalid_namespace")
     }
@@ -274,7 +275,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       response.code should equal(200)
 
       And("The response should have the correct structure")
-      val result = response.body.extract[InvalidatedCacheNamespaceJsonV600]
+      val result = response.body.extractAs[InvalidatedCacheNamespaceJsonV600]
       result.namespace_id should equal("rd_localised")
       result.old_version should be > 0L
       result.new_version should be > result.old_version
@@ -294,7 +295,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       response.code should equal(200)
 
       And("The response should have the correct structure")
-      val result = response.body.extract[InvalidatedCacheNamespaceJsonV600]
+      val result = response.body.extractAs[InvalidatedCacheNamespaceJsonV600]
       result.namespace_id should equal("connector")
       result.old_version should be > 0L
       result.new_version should be > result.old_version
@@ -313,7 +314,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       response.code should equal(200)
 
       And("The response should have the correct structure")
-      val result = response.body.extract[InvalidatedCacheNamespaceJsonV600]
+      val result = response.body.extractAs[InvalidatedCacheNamespaceJsonV600]
       result.namespace_id should equal("abac_rule")
       result.status should equal("invalidated")
     }
@@ -330,7 +331,7 @@ class CacheEndpointsTest extends V600ServerSetup {
 
       Then("First invalidation should succeed")
       response1.code should equal(200)
-      val result1 = response1.body.extract[InvalidatedCacheNamespaceJsonV600]
+      val result1 = response1.body.extractAs[InvalidatedCacheNamespaceJsonV600]
       val firstNewVersion = result1.new_version
 
       When("We invalidate again")
@@ -339,7 +340,7 @@ class CacheEndpointsTest extends V600ServerSetup {
 
       Then("Second invalidation should succeed")
       response2.code should equal(200)
-      val result2 = response2.body.extract[InvalidatedCacheNamespaceJsonV600]
+      val result2 = response2.body.extractAs[InvalidatedCacheNamespaceJsonV600]
 
       And("Version should have incremented again")
       result2.old_version should equal(firstNewVersion)
@@ -362,7 +363,7 @@ class CacheEndpointsTest extends V600ServerSetup {
       val getRequest1 = (v6_0_0_Request / "system" / "cache" / "info").GET <@ (user1)
       val getResponse1 = makeGetRequest(getRequest1)
       getResponse1.code should equal(200)
-      val cacheInfo1 = getResponse1.body.extract[CacheInfoJsonV600]
+      val cacheInfo1 = getResponse1.body.extractAs[CacheInfoJsonV600]
 
       // Find the rd_static namespace (or any other valid namespace)
       val targetNamespace = "rd_static"
@@ -372,13 +373,13 @@ class CacheEndpointsTest extends V600ServerSetup {
       val invalidateRequest = (v6_0_0_Request / "management" / "cache" / "namespaces" / "invalidate").POST <@ (user1)
       val invalidateResponse = makePostRequest(invalidateRequest, write(InvalidateCacheNamespaceJsonV600(targetNamespace)))
       invalidateResponse.code should equal(200)
-      val invalidateResult = invalidateResponse.body.extract[InvalidatedCacheNamespaceJsonV600]
+      val invalidateResult = invalidateResponse.body.extractAs[InvalidatedCacheNamespaceJsonV600]
 
       When("We get the cache info again")
       val getRequest2 = (v6_0_0_Request / "system" / "cache" / "info").GET <@ (user1)
       val getResponse2 = makeGetRequest(getRequest2)
       getResponse2.code should equal(200)
-      val cacheInfo2 = getResponse2.body.extract[CacheInfoJsonV600]
+      val cacheInfo2 = getResponse2.body.extractAs[CacheInfoJsonV600]
 
       Then("The namespace version should have been incremented")
       val updatedNamespace = cacheInfo2.namespaces.find(_.namespace_id == targetNamespace)

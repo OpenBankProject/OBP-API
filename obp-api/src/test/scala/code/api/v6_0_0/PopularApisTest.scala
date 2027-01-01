@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import java.text.SimpleDateFormat
 import java.util.TimeZone
@@ -65,7 +66,7 @@ class PopularApisTest extends V600ServerSetup {
     val request = (v6_0_0_Request / "api" / "popular-endpoints").GET <<? params
     val response = makeGetRequest(request)
     response.code should equal(200)
-    response.body.extract[PopularApisJsonV600]
+    response.body.extractAs[PopularApisJsonV600]
   }
 
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - filters other than the date range are ignored") {

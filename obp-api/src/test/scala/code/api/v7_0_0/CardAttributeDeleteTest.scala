@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
@@ -87,7 +88,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
     Scenario("Without a logged-in user", ApiEndpoint, VersionOfApi) {
       val response = makeDeleteRequest(attributeUrl("any-card-id", "any-attribute-id").DELETE)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should startWith(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should startWith(AuthenticatedUserIsRequired)
     }
 
     Scenario("Without the role", ApiEndpoint, VersionOfApi) {
@@ -95,7 +96,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       val attributeId = addAttribute(cardId, "TAX_NUMBER")
       val response = makeDeleteRequest(attributeUrl(cardId, attributeId).DELETE <@ (user2))
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should (startWith(UserHasMissingRoles) and include(ApiRole.canDeleteCardsForBank.toString))
+      response.body.extractAs[ErrorMessage].message should (startWith(UserHasMissingRoles) and include(ApiRole.canDeleteCardsForBank.toString))
       attributeExists(attributeId) should equal(true)
     }
 
@@ -119,7 +120,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       val response = makeDeleteRequest(attributeUrl(cardId, "does-not-exist").DELETE <@ (user1))
 
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(CardAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(CardAttributeNotFound)
     }
 
     Scenario("An attribute of another card is not deleted through this card", ApiEndpoint, VersionOfApi) {
@@ -131,7 +132,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       val response = makeDeleteRequest(attributeUrl(cardId, otherAttributeId).DELETE <@ (user1))
 
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(CardAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(CardAttributeNotFound)
       attributeExists(otherAttributeId) should equal(true)
     }
 
@@ -143,7 +144,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       val response = makeDeleteRequest(attributeUrl(cardId, attributeId).DELETE <@ (user1))
 
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(CardAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(CardAttributeNotFound)
       attributeExists(attributeId) should equal(true)
     }
 
@@ -155,7 +156,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       val response = makeDeleteRequest(attributeUrl(cardId, attributeId).DELETE <@ (user1))
 
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
+      response.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles)
       attributeExists(attributeId) should equal(true)
     }
 
@@ -171,7 +172,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
         val response = makeDeleteRequest(attributeUrl(cardId, attributeId).DELETE <@ (user1))
 
         response.code should equal(400)
-        response.body.extract[ErrorMessage].message should (include(NotImplemented.trim) and include("deleteCardAttribute"))
+        response.body.extractAs[ErrorMessage].message should (include(NotImplemented.trim) and include("deleteCardAttribute"))
         attributeExists(attributeId) should equal(true)
       } finally MethodRoutingProvider.connectorMethodProvider.vend.delete(routing.methodRoutingId.get)
     }

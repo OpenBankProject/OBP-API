@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v1_3_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Date
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -149,7 +150,7 @@ class PhysicalCardsTest extends ServerSetup with DefaultUsers with DefaultConnec
       //we are just testing that the api calls the connector properly
       And("We should get the correct cards")
       val expectedCardNumbers = user1AllCards.map(_.bankCardNumber)
-      val json = response.body.extract[PhysicalCardsJSON]
+      val json = response.body.extractAs[PhysicalCardsJSON]
       val returnedCardNumbers = json.cards.map(_.bank_card_number)
 
       returnedCardNumbers should equal(expectedCardNumbers)
@@ -178,7 +179,7 @@ class PhysicalCardsTest extends ServerSetup with DefaultUsers with DefaultConnec
       And("We should get the correct cards")
 
       val expectedCardNumbers = user1CardsForOneBank.map(_.bankCardNumber)
-      val json = response.body.extract[PhysicalCardsJSON]
+      val json = response.body.extractAs[PhysicalCardsJSON]
       val returnedCardNumbers = json.cards.map(_.bank_card_number)
 
       returnedCardNumbers should equal(expectedCardNumbers)

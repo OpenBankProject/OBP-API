@@ -29,7 +29,7 @@ object DoobieTransactionImages extends TransactionImages {
     transaction: Option[String]
   )
 
-  private val notFoundUrl = new URL("http://example.com/notfound.png")
+  private val notFoundUrl = java.net.URI.create("http://example.com/notfound.png").toURL
 
   private case class DoobieTransactionImage(row: ImageRow) extends TransactionImage {
     override def id_ : String          = row.imageId.getOrElse("")
@@ -37,7 +37,7 @@ object DoobieTransactionImages extends TransactionImages {
     override def postedBy: Box[User]   = row.userId.fold[Box[User]](Empty)(Users.users.vend.getUserByResourceUserId)
     override def viewId: ViewId        = ViewId(row.view.getOrElse(""))
     override def description: String   = row.imageDescription.getOrElse("")
-    override def imageUrl: URL         = row.url.flatMap(u => tryo(new URL(u)).toOption).getOrElse(notFoundUrl)
+    override def imageUrl: URL         = row.url.flatMap(u => tryo(java.net.URI.create(u).toURL).toOption).getOrElse(notFoundUrl)
   }
 
   private val selectCols: Fragment =

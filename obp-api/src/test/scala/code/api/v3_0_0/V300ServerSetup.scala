@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import code.api.Constant._
 import org.json4s.jvalue2extractable
@@ -69,7 +70,7 @@ trait V300ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       makeGetRequest(request)
     }
     
-    val banksJson = getBanksInfo.body.extract[code.api.v4_0_0.BanksJson400]
+    val banksJson = getBanksInfo.body.extractAs[code.api.v4_0_0.BanksJson400]
     val randomPosition = nextInt(banksJson.banks.size)
     val bank = banksJson.banks(randomPosition)
     bank.id
@@ -81,13 +82,13 @@ trait V300ServerSetup extends ServerSetupWithTestData with DefaultUsers {
   }
 
   def randomPrivateAccountId(bankId : String) : String = {
-    val accountsJson = getPrivateAccounts(bankId, user1).body.extract[BasicAccountsJSON].accounts //TODO, how to make this map automatically.
+    val accountsJson = getPrivateAccounts(bankId, user1).body.extractAs[BasicAccountsJSON].accounts //TODO, how to make this map automatically.
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition).id
   }
 
   def randomPrivateAccount(bankId : String): AccountJSON = {
-    val accountsJson = getPrivateAccounts(bankId, user1).body.extract[AccountsJSON].accounts //TODO, how to make this map automatically.
+    val accountsJson = getPrivateAccounts(bankId, user1).body.extractAs[AccountsJSON].accounts //TODO, how to make this map automatically.
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition)
   }
@@ -98,8 +99,8 @@ trait V300ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val request = baseRequest / "obp" / "v5.1.0" / "banks" / bankId / "accounts" / account.id / "views" <@(consumer, token1)
     val reply = makeGetRequest(request)
     val possibleViewsPermalinks = (reply.body \ "views").children
-      .filterNot(v => (v \ "is_public").extractOpt[Boolean].contains(true))
-      .map(v => (v \ "id").extract[String])
+      .filterNot(v => (v \ "is_public").extractOptAs[Boolean].contains(true))
+      .map(v => (v \ "id").extractAs[String])
     val randomPosition = nextInt(possibleViewsPermalinks.size)
     possibleViewsPermalinks(randomPosition)
   }

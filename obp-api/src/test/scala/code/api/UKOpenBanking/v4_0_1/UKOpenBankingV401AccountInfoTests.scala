@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.UKOpenBanking.v4_0_1
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant
 import code.api.util.APIUtil.{DateWithDayFormat, ResourceDoc, buildOperationId}
 import code.api.util.ErrorMessages.{ConsentDoesNotMatchConsumer, ConsentDoesNotMatchStandard, ConsentDoesNotMatchUser, ConsentExpiredIssue, ConsentIdClaimMissing, ConsentNotFound}
@@ -175,12 +176,12 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
     Scenario("authenticated with real body -> 201 real ConsentId", UKOpenBankingV401AccountInfo) {
       val response = postAuthed(consentPostBody, "aisp", "account-access-consents")
       response.code should equal(201)
-      val consentId = (response.body \ "Data" \ "ConsentId").extract[String]
+      val consentId = (response.body \ "Data" \ "ConsentId").extractAs[String]
       consentId should not be empty
       Consents.consentProvider.vend.getConsentByConsentId(consentId).isDefined should equal(true)
       (response.body \ "Data" \ "Permissions").extract[List[String]] should equal(consentPermissions)
       // v4.0.1 four-letter status codes on the wire (not the stored long name) + StatusReason.
-      (response.body \ "Data" \ "Status").extract[String] should equal("AWAU")
+      (response.body \ "Data" \ "Status").extractAs[String] should equal("AWAU")
       (response.body \ "Data" \ "StatusReason" \ "StatusReasonCode").extract[List[String]] should equal(List("U036"))
     }
     Scenario("unauthenticated -> 401", UKOpenBankingV401AccountInfo) {
@@ -208,7 +209,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
           |}""".stripMargin
       val response = postAuthed(bodyWithoutDates, "aisp", "account-access-consents")
       response.code should equal(201)
-      val consentId = (response.body \ "Data" \ "ConsentId").extract[String]
+      val consentId = (response.body \ "Data" \ "ConsentId").extractAs[String]
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("consent")
       // MappedDateTime fields left unset by a null write come back as Java null, not a sentinel date.
       consent.expirationDateTime should equal(null)
@@ -228,7 +229,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
           |}""".stripMargin
       val response = postAuthed(bodyWithFullDatetime, "aisp", "account-access-consents")
       response.code should equal(201)
-      val consentId = (response.body \ "Data" \ "ConsentId").extract[String]
+      val consentId = (response.body \ "Data" \ "ConsentId").extractAs[String]
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("consent")
       // 2030-06-15T13:45:30+02:00 == 2030-06-15T11:45:30Z -- if the parser truncated to the bare
       // date (the pre-fix DateWithDayFormat behaviour), this would be 2030-06-15T00:00:00Z instead.
@@ -254,10 +255,10 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       val consentId = createRealConsent()
       val response = getAuthed("aisp", "account-access-consents", consentId)
       response.code should equal(200)
-      (response.body \ "Data" \ "ConsentId").extract[String] should equal(consentId)
+      (response.body \ "Data" \ "ConsentId").extractAs[String] should equal(consentId)
       (response.body \ "Data" \ "Permissions").extract[List[String]] should equal(consentPermissions)
       // freshly-created consent is AWAITINGAUTHORISATION → wire code AWAU
-      (response.body \ "Data" \ "Status").extract[String] should equal("AWAU")
+      (response.body \ "Data" \ "Status").extractAs[String] should equal("AWAU")
     }
     Scenario("authenticated with unknown consent -> 403", UKOpenBankingV401AccountInfo) {
       getAuthed("aisp", "account-access-consents", "fake-consentid").code should equal(403)
@@ -279,7 +280,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       missing.code should equal(403)
 
       And("neither answer names a consent")
-      val message = missing.body.extract[ErrorMessage].message
+      val message = missing.body.extractAs[ErrorMessage].message
       message should startWith(ConsentNotFound)
       message should not include someoneElses
       message should not include "no-such-consent-at-all"
@@ -301,7 +302,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       // guards. Only the wording moved: these endpoints now answer ConsentNotFound whatever the
       // reason, so a caller cannot tell "that one is not yours" from "there is no such consent".
       // The specific reason is logged instead.
-      response.body.extract[ErrorMessage].message should startWith(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ConsentNotFound)
     }
     // Cross-consumer regression (currently RED): a pending consent (no bound PSU yet) is
     // currently readable by ANY authenticated party, because the ownership check
@@ -318,7 +319,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       // guards. Only the wording moved: these endpoints now answer ConsentNotFound whatever the
       // reason, so a caller cannot tell "that one is not yours" from "there is no such consent".
       // The specific reason is logged instead.
-      response.body.extract[ErrorMessage].message should startWith(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ConsentNotFound)
     }
   }
   Feature("UKOB v4.0.1 DELETE /aisp/account-access-consents/CONSENT_ID") {
@@ -332,7 +333,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       val afterDelete = getAuthed("aisp", "account-access-consents", consentId)
       afterDelete.code should equal(200)
       // stored status is REVOKED, but the v4.0.1 wire format reports the spec's CANC code
-      (afterDelete.body \ "Data" \ "Status").extract[String] should equal("CANC")
+      (afterDelete.body \ "Data" \ "Status").extractAs[String] should equal("CANC")
     }
     Scenario("authenticated with unknown consent -> 403", UKOpenBankingV401AccountInfo) {
       // Same answer as a consent that exists but is not the caller's, on purpose -- see the GET twin.
@@ -355,7 +356,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       // guards. Only the wording moved: these endpoints now answer ConsentNotFound whatever the
       // reason, so a caller cannot tell "that one is not yours" from "there is no such consent".
       // The specific reason is logged instead.
-      response.body.extract[ErrorMessage].message should startWith(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ConsentNotFound)
 
       val stillThere = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("consent")
       stillThere.status should equal(ConsentStatus.AWAITINGAUTHORISATION.toString)
@@ -374,7 +375,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       // guards. Only the wording moved: these endpoints now answer ConsentNotFound whatever the
       // reason, so a caller cannot tell "that one is not yours" from "there is no such consent".
       // The specific reason is logged instead.
-      response.body.extract[ErrorMessage].message should startWith(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ConsentNotFound)
 
       val stillThere = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("consent")
       stillThere.status should equal(ConsentStatus.AWAITINGAUTHORISATION.toString)
@@ -417,7 +418,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
         implicit val formats = code.api.util.CustomJsonFormats.formats
         val updated = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("consent")
         code.api.util.JwtUtil.getSignedPayloadAsJson(updated.jsonWebToken)
-          .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[code.api.util.ConsentJWT])
+          .map(com.openbankproject.commons.util.JsonAliases.parse(_).extractAs[code.api.util.ConsentJWT])
           .openOrThrowException("consent jwt").views
       }
       boundViews.map(v => (v.bank_id, v.account_id, v.view_id)) should equal(
@@ -537,7 +538,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       // user2 != the bound resourceUser1 -> hijack guard rejects
       val response = makePostRequest(scaChallengeRequest(consentId) <@ (user2), "")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.contains(ConsentDoesNotMatchUser) should equal(true)
+      response.body.extractAs[ErrorMessage].message.contains(ConsentDoesNotMatchUser) should equal(true)
     }
     Scenario("challenge-start on an authorised consent past its ExpirationDateTime -> 400 ConsentExpiredIssue", UKOpenBankingV401AccountInfo) {
       val consentId = createUKConsent(Some(resourceUser1), Some(new java.util.Date(System.currentTimeMillis() - 60000L)))
@@ -545,7 +546,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       Consents.consentProvider.vend.updateConsentStatus(consentId, ConsentStatus.AUTHORISED)
       val response = makePostRequest(scaChallengeRequest(consentId) <@ (user1), "")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message.contains(ConsentExpiredIssue) should equal(true)
+      response.body.extractAs[ErrorMessage].message.contains(ConsentExpiredIssue) should equal(true)
     }
     // Note: the terminal-status rejection (EXPIRED/REJECTED can't be re-authed) is enforced by
     // ukReAuthableStatuses not containing those; it isn't asserted via a third HTTP scenario here
@@ -569,14 +570,14 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       val consentId = revokedObpConsent()
       val response = makePostRequest(scaChallengeRequest(consentId) <@ (user1), "")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should include(ConsentDoesNotMatchStandard)
+      response.body.extractAs[ErrorMessage].message should include(ConsentDoesNotMatchStandard)
     }
     Scenario("authorise on a revoked OBP consent of the caller -> 403 ConsentDoesNotMatchStandard, consent stays REVOKED", UKOpenBankingV401AccountInfo) {
       val consentId = revokedObpConsent()
       val response = makePostRequest(authoriseRequest(consentId) <@ (user1),
         s"""{"account_ids":["$acc"],"challenge_id":"any","answer":"123"}""")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should include(ConsentDoesNotMatchStandard)
+      response.body.extractAs[ErrorMessage].message should include(ConsentDoesNotMatchStandard)
       storedConsent(consentId).status should equal(ConsentStatus.REVOKED.toString)
     }
   }
@@ -612,7 +613,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
     Scenario("authenticated without a consent-bound token -> 403", UKOpenBankingV401AccountInfo) {
       val response = getAuthed("aisp", "accounts")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.trim should equal(ConsentIdClaimMissing.trim)
+      response.body.extractAs[ErrorMessage].message.trim should equal(ConsentIdClaimMissing.trim)
     }
     Scenario("unauthenticated -> 401", UKOpenBankingV401AccountInfo) {
       getUnauthed("aisp", "accounts").code should equal(401)
@@ -628,7 +629,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       grantUKReadViews(testAccountId1, resourceUser1)
       val response = getAuthed("aisp", "accounts", acc)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.trim should equal(ConsentIdClaimMissing.trim)
+      response.body.extractAs[ErrorMessage].message.trim should equal(ConsentIdClaimMissing.trim)
     }
     Scenario("unauthenticated -> 401", UKOpenBankingV401AccountInfo) {
       getUnauthed("aisp", "accounts", acc).code should equal(401)
@@ -638,7 +639,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
     Scenario("authenticated without a consent-bound token -> 403", UKOpenBankingV401AccountInfo) {
       val response = getAuthed("aisp", "accounts", acc, "balances")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.trim should equal(ConsentIdClaimMissing.trim)
+      response.body.extractAs[ErrorMessage].message.trim should equal(ConsentIdClaimMissing.trim)
     }
     Scenario("unauthenticated -> 401", UKOpenBankingV401AccountInfo) {
       getUnauthed("aisp", "accounts", acc, "balances").code should equal(401)
@@ -746,7 +747,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
     Scenario("authenticated without a consent-bound token -> 403", UKOpenBankingV401AccountInfo) {
       val response = getAuthed("aisp", "accounts", acc, "transactions")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.trim should equal(ConsentIdClaimMissing.trim)
+      response.body.extractAs[ErrorMessage].message.trim should equal(ConsentIdClaimMissing.trim)
     }
     Scenario("unauthenticated -> 401", UKOpenBankingV401AccountInfo) {
       getUnauthed("aisp", "accounts", acc, "transactions").code should equal(401)
@@ -878,7 +879,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
 
       val challenge = makePostRequest(scaChallengeRequest(challenged) <@ (user1), "")
       challenge.code should equal(200)
-      val challengeId = (challenge.body \ "challenge_id").extract[String]
+      val challengeId = (challenge.body \ "challenge_id").extractAs[String]
 
       When("the challenge minted on one consent is answered against the other")
       val refused = makePostRequest(authoriseRequest(other) <@ (user1),
@@ -886,7 +887,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
 
       Then("it is refused with the same answer the Berlin Group twin gives")
       refused.code should equal(400)
-      refused.body.extract[ErrorMessage].message should include("OBP-40022")
+      refused.body.extractAs[ErrorMessage].message should include("OBP-40022")
 
       // The refusal is the point, but so is what it did not do: an authorisation that got this far
       // used to bind the PSU and flip the status on a consent nobody authenticated for.
@@ -912,7 +913,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
 
       val challenge = makePostRequest(scaChallengeRequest(consentId) <@ (user1), "")
       challenge.code should equal(200)
-      val challengeId = (challenge.body \ "challenge_id").extract[String]
+      val challengeId = (challenge.body \ "challenge_id").extractAs[String]
 
       val stored = Challenges.ChallengeProvider.vend.getChallenge(challengeId)
         .openOrThrowException(s"challenge $challengeId")
@@ -938,14 +939,14 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
 
       val challenge = makePostRequest(scaChallengeRequest(consentId) <@ (user2), "")
       challenge.code should equal(200)
-      val challengeId = (challenge.body \ "challenge_id").extract[String]
+      val challengeId = (challenge.body \ "challenge_id").extractAs[String]
 
       val refused = makePostRequest(authoriseRequest(consentId) <@ (user2),
         s"""{"account_ids":["$acc"],"challenge_id":"$challengeId","answer":"123"}""")
       // 403, the same answer the ConsentDoesNotMatchUser guard earlier in this endpoint gives:
       // both are "you may not authorise this", not "your request was malformed".
       refused.code should equal(403)
-      val message = refused.body.extract[ErrorMessage].message
+      val message = refused.body.extractAs[ErrorMessage].message
       message should include("OBP-35037")
       // And it has to arrive as itself. Passing this Box through connectorEmptyResponse reported
       // an authorisation decision as InvalidConnectorResponse, burying the reason behind a cause
@@ -992,7 +993,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
 
       val challenge = makePostRequest(scaChallengeRequest(consentId) <@ (user1), "")
       challenge.code should equal(200)
-      val challengeId = (challenge.body \ "challenge_id").extract[String]
+      val challengeId = (challenge.body \ "challenge_id").extractAs[String]
       // A second challenge the PSU started and never answered, and a Berlin Group one on the same id.
       seedConsentChallenge(consentId, ChallengeType.OBP_CONSENT_CHALLENGE)
       seedConsentChallenge(consentId, ChallengeType.BERLIN_GROUP_CONSENT_CHALLENGE)
@@ -1015,7 +1016,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
 
       val challenge = makePostRequest(scaChallengeRequest(consentId) <@ (user1), "")
       challenge.code should equal(200)
-      val challengeId = (challenge.body \ "challenge_id").extract[String]
+      val challengeId = (challenge.body \ "challenge_id").extractAs[String]
 
       val refused = makePostRequest(authoriseRequest(consentId) <@ (user1),
         s"""{"account_ids":["$acc"],"challenge_id":"$challengeId","answer":"999"}""")
@@ -1034,7 +1035,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       // user2 does not hold testAccountId1, so the authorisation is refused after the answer is checked.
       val challenge = makePostRequest(scaChallengeRequest(consentId) <@ (user2), "")
       challenge.code should equal(200)
-      val challengeId = (challenge.body \ "challenge_id").extract[String]
+      val challengeId = (challenge.body \ "challenge_id").extractAs[String]
 
       val refused = makePostRequest(authoriseRequest(consentId) <@ (user2),
         s"""{"account_ids":["$acc"],"challenge_id":"$challengeId","answer":"123"}""")

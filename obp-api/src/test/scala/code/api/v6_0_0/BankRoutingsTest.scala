@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateBank, CanUpdateBank}
 import code.api.util.ErrorMessages._
@@ -164,7 +165,7 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
       val bankId = newBankId()
       val response = asBankCreator(createBank(bankId, List(BankRoutingJsonV121("BIC", newBic()), BankRoutingJsonV121("BIC", newBic()))))
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should include("BIC")
+      response.body.extractAs[ErrorMessage].message should include("BIC")
     }
 
     Scenario("With a BIC another bank already has: refused with 409", VersionOfApi, BankRoutingsTag) {
@@ -172,7 +173,7 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
       asBankCreator(createBank(newBankId(), List(BankRoutingJsonV121("BIC", bic)))).code should equal(201)
       val response = asBankCreator(createBank(newBankId(), List(BankRoutingJsonV121("BIC", bic))))
       response.code should equal(409)
-      response.body.extract[ErrorMessage].message should startWith(BankRoutingAlreadyExists.split(":").head)
+      response.body.extractAs[ErrorMessage].message should startWith(BankRoutingAlreadyExists.split(":").head)
     }
   }
 
@@ -202,7 +203,7 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
       asBankCreator(createBank(bankId, Nil)).code should equal(201)
       val response = asBankUpdater(updateBank(bankId, List(BankRoutingJsonV121("BIC", bic))))
       response.code should equal(409)
-      response.body.extract[ErrorMessage].message should startWith(BankRoutingAlreadyExists.split(":").head)
+      response.body.extractAs[ErrorMessage].message should startWith(BankRoutingAlreadyExists.split(":").head)
     }
   }
 }

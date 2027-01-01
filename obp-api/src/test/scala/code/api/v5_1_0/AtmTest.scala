@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
 import code.api.util.APIUtil.OAuth._
@@ -81,7 +82,7 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       responseGet.code should equal(401)
-      responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      responseGet.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario(s"We try to consume endpoint $ApiEndpoint1 without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
@@ -91,9 +92,9 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$canCreateAtmAtAnyBank or $canCreateAtm entitlement required")
       responseGet.code should equal(403)
-      responseGet.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
-      responseGet.body.extract[ErrorMessage].message contains (canCreateAtmAtAnyBank.toString()) shouldBe (true)
-      responseGet.body.extract[ErrorMessage].message contains (canCreateAtm.toString()) shouldBe (true)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles)
+      responseGet.body.extractAs[ErrorMessage].message contains (canCreateAtmAtAnyBank.toString()) shouldBe (true)
+      responseGet.body.extractAs[ErrorMessage].message contains (canCreateAtm.toString()) shouldBe (true)
     }
 
     Scenario(s"We try to create an ATM with the id of an existing ATM via $ApiEndpoint1 - Authorized access", ApiEndpoint1, VersionOfApi) {
@@ -102,15 +103,15 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       val requestCreate = (v5_1_0_Request / "banks" / bankId / "atms").POST <@ (user1)
       val responseFirst = makePostRequest(requestCreate, write(atmJsonV510.copy(bank_id = bankId, atm_type = "original")))
       responseFirst.code should equal(201)
-      val atmId = responseFirst.body.extract[AtmJsonV510].id.getOrElse("")
+      val atmId = responseFirst.body.extractAs[AtmJsonV510].id.getOrElse("")
       When("We create an ATM with the same id again")
       val responseSecond = makePostRequest(requestCreate, write(atmJsonV510.copy(bank_id = bankId, id = Some(atmId), atm_type = "replaced")))
       Then("We should get a 409 and the existing ATM should be unchanged")
       responseSecond.code should equal(409)
-      responseSecond.body.extract[ErrorMessage].message should equal(ErrorMessages.AtmIdAlreadyExists)
+      responseSecond.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AtmIdAlreadyExists)
       val responseGet = makeGetRequest((v5_1_0_Request / "banks" / bankId / "atms" / atmId).GET)
       responseGet.code should equal(200)
-      responseGet.body.extract[AtmJsonV510].atm_type shouldBe ("original")
+      responseGet.body.extractAs[AtmJsonV510].atm_type shouldBe ("original")
     }
   }
 
@@ -123,7 +124,7 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       responseGet.code should equal(401)
-      responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      responseGet.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint2 without proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
       When("We make the request")
@@ -132,9 +133,9 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$canCreateAtmAtAnyBank or $canCreateAtm entitlement required")
       responseGet.code should equal(403)
-      responseGet.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
-      responseGet.body.extract[ErrorMessage].message contains (canUpdateAtmAtAnyBank.toString()) shouldBe (true)
-      responseGet.body.extract[ErrorMessage].message contains (canUpdateAtm.toString()) shouldBe (true)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles)
+      responseGet.body.extractAs[ErrorMessage].message contains (canUpdateAtmAtAnyBank.toString()) shouldBe (true)
+      responseGet.body.extractAs[ErrorMessage].message contains (canUpdateAtm.toString()) shouldBe (true)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint2 with proper role but invalid ATM - Authorized access", ApiEndpoint2, VersionOfApi) {
       When("We make the request")
@@ -144,8 +145,8 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404")
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       responseGet.code should equal(404)
-      responseGet.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
-      responseGet.body.extract[ErrorMessage].message contains (AtmNotFoundByAtmId) shouldBe (true)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      responseGet.body.extractAs[ErrorMessage].message contains (AtmNotFoundByAtmId) shouldBe (true)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
   }
@@ -168,7 +169,7 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       responseDelete.code should equal(401)
-      responseDelete.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      responseDelete.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario(s"We try to consume endpoint $ApiEndpoint5 without proper role - Authorized access", ApiEndpoint5, VersionOfApi) {
@@ -178,9 +179,9 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$canDeleteAtmAtAnyBank or $canDeleteAtm entitlement required")
       responseDelete.code should equal(403)
-      responseDelete.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
-      responseDelete.body.extract[ErrorMessage].message contains (canDeleteAtmAtAnyBank.toString()) shouldBe (true)
-      responseDelete.body.extract[ErrorMessage].message contains (canDeleteAtm.toString()) shouldBe (true)
+      responseDelete.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles)
+      responseDelete.body.extractAs[ErrorMessage].message contains (canDeleteAtmAtAnyBank.toString()) shouldBe (true)
+      responseDelete.body.extractAs[ErrorMessage].message contains (canDeleteAtm.toString()) shouldBe (true)
     }
   }
   
@@ -196,9 +197,9 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
         phone = "12345")))
       Then("We should get a 201")
       responseCreate.code should equal(201)
-      responseCreate.body.extract[AtmJsonV510].atm_type shouldBe("atm_type1")
-      responseCreate.body.extract[AtmJsonV510].phone shouldBe("12345")
-      val atmId = responseCreate.body.extract[AtmJsonV510].id.getOrElse("")
+      responseCreate.body.extractAs[AtmJsonV510].atm_type shouldBe("atm_type1")
+      responseCreate.body.extractAs[AtmJsonV510].phone shouldBe("12345")
+      val atmId = responseCreate.body.extractAs[AtmJsonV510].id.getOrElse("")
 
       Then("We create three ATM attributes")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.CanCreateAtmAttribute.toString)
@@ -217,8 +218,8 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
         phone = "123456")))
       Then("We should get a 201")
       responseUpdate.code should equal(201)
-      responseUpdate.body.extract[AtmJsonV510].atm_type shouldBe ("atm_type_111")
-      responseUpdate.body.extract[AtmJsonV510].phone shouldBe ("123456")
+      responseUpdate.body.extractAs[AtmJsonV510].atm_type shouldBe ("atm_type_111")
+      responseUpdate.body.extractAs[AtmJsonV510].phone shouldBe ("123456")
       
       Then("We create 2 more ATMs")
       makePostRequest(requestCreate, write(atmJsonV510.copy(
@@ -237,7 +238,7 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 200")
       val responseGet = makeGetRequest(request)
       responseGet.code should equal(200)
-      val atms = responseGet.body.extract[AtmsJsonV510].atms
+      val atms = responseGet.body.extractAs[AtmsJsonV510].atms
       atms.length should be (3)
       atms(0).atm_type equals ("atm_type_111")
       atms(1).atm_type equals ("atm_type2")
@@ -255,7 +256,7 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       val responseOne = makeGetRequest(requestOne)
       
       responseOne.code should equal(200)
-      val atm = responseOne.body.extract[AtmJsonV510]
+      val atm = responseOne.body.extractAs[AtmJsonV510]
       atm.atm_type shouldBe ("atm_type_111")
       val atmAttributes = atm.attributes.get
       atmAttributes.length shouldBe(3)
@@ -318,7 +319,7 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       And("The first bank's ATM and its attribute are still there")
       val responseGet = makeGetRequest((v5_1_0_Request / "banks" / bank1 / "atms" / sharedAtmId).GET <@ (user1))
       responseGet.code should equal(200)
-      responseGet.body.extract[AtmJsonV510].attributes.get.map(_.name) shouldBe List(s"attribute-of-$bank1")
+      responseGet.body.extractAs[AtmJsonV510].attributes.get.map(_.name) shouldBe List(s"attribute-of-$bank1")
 
       makeDeleteRequest((v5_1_0_Request / "banks" / bank1 / "atms" / sharedAtmId).DELETE <@ (user1)).code should equal(204)
       locally {

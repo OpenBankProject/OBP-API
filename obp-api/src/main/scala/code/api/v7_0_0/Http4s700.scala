@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.data.{Kleisli, OptionT}
 import cats.effect._
@@ -955,14 +956,14 @@ object Http4s700 {
 
     // The four Consumer field updates share everything but the field: read the body, find the Consumer,
     // apply the change, answer without the key.
-    private def updateConsumerField[T: Manifest](req: Request[IO], consumerId: String)(
+    private def updateConsumerField[T: scala.reflect.ClassTag](req: Request[IO], consumerId: String)(
       update: (T, code.model.Consumer, CallContext) => Future[code.model.Consumer]
     ): IO[Response[IO]] =
       EndpointHelpers.executeFuture(req) {
         implicit val cc: CallContext = req.callContext
         for {
           postJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
-            com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[T]
+            com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extractAs[T]
           }
           consumer <- NewStyle.function.getConsumerByConsumerId(consumerId, Some(cc))
           updatedConsumer <- update(postJson, consumer, cc)
@@ -6473,7 +6474,7 @@ object Http4s700 {
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
             postJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the PostApiProductSubscriptionJsonV700", 400, Some(cc)) {
-              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PostApiProductSubscriptionJsonV700]
+              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[PostApiProductSubscriptionJsonV700]
             }
             consumerId = Option(postJson.consumer_id).map(_.trim).getOrElse("")
             _ <- Helper.booleanToFuture(s"$InvalidJsonFormat consumer_id is required: the Consumer to subscribe, never the calling Consumer.", cc = Some(cc)) {
@@ -6606,7 +6607,7 @@ object Http4s700 {
           val rawBody = cc.httpBody.getOrElse("")
           for {
             putJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the PutApiProductSubscriptionStatusJsonV700", 400, Some(cc)) {
-              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PutApiProductSubscriptionStatusJsonV700]
+              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[PutApiProductSubscriptionStatusJsonV700]
             }
             (subscription, _) <- NewStyle.function.getApiProductSubscriptionById(apiProductSubscriptionId, Some(cc))
             owned <- userOwnsSubscription(subscription, user.userId)
@@ -6772,7 +6773,7 @@ object Http4s700 {
           val rawBody = cc.httpBody.getOrElse("")
           for {
             putJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the PutApiProductSubscriptionStatusJsonV700", 400, Some(cc)) {
-              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PutApiProductSubscriptionStatusJsonV700]
+              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[PutApiProductSubscriptionStatusJsonV700]
             }
             (subscription, _) <- NewStyle.function.getApiProductSubscriptionById(apiProductSubscriptionId, Some(cc))
             _ <- subscriptionRoleCheck(subscription.bankId, user.userId, ApiRole.canUpdateApiProductSubscriptionStatusAtOneBank, cc)
@@ -6857,7 +6858,7 @@ object Http4s700 {
             (subscription, _) <- NewStyle.function.getApiProductSubscriptionById(apiProductSubscriptionId, Some(cc))
             _ <- subscriptionRoleCheck(subscription.bankId, user.userId, ApiRole.canCreateApiProductSubscriptionAttributeAtOneBank, cc)
             postJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the ApiProductSubscriptionAttributeJsonV700", 400, Some(cc)) {
-              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[ApiProductSubscriptionAttributeJsonV700]
+              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[ApiProductSubscriptionAttributeJsonV700]
             }
             (attribute, _) <- NewStyle.function.createOrUpdateApiProductSubscriptionAttribute(
               subscription.apiProductSubscriptionId, None, postJson.name, postJson.`type`, postJson.value, postJson.is_active, Some(cc))
@@ -6898,7 +6899,7 @@ object Http4s700 {
               existing.apiProductSubscriptionId == subscription.apiProductSubscriptionId
             }
             putJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the ApiProductSubscriptionAttributeJsonV700", 400, Some(cc)) {
-              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[ApiProductSubscriptionAttributeJsonV700]
+              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[ApiProductSubscriptionAttributeJsonV700]
             }
             (attribute, _) <- NewStyle.function.createOrUpdateApiProductSubscriptionAttribute(
               subscription.apiProductSubscriptionId, Some(attributeId), putJson.name, putJson.`type`, putJson.value, putJson.is_active, Some(cc))
@@ -7120,7 +7121,7 @@ object Http4s700 {
           val rawBody = cc.httpBody.getOrElse("")
           for {
             postJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the PostDynamicChangeRequestJsonV700", 400, Some(cc)) {
-              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PostDynamicChangeRequestJsonV700]
+              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[PostDynamicChangeRequestJsonV700]
             }
             targetType <- NewStyle.function.tryons(s"$InvalidJsonFormat target_type must be one of ${DynamicChangeRequestTargetType.values.mkString(", ")}", 400, Some(cc)) {
               DynamicChangeRequestTargetType.withName(postJson.target_type)
@@ -7253,7 +7254,7 @@ object Http4s700 {
           for {
             _ <- code.util.Helper.booleanToFuture(s"${code.api.util.ErrorMessages.TooManyRequests} at most $dynamicCompileCallsPerMinute dry-run compiles per minute per user", 429, Some(cc)) { allowDynamicCompile(u.userId) }
             body <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the ${classOf[DynamicResourceDocCompileJsonV700].getSimpleName}", 400, Some(cc)) {
-              com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[DynamicResourceDocCompileJsonV700]
+              com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extractAs[DynamicResourceDocCompileJsonV700]
             }
             _ <- code.util.Helper.booleanToFuture(s"""$InvalidJsonFormat The request_verb must be one of ["POST", "PUT", "GET", "DELETE"]""", cc = Some(cc)) {
               Set("POST", "PUT", "GET", "DELETE").contains(body.request_verb)
@@ -7362,7 +7363,7 @@ object Http4s700 {
           import code.api.dynamic.entity.query.{DynamicQuery, DynamicQueryDeclaration}
           for {
             body <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the ${classOf[DynamicQueryExplainJsonV700].getSimpleName}", 400, Some(cc)) {
-              com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[DynamicQueryExplainJsonV700]
+              com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extractAs[DynamicQueryExplainJsonV700]
             }
             declaration <- answerOrFail(
               DynamicQueryDeclaration.parse(java.net.URLDecoder.decode(body.method_body, "UTF-8"))
@@ -7491,7 +7492,7 @@ object Http4s700 {
           val rawBody = cc.httpBody.getOrElse("")
           for {
             postJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the PostApproveDynamicChangeRequestJsonV700", 400, Some(cc)) {
-              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PostApproveDynamicChangeRequestJsonV700]
+              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[PostApproveDynamicChangeRequestJsonV700]
             }
             request <- loadChangeRequest(changeRequestId, cc)
             approved <- Future(MakerChecker.approve(request, u.userId, postJson.payload_hash, postJson.checker_comment.getOrElse("")))
@@ -7525,7 +7526,7 @@ object Http4s700 {
           val rawBody = cc.httpBody.getOrElse("")
           for {
             postJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the PostRejectDynamicChangeRequestJsonV700", 400, Some(cc)) {
-              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PostRejectDynamicChangeRequestJsonV700]
+              com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[PostRejectDynamicChangeRequestJsonV700]
             }
             _ <- Helper.booleanToFuture(CheckerCommentRequiredForRejection, cc = Some(cc)) { postJson.comment.trim.nonEmpty }
             request <- loadChangeRequest(changeRequestId, cc)
@@ -7559,7 +7560,7 @@ object Http4s700 {
           for {
             postJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the PostWithdrawDynamicChangeRequestJsonV700", 400, Some(cc)) {
               if (rawBody.trim.isEmpty) PostWithdrawDynamicChangeRequestJsonV700(None)
-              else com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PostWithdrawDynamicChangeRequestJsonV700]
+              else com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[PostWithdrawDynamicChangeRequestJsonV700]
             }
             request <- loadChangeRequest(changeRequestId, cc)
             withdrawn <- Future(MakerChecker.withdraw(request, u.userId, postJson.comment.getOrElse("")))
@@ -7592,7 +7593,7 @@ object Http4s700 {
         for {
           postJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the PostDeactivateDynamicArtefactJsonV700", 400, Some(cc)) {
             if (rawBody.trim.isEmpty) PostDeactivateDynamicArtefactJsonV700(None)
-            else com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PostDeactivateDynamicArtefactJsonV700]
+            else com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[PostDeactivateDynamicArtefactJsonV700]
           }
           audit <- Future(MakerChecker.deactivate(targetType, targetId, u.userId, postJson.comment.getOrElse("")))
             .map(unboxFullOrFail(_, Some(cc), s"$DynamicChangeRequestTargetNotFound $targetType $targetId", 404))

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.{SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID}
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ConsentAccessAccountsJson, ConsentAccessJson, PostConsentResponseJson}
 import code.api.util.APIUtil.OAuth._
@@ -95,7 +96,7 @@ class BerlinGroupConsentIbanLookupTest extends BerlinGroupConsentFixtures {
       response.code should equal(201)
       asked.sorted should equal(ibans.sorted)
       And("The consent still grants every list for both accounts, in the same order")
-      val consentId = response.body.extract[PostConsentResponseJson].consentId
+      val consentId = response.body.extractAs[PostConsentResponseJson].consentId
       consentViewsOf(consentId).map(v => (v.bank_id, v.account_id, v.view_id)) should equal(
         List(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
           .flatMap(view => accounts.map(a => (a.bankId.value, a.accountId.value, view))))

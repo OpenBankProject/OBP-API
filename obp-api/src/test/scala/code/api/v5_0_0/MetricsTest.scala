@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.CanGetMetricsAtOneBank
@@ -78,7 +79,7 @@ class MetricsTest extends V500ServerSetup {
       val response400 = getMetrics(None, bankId)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $apiEndpointName version $versionName - Authorized access") {
@@ -87,7 +88,7 @@ class MetricsTest extends V500ServerSetup {
       val response400 = getMetrics(user1, bankId)
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message contains (UserHasMissingRoles + CanGetMetricsAtOneBank) should be (true)
+      response400.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles + CanGetMetricsAtOneBank) should be (true)
     }
   }
   Feature(s"test $apiEndpointName version $versionName - Authorized access with proper Role") {
@@ -97,7 +98,7 @@ class MetricsTest extends V500ServerSetup {
       val response400 = getMetrics(user1, bankId)
       Then("We should get a 200")
       response400.code should equal(200)
-      response400.body.extract[MetricsJson]
+      response400.body.extractAs[MetricsJson]
     }
     Scenario("We ask for another bank's metrics with a bank_id query parameter", ApiEndpoint1, VersionOfApi) {
       Given("A call made at another bank, and the Role at this bank only")
@@ -115,7 +116,7 @@ class MetricsTest extends V500ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 200 without the other bank's metrics")
       response.code should equal(200)
-      response.body.extract[MetricsJson].metrics.filter(_.url.contains(s"banks/$otherBankId")) should be (Nil)
+      response.body.extractAs[MetricsJson].metrics.filter(_.url.contains(s"banks/$otherBankId")) should be (Nil)
     }
     Scenario("We do not get metrics of a bank whose id starts with the bank in the path", ApiEndpoint1, VersionOfApi) {
       Given("A call at this bank and a call at a bank whose id starts with this bank's id")
@@ -134,7 +135,7 @@ class MetricsTest extends V500ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 200 with only this bank's call")
       response.code should equal(200)
-      response.body.extract[MetricsJson].metrics.map(_.url) should equal(List(s"/obp/v5.0.0/banks/$bankId/accounts"))
+      response.body.extractAs[MetricsJson].metrics.map(_.url) should equal(List(s"/obp/v5.0.0/banks/$bankId/accounts"))
     }
     Scenario("An underscore in the bank id matches only an underscore", ApiEndpoint1, VersionOfApi) {
       Given("Calls at bank abc and calls at bank a_c")

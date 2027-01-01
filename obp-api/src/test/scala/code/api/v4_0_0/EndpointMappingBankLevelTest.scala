@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.jsonCodeTemplateJson
 import code.api.util.APIUtil.OAuth._
@@ -69,7 +70,7 @@ class EndpointMappingBankLevelTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Update a EndpointMapping v4.0.0- Unauthorized access") {
@@ -80,7 +81,7 @@ class EndpointMappingBankLevelTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Get EndpointMappings v4.0.0- Unauthorized access") {
@@ -91,7 +92,7 @@ class EndpointMappingBankLevelTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Delete the EndpointMapping specified by METHOD_ROUTING_ID v4.0.0- Unauthorized access") {
@@ -102,7 +103,7 @@ class EndpointMappingBankLevelTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -115,8 +116,8 @@ class EndpointMappingBankLevelTest extends V400ServerSetup {
       Then("We should get a 403")
       response400.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateBankLevelEndpointMapping)
-      response400.body.extract[ErrorMessage].message contains  (UserHasMissingRoles )
-      response400.body.extract[ErrorMessage].message contains  (CanCreateBankLevelEndpointMapping )
+      response400.body.extractAs[ErrorMessage].message contains  (UserHasMissingRoles )
+      response400.body.extractAs[ErrorMessage].message contains  (CanCreateBankLevelEndpointMapping )
     }
 
     Scenario("We will call the endpoint with the proper Role " + canCreateBankLevelEndpointMapping , ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
@@ -126,7 +127,7 @@ class EndpointMappingBankLevelTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(rightEntity))
       Then("We should get a 201")
       response400.code should equal(201)
-      val customerJson = response400.body.extract[EndpointMappingCommons]
+      val customerJson = response400.body.extractAs[EndpointMappingCommons]
 
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanUpdateBankLevelEndpointMapping.toString)
       When("We make a request v4.0.0with the Role " + canUpdateBankLevelEndpointMapping)
@@ -137,7 +138,7 @@ class EndpointMappingBankLevelTest extends V400ServerSetup {
         val response400 = makePutRequest(request400, write(customerJson.copy(requestMapping = "{}")))
         Then("We should get a 201")
         response400.code should equal(201)
-        val endpointMappingsJson = response400.body.extract[EndpointMappingCommons]
+        val endpointMappingsJson = response400.body.extractAs[EndpointMappingCommons]
       }
 
       {
@@ -146,7 +147,7 @@ class EndpointMappingBankLevelTest extends V400ServerSetup {
         val response400 = makePutRequest(request400, write(customerJson.copy(operationId = "newOperationId")))
         Then("We should get a 400")
         response400.code should equal(400)
-        val errorMessage = response400.body.extract[ErrorMessage].message
+        val errorMessage = response400.body.extractAs[ErrorMessage].message
         errorMessage contains (s"$InvalidJsonFormat operation_id has to be the same in ") should be (true)
       }
       
@@ -156,7 +157,7 @@ class EndpointMappingBankLevelTest extends V400ServerSetup {
         val response400 = makePutRequest(request400, write(customerJson.copy(operationId = "wrongId")))
         Then("We should get a 404")
         response400.code should equal(404)
-        response400.body.extract[ErrorMessage].message should startWith (EndpointMappingNotFoundByEndpointMappingId)
+        response400.body.extractAs[ErrorMessage].message should startWith (EndpointMappingNotFoundByEndpointMappingId)
       }
 
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanGetAllBankLevelEndpointMappings.toString)

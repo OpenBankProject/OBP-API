@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.util.APIUtil.OAuth._
@@ -82,7 +83,7 @@ class EthSendTransactionRequestTest extends V600ServerSetup {
       val response = createEthSendTransactionRequest("5000")
       Then("We should get a 201")
       withClue(s"The response was ${response.body}:") { response.code should equal(201) }
-      val transactionRequest = response.body.extract[TransactionRequestWithChargeJSON400]
+      val transactionRequest = response.body.extractAs[TransactionRequestWithChargeJSON400]
       And("The transaction request waits for a challenge and no transaction is booked")
       transactionRequest.status should equal("INITIATED")
       transactionRequest.challenges should not be empty

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.CanDeleteBranchAtAnyBank
@@ -371,7 +372,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
       val response300 = makeGetRequest(request300)
       Then("We should get a 200 and correct response json format")
       response300.code should equal(200)
-      val result = response300.body.extract[BranchesJsonV300]
+      val result = response300.body.extractAs[BranchesJsonV300]
       result.branches.size should be (0)
     }
 
@@ -384,7 +385,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
       Then("We should get a 200 and all branches is not deleted")
       response300.code should equal(200)
       //check return branches not deleted
-      val result = response300.body.extract[BranchesJsonV300]
+      val result = response300.body.extractAs[BranchesJsonV300]
       result.branches.size should be (2)
       result.branches.forall(_.name.startsWith("Not deleted Branch")) should be (true)
     }
@@ -401,7 +402,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
       Then("We should get a 200 and city matches query parameter")
       response300.code should equal(200)
       //check return branches not deleted
-      val result = response300.body.extract[BranchesJsonV300]
+      val result = response300.body.extractAs[BranchesJsonV300]
       result.branches.size should be (1)
       result.branches(0).address.city should be (existsBranch1.address.city)
     }
@@ -415,7 +416,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
       Then("We should get a 200 and there is one branch in the given distance of latitude and longitude")
       response300.code should equal(200)
       //check return branches not deleted
-      val result = response300.body.extract[BranchesJsonV300]
+      val result = response300.body.extractAs[BranchesJsonV300]
       result.branches.size should be (0)
 
     }
@@ -429,7 +430,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
       Then("We should get a 200 and there is none branch in the given distance of latitude and longitude")
       response300.code should equal(200)
       //check return branches not deleted
-      val result = response300.body.extract[BranchesJsonV300]
+      val result = response300.body.extractAs[BranchesJsonV300]
       result.branches.size should be (1)
       result.branches(0).name should be (existsBranch1.name)
 
@@ -453,7 +454,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
       Then("We should delete one branch and left one branch")
       response300.code should equal(200)
       //check return branches not deleted
-      val result = response300.body.extract[BranchesJsonV300]
+      val result = response300.body.extractAs[BranchesJsonV300]
       result.branches.size should be (1)
       result.branches(0).name should be (existsBranch2.name)
     }

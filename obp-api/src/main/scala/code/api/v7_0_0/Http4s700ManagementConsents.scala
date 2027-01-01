@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Date
 
 import code.api.Constant.ApiPathZero
@@ -104,7 +105,7 @@ object Http4s700ManagementConsents {
   /** The claims of the consent's JWT, or None when the JWT cannot be read. */
   private def claimsOf(consent: MappedConsent): Option[ConsentJWT] =
     JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken).toOption
-      .flatMap(payload => Try(com.openbankproject.commons.util.JsonAliases.parse(payload).extract[ConsentJWT]).toOption)
+      .flatMap(payload => Try(com.openbankproject.commons.util.JsonAliases.parse(payload).extractAs[ConsentJWT]).toOption)
 
   /** Seconds since 1970, as a JWT holds them, as a date. A zero is a claim that was not set. */
   private def jwtDate(seconds: Long): Option[Date] =

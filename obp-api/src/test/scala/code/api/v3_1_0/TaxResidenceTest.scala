@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -64,7 +65,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Get the Tax Residence of the Customer specified by  CUSTOMER_ID v3.1.0 - Unauthorized access") {
@@ -75,7 +76,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Delete the Tax Residence of the Customer specified by a TAX_RESIDENCE_ID v3.1.0 - Unauthorized access") {
@@ -86,7 +87,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -99,7 +100,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateTaxResidence)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanCreateTaxResidence.toString()) should be (true)
     }
@@ -111,7 +112,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
     Scenario("We will call the endpoint with the proper Role " + canCreateTaxResidence + " and an existing customer", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
@@ -120,7 +121,7 @@ class TaxResidenceTest extends V310ServerSetup {
       val responseCustomer310 = makePostRequest(requestCustomer310, write(postCustomerJson))
       Then("We should get a 201")
       responseCustomer310.code should equal(201)
-      val customerJson = responseCustomer310.body.extract[CustomerJsonV310]
+      val customerJson = responseCustomer310.body.extractAs[CustomerJsonV310]
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateTaxResidence.toString)
       When("We make a request v3.1.0 with the Role " + canCreateTaxResidence)
@@ -128,7 +129,7 @@ class TaxResidenceTest extends V310ServerSetup {
       val response310 = makePostRequest(request310, write(postTaxResidenceJson))
       Then("We should get a 201")
       response310.code should equal(201)
-      val taxResidenceJson = response310.body.extract[TaxResidenceV310]
+      val taxResidenceJson = response310.body.extractAs[TaxResidenceV310]
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetTaxResidence.toString)
       When("We make a request v3.1.0 with the Role " + canGetTaxResidence)
@@ -136,7 +137,7 @@ class TaxResidenceTest extends V310ServerSetup {
       val responseGet310 = makeGetRequest(requestGet310)
       Then("We should get a 200")
       responseGet310.code should equal(200)
-      val taxResidenceGetJson = responseGet310.body.extract[TaxResidenceJsonV310]
+      val taxResidenceGetJson = responseGet310.body.extractAs[TaxResidenceJsonV310]
 
       val createTexResienceId = taxResidenceJson.tax_residence_id
       val getList = taxResidenceGetJson.tax_residence.map(_.tax_residence_id)
@@ -162,14 +163,14 @@ class TaxResidenceTest extends V310ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankB, resourceUser1.userId, CanCreateCustomer.toString)
       val customer = makePostRequest((v510Request / "banks" / bankB / "customers").POST <@(user1), write(postCustomerJson))
       customer.code should equal(201)
-      val customerAtB = customer.body.extract[CustomerJsonV310].customer_id
+      val customerAtB = customer.body.extractAs[CustomerJsonV310].customer_id
       When("We add a tax residence to bank B's customer through bank A's path")
       val request310 = (v3_1_0_Request / "banks" / bankA / "customers" / customerAtB / "tax-residence").POST <@(user1)
       val response310 = makePostRequest(request310, write(postTaxResidenceJson))
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
   }
 
@@ -182,7 +183,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetTaxResidence)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanGetTaxResidence.toString()) should be (true)
     }
@@ -194,7 +195,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
   }
 
@@ -207,14 +208,14 @@ class TaxResidenceTest extends V310ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankB, resourceUser1.userId, CanCreateCustomer.toString)
       val customer = makePostRequest((v510Request / "banks" / bankB / "customers").POST <@(user1), write(postCustomerJson))
       customer.code should equal(201)
-      val customerAtB = customer.body.extract[CustomerJsonV310].customer_id
+      val customerAtB = customer.body.extractAs[CustomerJsonV310].customer_id
       When("We read bank B's customer's tax residences through bank A's path")
       val request310 = (v3_1_0_Request / "banks" / bankA / "customers" / customerAtB / "tax-residences").GET <@(user1)
       val response310 = makeGetRequest(request310)
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
   }
 
@@ -227,7 +228,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanDeleteTaxResidence)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanDeleteTaxResidence.toString()) should be (true)
     }
@@ -239,7 +240,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
   }
 
@@ -251,10 +252,10 @@ class TaxResidenceTest extends V310ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bank, resourceUser1.userId, CanCreateTaxResidence.toString)
       val customer = makePostRequest((v510Request / "banks" / bank / "customers").POST <@(user1), write(postCustomerJson))
       customer.code should equal(201)
-      val customerId = customer.body.extract[CustomerJsonV310].customer_id
+      val customerId = customer.body.extractAs[CustomerJsonV310].customer_id
       val taxResidence = makePostRequest((v3_1_0_Request / "banks" / bank / "customers" / customerId / "tax-residence").POST <@(user1), write(postTaxResidenceJson))
       taxResidence.code should equal(201)
-      (customerId, taxResidence.body.extract[TaxResidenceV310].tax_residence_id)
+      (customerId, taxResidence.body.extractAs[TaxResidenceV310].tax_residence_id)
     }
     Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
       val bankA = testBankId1.value
@@ -267,7 +268,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
     Scenario("A tax residence of another customer than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
       val bankA = testBankId1.value
@@ -281,7 +282,7 @@ class TaxResidenceTest extends V310ServerSetup {
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + TaxResidenceNotFound)
-      response310.body.extract[ErrorMessage].message should startWith (TaxResidenceNotFound)
+      response310.body.extractAs[ErrorMessage].message should startWith (TaxResidenceNotFound)
     }
   }
 

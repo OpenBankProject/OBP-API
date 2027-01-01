@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.cache.Redis
 
@@ -275,7 +276,7 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will try to get calls limit per minute without a proper Role " + ApiRole.canReadCallLimits, ApiEndpoint2, VersionOfApi) {
       When("We make a request v3.1.0 without a Role " + ApiRole.canReadCallLimits)
@@ -286,7 +287,7 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanReadCallLimits)
-      response310.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanReadCallLimits)
+      response310.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + CanReadCallLimits)
     }
     Scenario("We will try to get calls limit per minute with a proper Role " + ApiRole.canReadCallLimits, ApiEndpoint2, VersionOfApi) {
       When("We make a request v3.1.0 with a Role " + ApiRole.canReadCallLimits)
@@ -297,7 +298,7 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
       val response310 = makeGetRequest(request310)
       Then("We should get a 200")
       response310.code should equal(200)
-      response310.body.extract[CallLimitJson]
+      response310.body.extractAs[CallLimitJson]
     }
   }
 

@@ -143,7 +143,7 @@ class elasticsearch extends MdcLoggable {
     if (body.nonEmpty)
       new OkRequest.Builder()
         .url(esUrl)
-        .post(RequestBody.create(jsonMediaType, body))
+        .post(RequestBody.create(body, jsonMediaType))
         .build()
     else
       new OkRequest.Builder().url(esUrl).get().build()

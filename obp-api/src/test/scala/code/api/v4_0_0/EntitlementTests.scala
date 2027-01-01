@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import com.openbankproject.commons.model.ErrorMessage
@@ -76,7 +77,7 @@ class EntitlementTests extends V400ServerSetup with DefaultUsers {
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       val r = responseGet
       r.code should equal(401)
-      r.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      r.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("We try to get entitlements without credentials - getEntitlements", ApiEndpoint1, VersionOfApi) {
@@ -87,7 +88,7 @@ class EntitlementTests extends V400ServerSetup with DefaultUsers {
       And("We should get a message: " + s"$CanGetEntitlementsForAnyUserAtAnyBank entitlement required")
       val r = responseGet
       r.code should equal(403)
-      r.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetEntitlementsForAnyUserAtAnyBank)
+      r.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetEntitlementsForAnyUserAtAnyBank)
     }
 
     Scenario("We try to get entitlements with credentials - getEntitlements", ApiEndpoint1, VersionOfApi) {
@@ -109,8 +110,8 @@ class EntitlementTests extends V400ServerSetup with DefaultUsers {
 
       val r = responseGet
     r.code should equal(403)
-    r.body.extract[ErrorMessage].message contains(CanGetEntitlementsForOneBank.toString()) should be (true)
-    r.body.extract[ErrorMessage].message contains(CanGetEntitlementsForAnyBank.toString) should be (true)
+    r.body.extractAs[ErrorMessage].message contains(CanGetEntitlementsForOneBank.toString()) should be (true)
+    r.body.extractAs[ErrorMessage].message contains(CanGetEntitlementsForAnyBank.toString) should be (true)
     }
 
     Scenario("We try to get entitlements with CanGetEntitlementsForOneBank role - getEntitlementsForBank", ApiEndpoint2, VersionOfApi) {
@@ -121,7 +122,7 @@ class EntitlementTests extends V400ServerSetup with DefaultUsers {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 200")
       val r = responseGet
-    r.body.extract[EntitlementsJsonV400]
+    r.body.extractAs[EntitlementsJsonV400]
     r.code should equal(200)
     }
 
@@ -133,7 +134,7 @@ class EntitlementTests extends V400ServerSetup with DefaultUsers {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 200")
       val r = responseGet
-    r.body.extract[EntitlementsJsonV400]
+    r.body.extractAs[EntitlementsJsonV400]
     r.code should equal(200)
     }
 
@@ -189,7 +190,7 @@ class EntitlementTests extends V400ServerSetup with DefaultUsers {
       val responseGet = makePostRequest(requestGet, write(postJson))
       Then("We should get a 200")
       val r = responseGet
-    val entitlements = r.body.extract[EntitlementsJsonV400]
+    val entitlements = r.body.extractAs[EntitlementsJsonV400]
     r.code should equal(201)
     entitlements.list.length should be (2)
     }

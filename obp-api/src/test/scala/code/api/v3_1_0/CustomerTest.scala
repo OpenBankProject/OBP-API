@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -150,7 +151,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 403")
       response310.code should equal(403)
       And(errorShouldBe + UserHasMissingRoles + CanGetCustomersAtOneBank)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanGetCustomersAtOneBank.toString()) should be (true)
     }
@@ -162,7 +163,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 404")
       response310.code should equal(404)
       And(errorShouldBe + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
     // The Role at bank A must not read a customer of bank B through bank A's path
     Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint1, VersionOfApi) {
@@ -172,14 +173,14 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
       val customerAtB = makePostRequest((v510Request / "banks" / bankB / "customers").POST <@(user1), write(postCustomerJson))
       customerAtB.code should equal(201)
-      val customerIdAtB = customerAtB.body.extract[CustomerJsonV310].customer_id
+      val customerIdAtB = customerAtB.body.extractAs[CustomerJsonV310].customer_id
       When("We get bank B's customer through bank A's path, holding " + canGetCustomersAtOneBank + " at bank A")
       val request310 = (v3_1_0_Request / "banks" / bankA / "customers" / customerIdAtB).GET <@(user1)
       val response310 = makeGetRequest(request310)
       Then("We should get a 404")
       response310.code should equal(404)
       And(errorShouldBe + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
   }
 
@@ -191,7 +192,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 401")
       response310.code should equal(401)
       And(errorShouldBe + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -203,7 +204,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 403")
       response310.code should equal(403)
       And(errorShouldBe + UserHasMissingRoles + CanGetCustomersAtOneBank)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanGetCustomersAtOneBank.toString()) should be (true)
     }
@@ -215,7 +216,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 404")
       response310.code should equal(404)
       And(errorShouldBe + CustomerNotFound)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFound)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFound)
     }
   }
 
@@ -227,7 +228,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 401")
       response310.code should equal(401)
       And(errorShouldBe + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Update the email of an Customer v3.1.0 - Authorized access") {
@@ -239,7 +240,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       response310.code should equal(403)
       val errorMsg = UserHasMissingRoles + canUpdateCustomerEmail
       And(errorShouldBe + errorMsg)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canUpdateCustomerEmail.toString()) should be (true)
     }
@@ -250,7 +251,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val postResponse310 = makePostRequest(postRequest310, write(postCustomerJson))
       Then("We should get a 201")
       postResponse310.code should equal(201)
-      val infoPost = postResponse310.body.extract[CustomerJsonV310]
+      val infoPost = postResponse310.body.extractAs[CustomerJsonV310]
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateCustomerEmail.toString)
       When("We make a request v3.1.0")
@@ -259,7 +260,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 200")
       response310.code should equal(200)
 
-      val infoGet = response310.body.extract[CustomerJsonV310]
+      val infoGet = response310.body.extractAs[CustomerJsonV310]
       infoGet.email should equal(putCustomerUpdateEmailJson.email)
     }
   }
@@ -272,7 +273,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 401")
       response310.code should equal(401)
       And(errorShouldBe + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Update the mobile phone number of an Customer v3.1.0 - Authorized access") {
@@ -284,7 +285,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       response310.code should equal(403)
       val errorMsg = UserHasMissingRoles + canUpdateCustomerMobilePhoneNumber
       And(errorShouldBe + errorMsg)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canUpdateCustomerMobilePhoneNumber.toString()) should be (true)
     }
@@ -295,7 +296,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val postResponse310 = makePostRequest(postRequest310, write(postCustomerJson))
       Then("We should get a 201")
       postResponse310.code should equal(201)
-      val infoPost = postResponse310.body.extract[CustomerJsonV310]
+      val infoPost = postResponse310.body.extractAs[CustomerJsonV310]
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateCustomerMobilePhoneNumber.toString)
       When("We make a request v3.1.0")
@@ -304,7 +305,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 200")
       response310.code should equal(200)
 
-      val infoGet = response310.body.extract[CustomerJsonV310]
+      val infoGet = response310.body.extractAs[CustomerJsonV310]
       infoGet.mobile_phone_number should equal(putCustomerUpdateMobileJson.mobile_phone_number)
     }
   }
@@ -318,7 +319,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 401")
       response310.code should equal(401)
       And(errorShouldBe + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Update the general data of an Customer v3.1.0 - Authorized access") {
@@ -330,7 +331,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       response310.code should equal(403)
       val errorMsg = UserHasMissingRoles + canUpdateCustomerIdentity
       And(errorShouldBe + errorMsg)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canUpdateCustomerIdentity.toString()) should be (true)
     }
@@ -341,7 +342,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val postResponse310 = makePostRequest(postRequest310, write(postCustomerJson))
       Then("We should get a 201")
       postResponse310.code should equal(201)
-      val infoPost = postResponse310.body.extract[CustomerJsonV310]
+      val infoPost = postResponse310.body.extractAs[CustomerJsonV310]
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateCustomerIdentity.toString)
       When("We make a request v3.1.0")
@@ -350,7 +351,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 200")
       response310.code should equal(200)
 
-      val infoGet = response310.body.extract[CustomerJsonV310]
+      val infoGet = response310.body.extractAs[CustomerJsonV310]
       infoGet.legal_name should equal(putCustomerUpdateGeneralDataJson.legal_name)
       infoGet.date_of_birth should equal(putCustomerUpdateGeneralDataJson.date_of_birth)
       infoGet.title should equal(putCustomerUpdateGeneralDataJson.title)
@@ -367,7 +368,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 401")
       response310.code should equal(401)
       And(errorShouldBe + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Update the credit limit of an Customer v3.1.0 - Authorized access") {
@@ -379,7 +380,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       response310.code should equal(403)
       val errorMsg = UserHasMissingRoles + canUpdateCustomerCreditLimit
       And(errorShouldBe + errorMsg)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canUpdateCustomerCreditLimit.toString()) should be (true)
     }
@@ -390,7 +391,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val postResponse310 = makePostRequest(postRequest310, write(postCustomerJson))
       Then("We should get a 201")
       postResponse310.code should equal(201)
-      val infoPost = postResponse310.body.extract[CustomerJsonV310]
+      val infoPost = postResponse310.body.extractAs[CustomerJsonV310]
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateCustomerCreditLimit.toString)
       When("We make a request v3.1.0")
@@ -399,7 +400,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 200")
       response310.code should equal(200)
 
-      val infoGet = response310.body.extract[CustomerJsonV310]
+      val infoGet = response310.body.extractAs[CustomerJsonV310]
       infoGet.credit_limit.map(_.amount).getOrElse("") should equal(putUpdateCustomerCreditLimitJsonV310.credit_limit.amount)
       infoGet.credit_limit.map(_.currency).getOrElse("") should equal(putUpdateCustomerCreditLimitJsonV310.credit_limit.currency)
     }
@@ -414,7 +415,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Entitlement.entitlement.vend.addEntitlement(bankB, resourceUser1.userId, CanCreateCustomer.toString)
       val customerAtB = makePostRequest((v510Request / "banks" / bankB / "customers").POST <@(user1), write(postCustomerJson))
       customerAtB.code should equal(201)
-      val customerIdAtB = customerAtB.body.extract[CustomerJsonV310].customer_id
+      val customerIdAtB = customerAtB.body.extractAs[CustomerJsonV310].customer_id
       val updates = List(
         ("email", canUpdateCustomerEmail, write(putCustomerUpdateEmailJson)),
         ("number", canUpdateCustomerNumber, write(putCustomerUpdateNumberJson)),
@@ -433,7 +434,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
         Then("We should get a 404")
         withClue(s"PUT .../$part: ") { response310.code should equal(404) }
         And(errorShouldBe + CustomerNotFoundByCustomerId)
-        response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+        response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
       }
     }
   }
@@ -447,7 +448,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 401")
       response310.code should equal(401)
       And(errorShouldBe + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Update the credit rating and source of an Customer v3.1.0 - Authorized access") {
@@ -459,7 +460,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       response310.code should equal(403)
       val errorMsg = UserHasMissingRoles + canUpdateCustomerCreditRatingAndSource
       And(errorShouldBe + errorMsg)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canUpdateCustomerCreditRatingAndSource.toString()) should be (true)
       errorMessage contains (canUpdateCustomerCreditRatingAndSourceAtAnyBank.toString()) should be (true)
@@ -471,7 +472,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val postResponse310 = makePostRequest(postRequest310, write(postCustomerJson))
       Then("We should get a 201")
       postResponse310.code should equal(201)
-      val infoPost = postResponse310.body.extract[CustomerJsonV310]
+      val infoPost = postResponse310.body.extractAs[CustomerJsonV310]
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateCustomerCreditRatingAndSource.toString)
       When("We make a request v3.1.0")
@@ -480,7 +481,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 200")
       response310.code should equal(200)
 
-      val infoGet = response310.body.extract[CustomerJsonV310]
+      val infoGet = response310.body.extractAs[CustomerJsonV310]
       infoGet.credit_rating.map(_.rating).getOrElse("") should equal(putUpdateCustomerCreditRatingAndSourceJsonV310.credit_rating)
       infoGet.credit_rating.map(_.source).getOrElse("") should equal(putUpdateCustomerCreditRatingAndSourceJsonV310.credit_source)
     }
@@ -492,7 +493,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val postResponse310 = makePostRequest(postRequest310, write(postCustomerJson))
       Then("We should get a 201")
       postResponse310.code should equal(201)
-      val infoPost = postResponse310.body.extract[CustomerJsonV310]
+      val infoPost = postResponse310.body.extractAs[CustomerJsonV310]
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateCustomerCreditRatingAndSourceAtAnyBank.toString)
       When("We make a request v3.1.0")
@@ -501,7 +502,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 200")
       response310.code should equal(200)
 
-      val infoGet = response310.body.extract[CustomerJsonV310]
+      val infoGet = response310.body.extractAs[CustomerJsonV310]
       infoGet.credit_rating.map(_.rating).getOrElse("") should equal(putUpdateCustomerCreditRatingAndSourceJsonV310.credit_rating)
       infoGet.credit_rating.map(_.source).getOrElse("") should equal(putUpdateCustomerCreditRatingAndSourceJsonV310.credit_source)
     }
@@ -516,7 +517,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 401")
       response310.code should equal(401)
       And(errorShouldBe + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Update the Branch and source of an Customer v3.1.0 - Authorized access") {
@@ -528,7 +529,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       response310.code should equal(403)
       val errorMsg = UserHasMissingRoles + canUpdateCustomerBranch
       And(errorShouldBe + errorMsg)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canUpdateCustomerBranch.toString()) should be (true)
     }
@@ -539,7 +540,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val postResponse310 = makePostRequest(postRequest310, write(postCustomerJson))
       Then("We should get a 201")
       postResponse310.code should equal(201)
-      val infoPost = postResponse310.body.extract[CustomerJsonV310]
+      val infoPost = postResponse310.body.extractAs[CustomerJsonV310]
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateCustomerBranch.toString)
       When("We make a request v3.1.0")
@@ -548,7 +549,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 200")
       response310.code should equal(200)
 
-      val infoGet = response310.body.extract[CustomerJsonV310]
+      val infoGet = response310.body.extractAs[CustomerJsonV310]
       infoGet.branch_id should equal(putUpdateCustomerBranch.branch_id)
     }
   }
@@ -562,7 +563,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 401")
       response310.code should equal(401)
       And(errorShouldBe + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Update the other data and source of an Customer v3.1.0 - Authorized access") {
@@ -574,7 +575,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       response310.code should equal(403)
       val errorMsg = UserHasMissingRoles + canUpdateCustomerData
       And(errorShouldBe + errorMsg)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canUpdateCustomerData.toString()) should be (true)
     }
@@ -585,7 +586,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val postResponse310 = makePostRequest(postRequest310, write(postCustomerJson))
       Then("We should get a 201")
       postResponse310.code should equal(201)
-      val infoPost = postResponse310.body.extract[CustomerJsonV310]
+      val infoPost = postResponse310.body.extractAs[CustomerJsonV310]
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateCustomerData.toString)
       When("We make a request v3.1.0")
@@ -594,7 +595,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 200")
       response310.code should equal(200)
 
-      val infoGet = response310.body.extract[CustomerJsonV310]
+      val infoGet = response310.body.extractAs[CustomerJsonV310]
       infoGet.employment_status should equal(putUpdateCustomerData.employment_status)
       infoGet.highest_education_attained should equal(putUpdateCustomerData.highest_education_attained)
       infoGet.dependants should equal(putUpdateCustomerData.dependants)
@@ -611,7 +612,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       Then("We should get a 401")
       response310.code should equal(401)
       And(errorShouldBe + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   
@@ -624,7 +625,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       response310.code should equal(403)
       val errorMsg = UserHasMissingRoles + canUpdateCustomerNumber
       And(errorShouldBe + errorMsg)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canUpdateCustomerNumber.toString()) should be (true)
     }
@@ -635,7 +636,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val postResponse310 = makePostRequest(postRequest310, write(postCustomerJson))
       Then("We should get a 201")
       postResponse310.code should equal(201)
-      val infoPost = postResponse310.body.extract[CustomerJsonV310]
+      val infoPost = postResponse310.body.extractAs[CustomerJsonV310]
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateCustomerNumber.toString)
 
@@ -645,14 +646,14 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val responseExistingNumber310 = makePutRequest(request310, write(existingCustomerNumberJson))
       Then("We should get a 200")
       responseExistingNumber310.code should equal(400)
-      responseExistingNumber310.body.extract[ErrorMessage].message contains (CustomerNumberAlreadyExists) should be (true)
+      responseExistingNumber310.body.extractAs[ErrorMessage].message contains (CustomerNumberAlreadyExists) should be (true)
       
       When("We make a request v3.1.0")
       val response310 = makePutRequest(request310, write(putCustomerUpdateNumberJson))
       Then("We should get a 200")
       response310.code should equal(200)
 
-      val infoGet = response310.body.extract[CustomerJsonV310]
+      val infoGet = response310.body.extractAs[CustomerJsonV310]
       infoGet.customer_number should equal(putCustomerUpdateNumberJson.customer_number)
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
@@ -661,7 +662,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val responseGetByI310 = makeGetRequest(requestGetById310)
       Then("We should get a 200")
       responseGetByI310.code should equal(200)
-      responseGetByI310.body.extract[CustomerJsonV310].customer_number should equal(putCustomerUpdateNumberJson.customer_number)
+      responseGetByI310.body.extractAs[CustomerJsonV310].customer_number should equal(putCustomerUpdateNumberJson.customer_number)
     }
   }
 
@@ -685,7 +686,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      response.body.extract[ModeratedCoreAccountsJsonV300]
+      response.body.extractAs[ModeratedCoreAccountsJsonV300]
     }
 
     Scenario("We will call the endpoint with user credentials, props alias", VersionOfApi, ApiEndpoint4) {
@@ -696,7 +697,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      response.body.extract[ModeratedCoreAccountsJsonV300]
+      response.body.extractAs[ModeratedCoreAccountsJsonV300]
     }
 
 

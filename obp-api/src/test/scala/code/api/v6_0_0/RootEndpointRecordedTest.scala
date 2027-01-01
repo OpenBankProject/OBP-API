@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.OBPDescending
 import code.api.util.OBPLimit
 import code.api.util.OBPOrdering
@@ -72,7 +73,7 @@ class RootEndpointRecordedTest extends V600ServerSetup {
 
         Then("it is answered, and carries the API info")
         response.code should equal(200)
-        (response.body \ "version").extractOpt[String] should not be empty
+        (response.body \ "version").extractOptAs[String] should not be empty
 
         And("the X-Rate-Limit-* headers are present")
         List("X-Rate-Limit-Limit", "X-Rate-Limit-Remaining", "X-Rate-Limit-Reset").foreach { name =>

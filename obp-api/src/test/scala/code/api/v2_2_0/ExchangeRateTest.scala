@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v2_2_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import com.openbankproject.commons.model.ErrorMessage
 import org.json4s.{jvalue2extractable, jvalue2monadic}
 import code.api.util.APIUtil.OAuth._
@@ -93,7 +94,7 @@ class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
       val responseGet = makeGetRequest(requestGet)
       And("We should get a 400")
       responseGet.code should equal(400)
-      responseGet.body.extract[ErrorMessage].message should startWith (InvalidISOCurrencyCode)
+      responseGet.body.extractAs[ErrorMessage].message should startWith (InvalidISOCurrencyCode)
     }
 
     Scenario("We Get Current FxRate with wrong ISO to currency code", VersionOfApi, ApiEndpoint1) {
@@ -104,7 +105,7 @@ class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
       val responseGet = makeGetRequest(requestGet)
       And("We should get a 400")
       responseGet.code should equal(400)
-      responseGet.body.extract[ErrorMessage].message should startWith (InvalidISOCurrencyCode)
+      responseGet.body.extractAs[ErrorMessage].message should startWith (InvalidISOCurrencyCode)
     }
 
     Scenario("Currency codes in any letter case name the same currency", VersionOfApi, ApiEndpoint1, ApiEndpoint2) {
@@ -120,14 +121,14 @@ class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
       val responsePut = makePutRequest((v2_2Request / "banks" / testBank.value / "fx").PUT <@ (user1), body)
       Then("We should get a 201, and the codes are stored in upper case")
       responsePut.code should equal(201)
-      (responsePut.body \ "from_currency_code").extract[String] should equal("EUR")
-      (responsePut.body \ "to_currency_code").extract[String] should equal("USD")
+      (responsePut.body \ "from_currency_code").extractAs[String] should equal("EUR")
+      (responsePut.body \ "to_currency_code").extractAs[String] should equal("USD")
 
       When("We get the rate, naming the currencies in lower case")
       val responseGet = makeGetRequest((v2_2Request / "banks" / testBank.value / "fx" / "eur" / "usd").GET <@ (user1))
       Then("We should get the rate we created")
       responseGet.code should equal(200)
-      (responseGet.body \ "conversion_value").extract[Double] should equal(1.5)
+      (responseGet.body \ "conversion_value").extractAs[Double] should equal(1.5)
     }
 
     // CanCreateFxRate at the path bank must not write another bank's rate through the body's bank_id
@@ -143,7 +144,7 @@ class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
       val responsePut = makePutRequest((v2_2Request / "banks" / pathBank.value / "fx").PUT <@ (user1), body)
       Then("We should get a 201 for the path bank, and no rate at the other bank")
       responsePut.code should equal(201)
-      (responsePut.body \ "bank_id").extract[String] should equal(pathBank.value)
+      (responsePut.body \ "bank_id").extractAs[String] should equal(pathBank.value)
       fxRateExists(otherBank.value, "GBP", "JPY") should equal(false)
     }
   }

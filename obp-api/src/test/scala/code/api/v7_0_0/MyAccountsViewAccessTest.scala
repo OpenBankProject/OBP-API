@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import cats.effect.unsafe.IORuntime
 import code.api.{Constant, RequestHeader}
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -88,7 +89,7 @@ class MyAccountsViewAccessTest extends ServerSetupWithTestData with DefaultUsers
 
   /** The account ids in a list answer, read from the given field of each account. */
   private def accountIds(json: JValue, field: String): List[String] =
-    (json \ "accounts").children.map(account => (account \ field).extract[String])
+    (json \ "accounts").children.map(account => (account \ field).extractAs[String])
 
   /** Headers for a user acting through an accepted consent, given by U, with the owner view on A only. */
   private def consentHeaders(bankId: String, accountA: String): Map[String, String] = {
@@ -103,7 +104,7 @@ class MyAccountsViewAccessTest extends ServerSetupWithTestData with DefaultUsers
     withClue(s"U could not create the consent: ${compact(render(json))} ") {
       created shouldBe 201
     }
-    val consent = json.extract[ConsentJsonV310]
+    val consent = json.extractAs[ConsentJsonV310]
     // A consent is used only once its challenge is answered, which makes it ACCEPTED
     val (answered, answer) = callApi("POST", s"/obp/v5.1.0/banks/$bankId/consents/${consent.consent_id}/challenge",
       userU, compact(render(Extraction.decompose(PostConsentChallengeJsonV310(Consent.challengeAnswerAtTestEnvironment)))))
@@ -129,8 +130,8 @@ class MyAccountsViewAccessTest extends ServerSetupWithTestData with DefaultUsers
 
       And("each account lists only U's views on it, not resourceUser1's owner view on B")
       def viewsOn(accountId: String): Set[String] =
-        (json \ "accounts").children.filter(a => (a \ "account_id").extract[String] == accountId)
-          .flatMap(a => (a \ "views").children.map(v => (v \ "view_id").extract[String])).toSet
+        (json \ "accounts").children.filter(a => (a \ "account_id").extractAs[String] == accountId)
+          .flatMap(a => (a \ "views").children.map(v => (v \ "view_id").extractAs[String])).toSet
       viewsOn(accounts.a) shouldBe Set(Constant.SYSTEM_OWNER_VIEW_ID)
       viewsOn(accounts.b) shouldBe Set(accounts.customViewId)
     }
@@ -163,7 +164,7 @@ class MyAccountsViewAccessTest extends ServerSetupWithTestData with DefaultUsers
       val (statusB, jsonB) = myAccount(accounts.b)
       Then("U is refused with 403, and nothing of B comes back")
       withClue(compact(render(jsonB))) { statusB shouldBe 403 }
-      (jsonB \ "message").extract[String] should include(UserNoOwnerView)
+      (jsonB \ "message").extractAs[String] should include(UserNoOwnerView)
       (jsonB \ "balance") shouldBe org.json4s.JNothing
     }
 

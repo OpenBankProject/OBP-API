@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -75,7 +76,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postCustomerAttributeJsonV400))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -91,7 +92,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postCustomerAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
 
@@ -107,7 +108,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(putCustomerAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateCustomerAttributeAtOneBank.toString)
@@ -115,9 +116,9 @@ class CustomerAttributesTest extends V400ServerSetup {
       val responseWithRole = makePostRequest(request400, write(putCustomerAttributeJsonV400))
       Then("We should get a 201")
       responseWithRole.code should equal(201)
-      responseWithRole.body.extract[CustomerAttributeResponseJsonV300].name equals("test") should be (true) 
-      responseWithRole.body.extract[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
-      responseWithRole.body.extract[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
+      responseWithRole.body.extractAs[CustomerAttributeResponseJsonV300].name equals("test") should be (true) 
+      responseWithRole.body.extractAs[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
+      responseWithRole.body.extractAs[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
     }
 
     Scenario("We will call the endpoint with user role - canCreateCustomerAttributeAtAnyBank", ApiEndpoint1, VersionOfApi) {
@@ -131,7 +132,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(putCustomerAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateCustomerAttributeAtAnyBank.toString)
@@ -139,9 +140,9 @@ class CustomerAttributesTest extends V400ServerSetup {
       val responseWithRole = makePostRequest(request400, write(putCustomerAttributeJsonV400))
       Then("We should get a 201")
       responseWithRole.code should equal(201)
-      responseWithRole.body.extract[CustomerAttributeResponseJsonV300].name equals("test") should be (true)
-      responseWithRole.body.extract[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
-      responseWithRole.body.extract[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
+      responseWithRole.body.extractAs[CustomerAttributeResponseJsonV300].name equals("test") should be (true)
+      responseWithRole.body.extractAs[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
+      responseWithRole.body.extractAs[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
     }
   }
 
@@ -157,7 +158,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putCustomerAttributeJsonV400))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -173,7 +174,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putCustomerAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
 
@@ -189,7 +190,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(putCustomerAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateCustomerAttributeAtOneBank.toString)
@@ -197,9 +198,9 @@ class CustomerAttributesTest extends V400ServerSetup {
       val responseWithRole = makePostRequest(request400, write(putCustomerAttributeJsonV400))
       Then("We should get a 201")
       responseWithRole.code should equal(201)
-      responseWithRole.body.extract[CustomerAttributeResponseJsonV300].name equals("test") should be (true)
-      responseWithRole.body.extract[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
-      responseWithRole.body.extract[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
+      responseWithRole.body.extractAs[CustomerAttributeResponseJsonV300].name equals("test") should be (true)
+      responseWithRole.body.extractAs[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
+      responseWithRole.body.extractAs[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
     }
   }
 
@@ -215,7 +216,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putCustomerAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateCustomerAttributeAtOneBank.toString)
@@ -245,9 +246,9 @@ class CustomerAttributesTest extends V400ServerSetup {
       val requestWithId = (v4_0_0_Request / "banks" / bankId / "customers" / customerId / "attributes" / customerAttributeId).PUT <@ (user1)
       val responseWithId = makePutRequest(requestWithId, write(putCustomerAttributeJsonV400))
 
-      responseWithId.body.extract[CustomerAttributeResponseJsonV300].name  equals("test") should be (true)
-      responseWithId.body.extract[CustomerAttributeResponseJsonV300].value  equals(putCustomerAttributeJsonV400.value) should be (true)
-      responseWithId.body.extract[CustomerAttributeResponseJsonV300].`type`  equals(putCustomerAttributeJsonV400.`type`) should be (true)
+      responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].name  equals("test") should be (true)
+      responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].value  equals(putCustomerAttributeJsonV400.value) should be (true)
+      responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].`type`  equals(putCustomerAttributeJsonV400.`type`) should be (true)
     }
     Scenario("We will call the endpoint with user credentials -canUpdateCustomerAttributeAtAnyBank ", ApiEndpoint2, VersionOfApi) {
 
@@ -265,9 +266,9 @@ class CustomerAttributesTest extends V400ServerSetup {
       val requestWithId = (v4_0_0_Request / "banks" / bankId / "customers" / customerId / "attributes" / customerAttributeId).PUT <@ (user1)
       val responseWithId = makePutRequest(requestWithId, write(putCustomerAttributeJsonV400))
 
-      responseWithId.body.extract[CustomerAttributeResponseJsonV300].name  equals("test") should be (true)
-      responseWithId.body.extract[CustomerAttributeResponseJsonV300].value  equals(putCustomerAttributeJsonV400.value) should be (true)
-      responseWithId.body.extract[CustomerAttributeResponseJsonV300].`type`  equals(putCustomerAttributeJsonV400.`type`) should be (true)
+      responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].name  equals("test") should be (true)
+      responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].value  equals(putCustomerAttributeJsonV400.value) should be (true)
+      responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].`type`  equals(putCustomerAttributeJsonV400.`type`) should be (true)
     }
     Scenario("We will update an attribute of a customer at another bank through this customer's path", ApiEndpoint2, VersionOfApi) {
       val bankId = testBankId1.value
@@ -286,7 +287,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       val responseWithId = makePutRequest(requestWithId, write(putCustomerAttributeJsonV400))
       Then("We should get a 404")
       responseWithId.code should equal(404)
-      responseWithId.body.extract[ErrorMessage].message should equal(CustomerAttributeNotFound)
+      responseWithId.body.extractAs[ErrorMessage].message should equal(CustomerAttributeNotFound)
     }
   }
 
@@ -306,7 +307,7 @@ class CustomerAttributesTest extends V400ServerSetup {
         val response400 = makeGetRequest(request400)
         Then("We should get a 403")
         response400.code should equal(403)
-        response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+        response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
         Then("We grant the role to the user1")
         Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerAttributesAtOneBank.toString)
@@ -334,9 +335,9 @@ class CustomerAttributesTest extends V400ServerSetup {
         val requestWithId = (v4_0_0_Request / "banks" / bankId / "customers" / customerId / "attributes" / customerAttributeId).GET <@ (user1)
         val responseWithId = makeGetRequest(requestWithId)
 
-        responseWithId.body.extract[CustomerAttributeResponseJsonV300].name equals(postCustomerAttributeJsonV400.name) should be (true)
-        responseWithId.body.extract[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
-        responseWithId.body.extract[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
+        responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].name equals(postCustomerAttributeJsonV400.name) should be (true)
+        responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
+        responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
       }
       Scenario("We will call the endpoint with user credentials- canGetCustomerAttributeAtAnyBank", ApiEndpoint4, VersionOfApi) {
 
@@ -354,9 +355,9 @@ class CustomerAttributesTest extends V400ServerSetup {
         val requestWithId = (v4_0_0_Request / "banks" / bankId / "customers" / customerId / "attributes" / customerAttributeId).GET <@ (user1)
         val responseWithId = makeGetRequest(requestWithId)
 
-        responseWithId.body.extract[CustomerAttributeResponseJsonV300].name equals(postCustomerAttributeJsonV400.name) should be (true)
-        responseWithId.body.extract[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
-        responseWithId.body.extract[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
+        responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].name equals(postCustomerAttributeJsonV400.name) should be (true)
+        responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
+        responseWithId.body.extractAs[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
       }
       Scenario("We will ask for another customer's attribute through this customer's path", ApiEndpoint4, VersionOfApi) {
         val bankId = randomBankId
@@ -373,7 +374,7 @@ class CustomerAttributesTest extends V400ServerSetup {
         val responseWithId = makeGetRequest(requestWithId)
         Then("We should get a 404")
         responseWithId.code should equal(404)
-        responseWithId.body.extract[ErrorMessage].message should equal(CustomerAttributeNotFound)
+        responseWithId.body.extractAs[ErrorMessage].message should equal(CustomerAttributeNotFound)
       }
     }
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
@@ -482,21 +483,21 @@ class CustomerAttributesTest extends V400ServerSetup {
         val responseCreation = makePostRequest(requestCreation, write(putCustomerAttributeJsonV400))
         Then("We should get a 201")
         responseCreation.code should equal(201)
-        val customer_attribute_id = responseCreation.body.extract[CustomerAttributeResponseJsonV300].customer_attribute_id
+        val customer_attribute_id = responseCreation.body.extractAs[CustomerAttributeResponseJsonV300].customer_attribute_id
 
         When("We try to delete the customer attribute without login")
         val requestNoLogin = (v4_0_0_Request / "banks" / bankId / "customers" / "attributes" / customer_attribute_id).DELETE
         val responseNoLogin = makeDeleteRequest(requestNoLogin)
         Then("We should get a 401")
         responseNoLogin.code should equal(401)
-        responseNoLogin.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        responseNoLogin.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
         When("We try to delete the customer attribute with login and without Role")
         val requestNoRole = (v4_0_0_Request / "banks" / bankId / "customers" / "attributes" / customer_attribute_id).DELETE <@ (user1)
         val responseNoRole = makeDeleteRequest(requestNoRole)
         Then("We should get a 403")
         responseNoRole.code should equal(403)
-        responseNoRole.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+        responseNoRole.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
         When("We try to delete the customer attribute with login and without Role")
         Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canDeleteCustomerAttributeAtOneBank.toString)
@@ -519,21 +520,21 @@ class CustomerAttributesTest extends V400ServerSetup {
         val responseCreation = makePostRequest(requestCreation, write(putCustomerAttributeJsonV400))
         Then("We should get a 201")
         responseCreation.code should equal(201)
-        val customer_attribute_id = responseCreation.body.extract[CustomerAttributeResponseJsonV300].customer_attribute_id
+        val customer_attribute_id = responseCreation.body.extractAs[CustomerAttributeResponseJsonV300].customer_attribute_id
 
         When("We try to delete the customer attribute without login")
         val requestNoLogin = (v4_0_0_Request / "banks" / bankId / "customers" / "attributes" / customer_attribute_id).DELETE
         val responseNoLogin = makeDeleteRequest(requestNoLogin)
         Then("We should get a 401")
         responseNoLogin.code should equal(401)
-        responseNoLogin.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        responseNoLogin.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
         When("We try to delete the customer attribute with login and without Role")
         val requestNoRole = (v4_0_0_Request / "banks" / bankId / "customers" / "attributes" / customer_attribute_id).DELETE <@ (user1)
         val responseNoRole = makeDeleteRequest(requestNoRole)
         Then("We should get a 403")
         responseNoRole.code should equal(403)
-        responseNoRole.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+        responseNoRole.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
         When("We try to delete the customer attribute with login and without Role")
         Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canDeleteCustomerAttributeAtAnyBank.toString)
@@ -555,7 +556,7 @@ class CustomerAttributesTest extends V400ServerSetup {
         val response = makeDeleteRequest(request)
         Then("We should get a 404")
         response.code should equal(404)
-        response.body.extract[ErrorMessage].message should equal(CustomerAttributeNotFound)
+        response.body.extractAs[ErrorMessage].message should equal(CustomerAttributeNotFound)
       }
   }
 }

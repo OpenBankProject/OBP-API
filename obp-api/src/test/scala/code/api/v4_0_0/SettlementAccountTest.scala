@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.accountAttributeJson
@@ -78,7 +79,7 @@ class SettlementAccountTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $CreateSettlementAccountEndpoint - Authorized access") {
@@ -94,7 +95,7 @@ class SettlementAccountTest extends V400ServerSetup {
 
       Then("We should get a 201")
       response400.code should equal(201)
-      val account = response400.body.extract[SettlementAccountResponseJson]
+      val account = response400.body.extractAs[SettlementAccountResponseJson]
       account.account_id should not be empty
       account.payment_system should be (createSettlementAccountJson.payment_system)
       account.balance.amount.toDouble should be (createSettlementAccountJson.balance.amount.toDouble)
@@ -117,7 +118,7 @@ class SettlementAccountTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(testBankId.value, resourceUser1.userId, ApiRole.CanCreateSettlementAccountAtOneBank.toString)
       val responseWithOtherUser = makePostRequest(requestWithNewAccountId, write(createSettlementAccountOtherUser))
 
-      val account2 = responseWithOtherUser.body.extract[SettlementAccountResponseJson]
+      val account2 = responseWithOtherUser.body.extractAs[SettlementAccountResponseJson]
       account2.account_id should not be empty
       account2.payment_system should be (createSettlementAccountOtherUser.payment_system)
       account2.balance.amount.toDouble should be (createSettlementAccountOtherUser.balance.amount.toDouble)
@@ -146,7 +147,7 @@ class SettlementAccountTest extends V400ServerSetup {
       Then("We should get a 409")
       secondResponse.code should equal(409)
       And("error should be " + AccountIdAlreadyExists)
-      secondResponse.body.extract[ErrorMessage].message should equal(AccountIdAlreadyExists)
+      secondResponse.body.extractAs[ErrorMessage].message should equal(AccountIdAlreadyExists)
     }
   }
 
@@ -162,7 +163,7 @@ class SettlementAccountTest extends V400ServerSetup {
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -186,7 +187,7 @@ class SettlementAccountTest extends V400ServerSetup {
 
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      val settlementAccounts = response.body.extract[SettlementAccountsJson]
+      val settlementAccounts = response.body.extractAs[SettlementAccountsJson]
       val sepaSettlementAccount = settlementAccounts.settlement_accounts.find(_.account_id == "SEPA_SETTLEMENT_ACCOUNT_EUR")
       val cardSettlementAccount = settlementAccounts.settlement_accounts.find(_.account_id == "CARD_SETTLEMENT_ACCOUNT_USD")
       sepaSettlementAccount.map(_.balance.currency) shouldBe Some("EUR")
@@ -207,7 +208,7 @@ class SettlementAccountTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(testBankId.value, resourceUser1.userId, ApiRole.CanGetSettlementAccountAtOneBank.toString)
       val responseWithOtherUser = makeGetRequest(requestWithNewAccountId)
 
-      val settlementAccounts1 = responseWithOtherUser.body.extract[SettlementAccountsJson]
+      val settlementAccounts1 = responseWithOtherUser.body.extractAs[SettlementAccountsJson]
       val sepaSettlementAccount1 = settlementAccounts1.settlement_accounts.find(_.account_id == "SEPA_SETTLEMENT_ACCOUNT_EUR")
       val cardSettlementAccount1 = settlementAccounts1.settlement_accounts.find(_.account_id == "CARD_SETTLEMENT_ACCOUNT_USD")
       sepaSettlementAccount1.map(_.balance.currency) shouldBe Some("EUR")

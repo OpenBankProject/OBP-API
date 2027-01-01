@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v2_2_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant._
 import _root_.org.json4s.native.Serialization.write
@@ -72,7 +73,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
   
   def randomBank : String = {
     // getBanks of v5.0.0 and below is commented out, so the bank list comes from v5.1.0.
-    val banksJson = makeGetRequest(baseRequest / "obp" / "v5.1.0" / "banks").body.extract[code.api.v4_0_0.BanksJson400]
+    val banksJson = makeGetRequest(baseRequest / "obp" / "v5.1.0" / "banks").body.extractAs[code.api.v4_0_0.BanksJson400]
     val randomPosition = nextInt(banksJson.banks.size)
     val bank = banksJson.banks(randomPosition)
     bank.id

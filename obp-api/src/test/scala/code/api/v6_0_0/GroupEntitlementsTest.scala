@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetEntitlementsForAnyBank
@@ -76,7 +77,7 @@ class GroupEntitlementsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(
+      response.body.extractAs[ErrorMessage].message should equal(
         ErrorMessages.AuthenticatedUserIsRequired
       )
     }
@@ -95,7 +96,7 @@ class GroupEntitlementsTest extends V600ServerSetup with DefaultUsers {
         "We should get a message: " + s"$CanGetEntitlementsForAnyBank entitlement required"
       )
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(
+      response.body.extractAs[ErrorMessage].message should equal(
         UserHasMissingRoles + CanGetEntitlementsForAnyBank
       )
     }

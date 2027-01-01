@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -103,7 +104,7 @@ class ProductCollectionTest extends V310ServerSetup {
       val response310 = makePutRequest(request310, write(putProductCollectionsV310))
       Then("We should get a 201")
       response310.code should equal(201)
-      response310.body.extract[ProductCollectionsJsonV310]
+      response310.body.extractAs[ProductCollectionsJsonV310]
     }
 
     Scenario("A maintainer at another bank cannot replace a collection with the same code", ApiEndpoint1, VersionOfApi) {
@@ -126,10 +127,10 @@ class ProductCollectionTest extends V310ServerSetup {
       val responseB = makePutRequest(requestB, write(bodyB))
       Then("We should get a 400 and bank A's collection is unchanged")
       responseB.code should equal(400)
-      responseB.body.extract[ErrorMessage].message should startWith(ProductCollectionCodeAlreadyUsed)
+      responseB.body.extractAs[ErrorMessage].message should startWith(ProductCollectionCodeAlreadyUsed)
       val responseGet = makeGetRequest((v3_1_0_Request / "banks" / bankA / "product-collections" / collectionCode).GET <@ (user1))
       responseGet.code should equal(200)
-      val tree = responseGet.body.extract[ProductCollectionJsonTreeV310]
+      val tree = responseGet.body.extractAs[ProductCollectionJsonTreeV310]
       tree.products.map(_.code) shouldBe List("PCA2")
     }
   }

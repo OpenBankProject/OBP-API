@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.APIUtil
@@ -62,7 +63,7 @@ class VerifyOidcClientTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response.code should equal(401)
       And("The error message should indicate authentication is required")
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("Authenticated user without role should fail with 403", ApiEndpoint, VersionOfApi) {
@@ -77,7 +78,7 @@ class VerifyOidcClientTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403")
       response.code should equal(403)
       And("The error message should indicate missing role")
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanVerifyOidcClient)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanVerifyOidcClient)
     }
 
     Scenario("Authenticated user with CanVerifyOidcClient role but invalid client should fail with 404", ApiEndpoint, VersionOfApi) {
@@ -126,14 +127,14 @@ class VerifyOidcClientTest extends V600ServerSetup with DefaultUsers {
       When("We verify a registered client with its own secret")
       val body = verifyRegisteredClient(secret => secret)
       Then("The client is valid")
-      (body \ "valid").extract[Boolean] should equal(true)
+      (body \ "valid").extractAs[Boolean] should equal(true)
     }
 
     Scenario("A wrong secret of the same length is refused", ApiEndpoint, VersionOfApi) {
       When("We verify a registered client with a secret that differs only in its last character")
       val body = verifyRegisteredClient(secret => secret.dropRight(1) + (if (secret.last == 'a') "b" else "a"))
       Then("The client is not valid")
-      (body \ "valid").extract[Boolean] should equal(false)
+      (body \ "valid").extractAs[Boolean] should equal(false)
     }
 
   }

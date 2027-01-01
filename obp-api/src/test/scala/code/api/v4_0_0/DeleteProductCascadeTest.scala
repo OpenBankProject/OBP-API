@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -68,7 +69,7 @@ class DeleteProductCascadeTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access") {
@@ -79,7 +80,7 @@ class DeleteProductCascadeTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      val errorMessage = response400.body.extract[ErrorMessage].message
+      val errorMessage = response400.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanDeleteProductCascade.toString()) should be (true)
     }

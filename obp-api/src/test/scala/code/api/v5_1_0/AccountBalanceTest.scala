@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.AuthenticatedUserIsRequired
@@ -64,7 +65,7 @@ class AccountBalanceTest extends V510ServerSetup {
       val responseGetAccountBalances = makeGetRequest(requestGetAccountBalances())
       Then("We should get a 401")
       responseGetAccountBalances.code should equal(401)
-      responseGetAccountBalances.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      responseGetAccountBalances.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access, no proper view") {
@@ -89,7 +90,7 @@ class AccountBalanceTest extends V510ServerSetup {
       val responseGetAccountBalances = makeGetRequest(requestGetAccountsBalances())
       Then("We should get a 401")
       responseGetAccountBalances.code should equal(401)
-      responseGetAccountBalances.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      responseGetAccountBalances.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Authorized access with proper view") {
@@ -98,7 +99,7 @@ class AccountBalanceTest extends V510ServerSetup {
       val responseGetAccountBalances = makeGetRequest(requestGetAccountsBalances() <@ user1)
       Then("We should get a 200")
       responseGetAccountBalances.code should equal(200)
-      val accountsBefore = responseGetAccountBalances.body.extract[AccountsBalancesJsonV400].accounts.length
+      val accountsBefore = responseGetAccountBalances.body.extractAs[AccountsBalancesJsonV400].accounts.length
 
       // Make transaction
       val amountOfMoney = "10.00"
@@ -109,10 +110,10 @@ class AccountBalanceTest extends V510ServerSetup {
       Then("We should get a 200")
       responseGetAccountBalances2.code should equal(200)
 
-      val accountsAfter = responseGetAccountBalances2.body.extract[AccountsBalancesJsonV400].accounts.length
+      val accountsAfter = responseGetAccountBalances2.body.extractAs[AccountsBalancesJsonV400].accounts.length
       accountsAfter should equal(accountsBefore + 2)
 
-      val balances = responseGetAccountBalances2.body.extract[AccountsBalancesJsonV400]
+      val balances = responseGetAccountBalances2.body.extractAs[AccountsBalancesJsonV400]
 
       val toAccountBalance = balances.accounts.filter(_.account_id == toAccountId)
       val filteredBalances: List[BalanceJsonV400] = toAccountBalance.flatMap(_.balances.filter(i => i.amount == amountOfMoney && i.currency == "EUR"))
@@ -131,7 +132,7 @@ class AccountBalanceTest extends V510ServerSetup {
       val responseGetAccountBalances = makeGetRequest(requestGetAccountsBalancesThroughView("owner"))
       Then("We should get a 401")
       responseGetAccountBalances.code should equal(401)
-      responseGetAccountBalances.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      responseGetAccountBalances.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 

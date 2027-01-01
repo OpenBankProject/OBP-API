@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -64,7 +65,7 @@ class DirectDebitTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postDirectDebitJsonV400))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access") {
@@ -74,7 +75,7 @@ class DirectDebitTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postDirectDebitJsonV400))
       Then("We should get a 400")
       response400.code should equal(400)
-      response400.body.extract[ErrorMessage].message contains extractErrorMessageCode(NoViewPermission) should be (true)
+      response400.body.extractAs[ErrorMessage].message contains extractErrorMessageCode(NoViewPermission) should be (true)
     }
   }
   
@@ -86,7 +87,7 @@ class DirectDebitTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postDirectDebitJsonV400))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Authorized access") {
@@ -96,7 +97,7 @@ class DirectDebitTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postDirectDebitJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      val errorMessage = response400.body.extract[ErrorMessage].message
+      val errorMessage = response400.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanCreateDirectDebitAtOneBank.toString()) should be (true)
     }

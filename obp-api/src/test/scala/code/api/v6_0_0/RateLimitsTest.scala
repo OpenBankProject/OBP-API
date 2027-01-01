@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -88,7 +89,7 @@ class RateLimitsTest extends V600ServerSetup {
       Then("We should get a 401")
       response600.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response600.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response600.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -102,7 +103,7 @@ class RateLimitsTest extends V600ServerSetup {
       Then("We should get a 403")
       response600.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateRateLimits)
-      response600.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateRateLimits)
+      response600.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateRateLimits)
     }
 
     Scenario("We will call the endpoint with proper Role", ApiEndpoint1, VersionOfApi) {
@@ -115,7 +116,7 @@ class RateLimitsTest extends V600ServerSetup {
       Then("We should get a 201")
       response600.code should equal(201)
       And("we should get the correct response format")
-      val callLimitResponse = response600.body.extract[CallLimitJsonV600]
+      val callLimitResponse = response600.body.extractAs[CallLimitJsonV600]
       callLimitResponse.per_second_call_limit should equal("10")
       callLimitResponse.per_minute_call_limit should equal("100")
       callLimitResponse.per_hour_call_limit should equal("1000")
@@ -131,7 +132,7 @@ class RateLimitsTest extends V600ServerSetup {
       val request600 = (v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits").POST <@ (user1)
       val createResponse = makePostRequest(request600, write(postCallLimitJsonV600))
       createResponse.code should equal(201)
-      val createdCallLimit = createResponse.body.extract[CallLimitJsonV600]
+      val createdCallLimit = createResponse.body.extractAs[CallLimitJsonV600]
 
       When("We delete the call limit")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanDeleteRateLimits.toString)
@@ -150,7 +151,7 @@ class RateLimitsTest extends V600ServerSetup {
       val request600 = (v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits").POST <@ (user1)
       val createResponse = makePostRequest(request600, write(postCallLimitJsonV600))
       createResponse.code should equal(201)
-      val createdCallLimit = createResponse.body.extract[CallLimitJsonV600]
+      val createdCallLimit = createResponse.body.extractAs[CallLimitJsonV600]
 
       When("We try to delete without proper role")
       val deleteRequest = (v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits" / createdCallLimit.rate_limiting_id).DELETE <@ (user1)
@@ -159,7 +160,7 @@ class RateLimitsTest extends V600ServerSetup {
       Then("We should get a 403")
       deleteResponse.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanDeleteRateLimits)
-      deleteResponse.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanDeleteRateLimits)
+      deleteResponse.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanDeleteRateLimits)
     }
   }
 
@@ -184,7 +185,7 @@ class RateLimitsTest extends V600ServerSetup {
       Then("We should get a 200")
       getResponse.code should equal(200)
       And("we should get the active call limits response")
-      val activeCallLimits = getResponse.body.extract[ActiveRateLimitsJsonV600]
+      val activeCallLimits = getResponse.body.extractAs[ActiveRateLimitsJsonV600]
       activeCallLimits.considered_rate_limit_ids should not be empty
       // other scenarios may have left records for this consumer; the record created above contributes 10
       activeCallLimits.active_per_second_rate_limit should be >= 10L
@@ -203,7 +204,7 @@ class RateLimitsTest extends V600ServerSetup {
       Then("We should get a 403")
       getResponse.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetRateLimits)
-      getResponse.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetRateLimits)
+      getResponse.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetRateLimits)
     }
 
     Scenario("We will get aggregated call limits for two overlapping rate limit records", ApiEndpoint3, VersionOfApi) {
@@ -264,7 +265,7 @@ class RateLimitsTest extends V600ServerSetup {
       getResponse.code should equal(200)
 
       And("the totals should be the sum of both records (using single source of truth aggregation)")
-      val activeCallLimits = getResponse.body.extract[ActiveRateLimitsJsonV600]
+      val activeCallLimits = getResponse.body.extractAs[ActiveRateLimitsJsonV600]
       activeCallLimits.active_per_second_rate_limit should equal(15L) // 10 + 5
       activeCallLimits.active_per_minute_rate_limit should equal(150L) // 100 + 50
       activeCallLimits.active_per_hour_rate_limit should equal(1500L) // 1000 + 500
@@ -300,7 +301,7 @@ class RateLimitsTest extends V600ServerSetup {
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateRateLimits.toString)
     val response = makePostRequest((v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits").POST <@ (user1), write(json))
     response.code should equal(201)
-    response.body.extract[CallLimitJsonV600].rate_limiting_id
+    response.body.extractAs[CallLimitJsonV600].rate_limiting_id
   }
 
   def deleteLimit(consumerId: String, rateLimitingId: String): Unit = {
@@ -312,7 +313,7 @@ class RateLimitsTest extends V600ServerSetup {
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetRateLimits.toString)
     val response = makeGetRequest((v6_0_0_Request / "management" / "consumers" / consumerId / "active-rate-limits").GET <@ (user1))
     response.code should equal(200)
-    response.body.extract[ActiveRateLimitsJsonV600]
+    response.body.extractAs[ActiveRateLimitsJsonV600]
   }
 
   def callAsUser3() = makeGetRequest((v6_0_0_Request / "users" / "current").GET <@ (user3))
@@ -350,7 +351,7 @@ class RateLimitsTest extends V600ServerSetup {
         And("every call by the consumer is refused with 429")
         val blocked = callAsUser3()
         blocked.code should equal(429)
-        val message = blocked.body.extract[ErrorMessage].message
+        val message = blocked.body.extractAs[ErrorMessage].message
         message should startWith(TooManyRequests)
         message should include("blocked")
         message should include(consumerId3)
@@ -415,7 +416,7 @@ class RateLimitsTest extends V600ServerSetup {
         And("the third request is refused by the per-minute limit: the limit is still enforced, once per request")
         val refused = callV510AsUser3()
         refused.code should equal(429)
-        val message = refused.body.extract[ErrorMessage].message
+        val message = refused.body.extractAs[ErrorMessage].message
         message should startWith(TooManyRequests)
         message should include("per minute")
         message should include(consumerId3)
@@ -529,7 +530,7 @@ class RateLimitsTest extends V600ServerSetup {
         val hour = java.time.Instant.ofEpochMilli(now).atZone(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HH"))
         val response = makeGetRequest((v6_0_0_Request / "management" / "consumers" / consumerId3 / "active-rate-limits" / hour).GET <@ (user1))
         response.code should equal(200)
-        response.body.extract[ActiveRateLimitsJsonV600].considered_rate_limit_ids should contain(id)
+        response.body.extractAs[ActiveRateLimitsJsonV600].considered_rate_limit_ids should contain(id)
       } finally deleteLimit(consumerId3, id)
     }
 
@@ -544,7 +545,7 @@ class RateLimitsTest extends V600ServerSetup {
         val response = makePostRequest((v6_0_0_Request / "management" / "consumers" / consumerId3 / "consumer" / "rate-limits").POST <@ (user1), write(json))
         withClue(s"a rate limit that names $field: ") {
           response.code should equal(400)
-          response.body.extract[ErrorMessage].message should (startWith(RateLimitScopeNotSupported) and endWith(s"Remove: $field"))
+          response.body.extractAs[ErrorMessage].message should (startWith(RateLimitScopeNotSupported) and endWith(s"Remove: $field"))
         }
       }
       And("an existing rate limit cannot be changed to name one either")
@@ -555,7 +556,7 @@ class RateLimitsTest extends V600ServerSetup {
           (v6_0_0_Request / "management" / "consumers" / consumerId3 / "consumer" / "rate-limits" / id).PUT <@ (user1),
           write(callLimitJson("-1", "-1", "-1").copy(api_name = Some("getBank"))))
         update.code should equal(400)
-        update.body.extract[ErrorMessage].message should endWith("Remove: api_name")
+        update.body.extractAs[ErrorMessage].message should endWith("Remove: api_name")
       } finally deleteLimit(consumerId3, id)
 
       And("none of them was stored, so the consumer is not blocked")
@@ -569,7 +570,7 @@ class RateLimitsTest extends V600ServerSetup {
         (v6_0_0_Request / "management" / "consumers" / consumerId3 / "consumer" / "rate-limits").POST <@ (user1),
         write(SwaggerDefinitionsJSON.callLimitPostJsonV600))
       try created.code should equal(201)
-      finally if (created.code == 201) deleteLimit(consumerId3, created.body.extract[CallLimitJsonV600].rate_limiting_id)
+      finally if (created.code == 201) deleteLimit(consumerId3, created.body.extractAs[CallLimitJsonV600].rate_limiting_id)
     }
 
     Scenario("Updating a rate limit that an API Product Subscription wrote keeps the subscription's bank_id", ApiEndpoint4, VersionOfApi) {
@@ -596,7 +597,7 @@ class RateLimitsTest extends V600ServerSetup {
         (v6_0_0_Request / "management" / "consumers" / consumerId3 / "consumer" / "rate-limits").POST <@ (user1),
         write(callLimitJson("-1", "-1", "-1").copy(api_name = Some(""), api_version = Some(" "), bank_id = Some(""))))
       created.code should equal(201)
-      val stored = created.body.extract[CallLimitJsonV600]
+      val stored = created.body.extractAs[CallLimitJsonV600]
       try (stored.api_name, stored.api_version, stored.bank_id) should equal((None, None, None))
       finally deleteLimit(consumerId3, stored.rate_limiting_id)
     }
@@ -665,7 +666,7 @@ class RateLimitsTest extends V600ServerSetup {
         makeGetRequest(requestFor(deepest)).code should equal(200)
         val refused = makeGetRequest(requestFor(deepest))
         refused.code should equal(429)
-        val message = refused.body.extract[ErrorMessage].message
+        val message = refused.body.extractAs[ErrorMessage].message
         message should startWith(TooManyRequests)
         message should include("per minute")
         message should include(consumerId3)
@@ -688,7 +689,7 @@ class RateLimitsTest extends V600ServerSetup {
         (v6_0_0_Request / "management" / "consumers" / consumerId3 / "consumer" / "rate-limits" / "no-such-rate-limit").PUT <@ (user1),
         write(callLimitJson("-1", "-1", "-1")))
       update.code should equal(404)
-      update.body.extract[ErrorMessage].message should equal(RateLimitingNotFound)
+      update.body.extractAs[ErrorMessage].message should equal(RateLimitingNotFound)
     }
 
     Scenario("Updating or deleting another consumer's rate limit is refused with 404 and leaves it as it was", UpdateRateLimits, ApiEndpoint2, VersionOfApi) {
@@ -702,7 +703,7 @@ class RateLimitsTest extends V600ServerSetup {
           write(callLimitJson("0", "0", "0")))
         Then("it is refused with 404")
         update.code should equal(404)
-        update.body.extract[ErrorMessage].message should equal(RateLimitingNotFound)
+        update.body.extractAs[ErrorMessage].message should equal(RateLimitingNotFound)
 
         When("We delete it through the path of another consumer")
         Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanDeleteRateLimits.toString)
@@ -710,7 +711,7 @@ class RateLimitsTest extends V600ServerSetup {
           (v6_0_0_Request / "management" / "consumers" / consumerId1 / "consumer" / "rate-limits" / id).DELETE <@ (user1))
         Then("it is refused with 404")
         delete.code should equal(404)
-        delete.body.extract[ErrorMessage].message should equal(RateLimitingNotFound)
+        delete.body.extractAs[ErrorMessage].message should equal(RateLimitingNotFound)
 
         And("the rate limit is still there, unchanged")
         val stored = scala.concurrent.Await.result(RateLimitingDI.rateLimiting.vend.getByRateLimitingId(id),

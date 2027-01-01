@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import org.json4s.jvalue2extractable
@@ -125,7 +126,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString).POST <@ (as)
     val response: APIResponse = makePostRequest(requestPost, initiatePaymentJson)
     withClue(s"initiating a payment of $amount: ") { response.code should equal(201) }
-    response.body.extract[InitiatePaymentResponseJson].paymentId
+    response.body.extractAs[InitiatePaymentResponseJson].paymentId
   }
 
   private def createRealPaymentId(): String = initiatePayment()
@@ -147,7 +148,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
   private def createBasket(paymentIds: List[String], as: Option[(Consumer, Token)] = user1): String = {
     val response = postBasket(s"""{"paymentIds":${idList(paymentIds)}}""", as)
     withClue(s"creating a basket of $paymentIds: ${response.body}: ") { response.code should equal(201) }
-    val basketId = response.body.extract[SigningBasketResponseJson].basketId
+    val basketId = response.body.extractAs[SigningBasketResponseJson].basketId
     // The 201 names the created basket in its Location header.
     response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/signing-baskets/$basketId"))
     basketId
@@ -169,7 +170,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     val basketId = createBasket(paymentIds)
     val started = startAuthorisation(basketId)
     started.code should equal(201)
-    StartedBasket(basketId, paymentIds, (started.body \ "authorisationId").extract[String])
+    StartedBasket(basketId, paymentIds, (started.body \ "authorisationId").extractAs[String])
   }
 
   /** Tests that answer an SCA need a challenge whose answer is known, and an instance that lets baskets be authorised. */
@@ -190,7 +191,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
 
   private def storedBasketCount(): Long = MappedSigningBasket.findAll().size.toLong
 
-  private def tppCode(response: APIResponse): String = response.body.extract[ErrorMessagesBG].tppMessages.head.code
+  private def tppCode(response: APIResponse): String = response.body.extractAs[ErrorMessagesBG].tppMessages.head.code
 
   /** The status is as expected, the tppMessage code is the expected one, and that code is one the standard allows for that status. */
   private def expectRefusal(response: APIResponse, status: Int, code: String, what: String): Unit =
@@ -248,7 +249,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       response.code should equal(401)
       val error = s"$AuthenticatedUserIsRequired"
       And("error should be " + error)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(error)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(error)
     }
   }
 
@@ -268,7 +269,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       response.code should equal(400)
       val error = s"$InvalidJsonFormat The Json body should be the $PostSigningBasketJsonV13 "
       And("error should be " + error)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith (error)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith (error)
     }
    }
 
@@ -286,7 +287,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       val response: APIResponse = makePostRequest(requestPost, postJson)
       Then("We should get a 201")
       response.code should equal(201)
-      val createdBasket = response.body.extract[SigningBasketResponseJson]
+      val createdBasket = response.body.extractAs[SigningBasketResponseJson]
       createdBasket.basketId should not be empty
       createdBasket.transactionStatus should be(ConstantsBG.SigningBasketsStatus.RCVD.toString)
       createdBasket._links.self.href should not be empty
@@ -304,7 +305,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       responseGet.code should equal(401)
       val error = s"$AuthenticatedUserIsRequired"
       And("error should be " + error)
-      responseGet.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(error)
+      responseGet.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(error)
     }
     Scenario("Success Case - 200 with multiple real paymentIds and payment status validation", BerlinGroupV1_3, SBS, getSigningBasket) {
       // Create two real payments, then create a basket referencing both
@@ -320,14 +321,14 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       val requestPost = (V1_3_BG / "signing-baskets").POST <@ (user1)
       val responsePost: APIResponse = makePostRequest(requestPost, postJson)
       responsePost.code should equal(201)
-      val basketId = responsePost.body.extract[SigningBasketResponseJson].basketId
+      val basketId = responsePost.body.extractAs[SigningBasketResponseJson].basketId
 
       // Verify basket GET returns correct data including both real paymentIds
       val requestGet = (V1_3_BG / "signing-baskets" / basketId).GET <@ (user1)
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 200")
       responseGet.code should be(200)
-      val basket = responseGet.body.extract[SigningBasketGetResponseJson]
+      val basket = responseGet.body.extractAs[SigningBasketGetResponseJson]
       basket.transactionStatus should be(ConstantsBG.SigningBasketsStatus.RCVD.toString)
       basket.payments.isDefined should be(true)
       basket.payments.get should contain(paymentId1)
@@ -339,7 +340,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
         val requestPaymentStatus = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / pid / "status").GET <@ (user1)
         val responsePaymentStatus = makeGetRequest(requestPaymentStatus)
         responsePaymentStatus.code should be(200)
-        val txStatus = (responsePaymentStatus.body \ "transactionStatus").extract[String]
+        val txStatus = (responsePaymentStatus.body \ "transactionStatus").extractAs[String]
         txStatus should be(TransactionStatus.RCVD.code)
       }
     }
@@ -353,7 +354,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       responseGet.code should equal(401)
       val error = s"$AuthenticatedUserIsRequired"
       And("error should be " + error)
-      responseGet.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(error)
+      responseGet.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(error)
     }
   }
 
@@ -365,7 +366,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       response.code should equal(401)
       val error = s"$AuthenticatedUserIsRequired"
       And("error should be " + error)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(error)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(error)
     }
   }
 
@@ -378,7 +379,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       response.code should equal(401)
       val error = s"$AuthenticatedUserIsRequired"
       And("error should be " + error)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(error)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(error)
     }
   }
 
@@ -390,7 +391,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       responseGet.code should equal(401)
       val error = s"$AuthenticatedUserIsRequired"
       And("error should be " + error)
-      responseGet.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(error)
+      responseGet.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(error)
     }
   }
 
@@ -402,7 +403,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       responseGet.code should equal(401)
       val error = s"$AuthenticatedUserIsRequired"
       And("error should be " + error)
-      responseGet.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(error)
+      responseGet.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(error)
     }
   }
 
@@ -415,7 +416,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       response.code should equal(401)
       val error = s"$AuthenticatedUserIsRequired"
       And("error should be " + error)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(error)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(error)
     }
   }
 
@@ -429,22 +430,22 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       Then(s"We test the $getSigningBasket")
       val responseGet = makeGetRequest(basketUrl(started.basketId).GET <@ (user1))
       responseGet.code should be(200)
-      responseGet.body.extract[SigningBasketGetResponseJson].transactionStatus should be("RCVD") // L4497-4518
+      responseGet.body.extractAs[SigningBasketGetResponseJson].transactionStatus should be("RCVD") // L4497-4518
 
       Then(s"We test the $getSigningBasketStatus")
       val responseStatus = makeGetRequest((basketUrl(started.basketId) / "status").GET <@ (user1))
       responseStatus.code should be(200)
-      (responseStatus.body \ "transactionStatus").extract[String] should be("RCVD")
+      (responseStatus.body \ "transactionStatus").extractAs[String] should be("RCVD")
 
       Then(s"We test the $getSigningBasketAuthorisation")
       val responseAuths = makeGetRequest(authorisationsUrl(started.basketId).GET <@ (user1))
       responseAuths.code should be(200)
-      responseAuths.body.extract[AuthorisationJsonV13].authorisationIds should equal(List(started.authorisationId)) // L4827
+      responseAuths.body.extractAs[AuthorisationJsonV13].authorisationIds should equal(List(started.authorisationId)) // L4827
 
       Then(s"We test the $getSigningBasketScaStatus")
       val responseAuthStatus = makeGetRequest(authorisationUrl(started.basketId, started.authorisationId).GET <@ (user1))
       responseAuthStatus.code should be(200)
-      (responseAuthStatus.body \ "scaStatus").extract[String] should be(StrongCustomerAuthenticationStatus.received.toString)
+      (responseAuthStatus.body \ "scaStatus").extractAs[String] should be(StrongCustomerAuthenticationStatus.received.toString)
     }
   }
 
@@ -454,11 +455,11 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     Scenario("C1: transactionStatus is upper case in every response that carries it (L4497-4518)", BerlinGroupV1_3, SBS, createSigningBasket, getSigningBasket, getSigningBasketStatus) {
       val response = postBasket(s"""{"paymentIds":${idList(List(initiatePayment()))}}""")
       response.code should equal(201)
-      (response.body \ "transactionStatus").extract[String] should equal("RCVD")
-      val basketId = response.body.extract[SigningBasketResponseJson].basketId
+      (response.body \ "transactionStatus").extractAs[String] should equal("RCVD")
+      val basketId = response.body.extractAs[SigningBasketResponseJson].basketId
 
-      (makeGetRequest(basketUrl(basketId).GET <@ (user1)).body \ "transactionStatus").extract[String] should equal("RCVD")
-      (makeGetRequest((basketUrl(basketId) / "status").GET <@ (user1)).body \ "transactionStatus").extract[String] should equal("RCVD")
+      (makeGetRequest(basketUrl(basketId).GET <@ (user1)).body \ "transactionStatus").extractAs[String] should equal("RCVD")
+      (makeGetRequest((basketUrl(basketId) / "status").GET <@ (user1)).body \ "transactionStatus").extractAs[String] should equal("RCVD")
     }
 
     Scenario("C2: _links.scaStatus of a started authorisation is a {href} object (L4801, L10752)", BerlinGroupV1_3, SBS, startSigningBasketAuthorisation) {
@@ -467,17 +468,17 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       val basketId = createBasket(List(initiatePayment()))
       val response = startAuthorisation(basketId)
       response.code should equal(201)
-      val authorisationId = (response.body \ "authorisationId").extract[String]
-      (response.body \ "scaStatus").extract[String] should equal("received")
-      (response.body \ "_links" \ "scaStatus" \ "href").extract[String] should endWith(s"/signing-baskets/$basketId/authorisations/$authorisationId")
+      val authorisationId = (response.body \ "authorisationId").extractAs[String]
+      (response.body \ "scaStatus").extractAs[String] should equal("received")
+      (response.body \ "_links" \ "scaStatus" \ "href").extractAs[String] should endWith(s"/signing-baskets/$basketId/authorisations/$authorisationId")
     }
 
     Scenario("C3: the answer to an authorisation links to the basket's authorisation, not to a payment (L8828, L15675)", BerlinGroupV1_3, SBS, updateSigningBasketPsuData) {
       val started = startedBasket()
       val response = answerAuthorisation(started.basketId, started.authorisationId)
       response.code should equal(200)
-      (response.body \ "scaStatus").extract[String] should equal("finalised")
-      val href = (response.body \ "_links" \ "scaStatus" \ "href").extract[String]
+      (response.body \ "scaStatus").extractAs[String] should equal("finalised")
+      val href = (response.body \ "_links" \ "scaStatus" \ "href").extractAs[String]
       href should endWith(s"/signing-baskets/${started.basketId}/authorisations/${started.authorisationId}")
       href should not include "/payments/"
     }
@@ -699,7 +700,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
         .openOrThrowException("basket").basketId
       val started = startAuthorisation(basketId)
       started.code should equal(201)
-      val answer = answerAuthorisation(basketId, (started.body \ "authorisationId").extract[String])
+      val answer = answerAuthorisation(basketId, (started.body \ "authorisationId").extractAs[String])
       withClue(s"user1 answered a basket holding another TPP's payment: ${answer.body}: ") {
         answer.code should equal(400)
         storedPaymentStatus(foreignPayment) should equal(awaitingSca)
@@ -791,7 +792,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       storedBasketStatus(basketId) should equal(Some("RCVD"))
       storedPaymentStatus(payment) should equal(awaitingSca)
       setPropsValues("signing_basket_authorisation_enabled" -> "true")
-      val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extract[String]
+      val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extractAs[String]
       answerAuthorisation(basketId, authorisationId).code should equal(200)
     }
   }
@@ -870,13 +871,13 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       val good = initiatePayment()
       val bad = initiatePaymentThatCannotBeBooked()
       val basketId = createBasket(List(good, bad))
-      val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extract[String]
+      val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extractAs[String]
       val (fromBefore, toBefore) = (balanceOf(ibanFrom), balanceOf(ibanTo))
 
       val response = answerAuthorisation(basketId, authorisationId)
       response.code should equal(200)
-      (response.body \ "scaStatus").extract[String] should equal("finalised")
-      (response.body \ "psuMessage").extract[String] should include("not every payment")
+      (response.body \ "scaStatus").extractAs[String] should equal("finalised")
+      (response.body \ "psuMessage").extractAs[String] should include("not every payment")
 
       withClue("only the first payment moved money: ") {
         balanceOf(ibanFrom) should equal(fromBefore - 2001)
@@ -886,7 +887,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       storedPaymentStatus(bad) should equal(awaitingSca)
       withClue("reported as RCVD although stored as authorising: ") {
         storedBasketStatusRaw(basketId) should equal("AUTHORISING")
-        (makeGetRequest((basketUrl(basketId) / "status").GET <@ (user1)).body \ "transactionStatus").extract[String] should equal("RCVD")
+        (makeGetRequest((basketUrl(basketId) / "status").GET <@ (user1)).body \ "transactionStatus").extractAs[String] should equal("RCVD")
       }
       withClue("the basket is no longer RCVD to be deleted: ") {
         expectRefusal(makeDeleteRequest(basketUrl(basketId).DELETE <@ (user1)), 409, "STATUS_INVALID", "deleting an incompletely executed basket")
@@ -901,7 +902,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       MappedTransactionRequest.findByTransactionRequestId(payment).openOrThrowException("payment")
       MappedTransactionRequest.setStatus(payment, "INITIATED")
       val basketId = createBasket(List(payment))
-      val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extract[String]
+      val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extractAs[String]
       val (fromBefore, toBefore) = (balanceOf(ibanFrom), balanceOf(ibanTo))
       answerAuthorisation(basketId, authorisationId).code should equal(200)
       balanceOf(ibanFrom) should equal(fromBefore - 2001)
@@ -940,7 +941,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
         val first = initiatePayment()
         val second = initiatePayment()
         val basketId = createBasket(List(first, second))
-        val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extract[String]
+        val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extractAs[String]
         MappedTransactionRequest.findByTransactionRequestId(second).openOrThrowException("payment")
         MappedTransactionRequest.setStatus(second, status)
         val before = balanceOf(ibanFrom)

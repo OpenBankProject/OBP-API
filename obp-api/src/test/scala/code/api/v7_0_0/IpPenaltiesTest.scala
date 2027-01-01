@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateIpPenalty, CanDeleteIpPenalty, CanGetIpPenalties}
@@ -69,11 +70,11 @@ class IpPenaltiesTest extends V600ServerSetup {
 
     Scenario("anonymous access is 401 and a user without the Roles gets 403", ApiEndpoint, VersionOfApi) {
       makeGetRequest(penalties.GET).code should equal(401)
-      makeGetRequest(penalties.GET).body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      makeGetRequest(penalties.GET).body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
       val get = makeGetRequest(penalties.GET <@ (user1))
       get.code should equal(403)
-      get.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetIpPenalties)
+      get.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetIpPenalties)
 
       post(PostIpPenaltyJsonV700(documentationAddress, 10, 60, "test")).code should equal(403)
       makeDeleteRequest((penalties / documentationAddress).DELETE <@ (user1)).code should equal(403)
@@ -84,7 +85,7 @@ class IpPenaltiesTest extends V600ServerSetup {
         try {
           val created = post(PostIpPenaltyJsonV700(documentationAddress, 10, 60, "scanning resource-docs"))
           created.code should equal(201)
-          val penalty = created.body.extract[IpPenaltyJsonV700]
+          val penalty = created.body.extractAs[IpPenaltyJsonV700]
           penalty.ip_address should equal(documentationAddress)
           penalty.per_minute_limit should equal(10L)
           penalty.created_by_user_id should equal(resourceUser1.userId)
@@ -96,7 +97,7 @@ class IpPenaltiesTest extends V600ServerSetup {
           Then("the list shows it")
           val listed = makeGetRequest(penalties.GET <@ (user1))
           listed.code should equal(200)
-          listed.body.extract[IpPenaltiesJsonV700].ip_penalties.map(_.ip_address) should contain(documentationAddress)
+          listed.body.extractAs[IpPenaltiesJsonV700].ip_penalties.map(_.ip_address) should contain(documentationAddress)
 
           Then("delete removes it, and deleting again is 404")
           makeDeleteRequest((penalties / documentationAddress).DELETE <@ (user1)).code should equal(204)
@@ -127,7 +128,7 @@ class IpPenaltiesTest extends V600ServerSetup {
         val second = makeGetRequest((v7_0_0_Request / "banks").GET)
         first.code should equal(200)
         second.code should equal(429)
-        second.body.extract[ErrorMessage].message should startWith("OBP-10062")
+        second.body.extractAs[ErrorMessage].message should startWith("OBP-10062")
 
         Then("the penalty endpoints still answer, so the penalty can be removed")
         withRoles {

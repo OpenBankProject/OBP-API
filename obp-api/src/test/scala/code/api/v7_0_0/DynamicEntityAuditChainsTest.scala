@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
@@ -73,7 +74,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
 
   private def root = v7 / "management" / "dynamic-entity-audit-chains" / "root"
 
-  private def message(response: code.setup.APIResponse) = response.body.extract[ErrorMessage].message
+  private def message(response: code.setup.APIResponse) = response.body.extractAs[ErrorMessage].message
 
   // Changes made behind OBP-API's back are written straight to the tables, as a person with access to the
   // database would.
@@ -166,17 +167,17 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     response.body
   }
 
-  private def problemsIn(checked: JValue): List[String] = (checked \ "problems").children.map(problem => (problem \ "problem").extract[String])
+  private def problemsIn(checked: JValue): List[String] = (checked \ "problems").children.map(problem => (problem \ "problem").extractAs[String])
 
   private def sha256(text: String): String =
     MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)).map(byte => f"$byte%02x").mkString
 
   /** An entry's hash worked out from its JSON alone, by the rules in the Glossary item "Dynamic Entity Audit Chains". */
   private def hashFromJson(chainId: String, entry: JValue): String = {
-    def text(name: String) = (entry \ name).extract[String]
-    sha256(List("OBP-DE-AUDIT-1", chainId, (entry \ "sequence").extract[Long].toString, text("operation"), text("record_id"),
+    def text(name: String) = (entry \ name).extractAs[String]
+    sha256(List("OBP-DE-AUDIT-1", chainId, (entry \ "sequence").extractAs[Long].toString, text("operation"), text("record_id"),
       text("owner_user_id"), text("data_hash"), text("user_id"), text("on_behalf_of_user_id"),
-      (entry \ "recorded_at_epoch_millis").extract[Long].toString, text("previous_hash")).mkString("\n"))
+      (entry \ "recorded_at_epoch_millis").extractAs[Long].toString, text("previous_hash")).mkString("\n"))
   }
 
   /** An entity with one record, and its chain started over the API; the entity's id and the chain's id. */
@@ -185,7 +186,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     save(entityName, recordId, "pending")
     val started = makePostRequest(chainOf(entityId).POST <@ (user1), "")
     withClue(started.body) { started.code should equal(201) }
-    (entityId, (started.body \ "chain_id").extract[String])
+    (entityId, (started.body \ "chain_id").extractAs[String])
   }
 
   Feature("Starting and reading a Dynamic Entity audit chain") {
@@ -214,22 +215,22 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       When("user1 starts it with the Role at SYS")
       val started = makePostRequest(chainOf(entityId).POST <@ (user1), "")
       withClue(started.body) { started.code should equal(201) }
-      (started.body \ "entity_name").extract[String] should equal(entityName)
-      (started.body \ "dynamic_entity_id").extract[String] should equal(entityId)
-      (started.body \ "bank_id").extract[String] should equal(SYS)
-      (started.body \ "hash_format").extract[String] should equal("OBP-DE-AUDIT-1")
-      (started.body \ "started_by_user_id").extract[String] should equal(resourceUser1.userId)
-      (started.body \ "last_sequence").extract[Long] should equal(1L)
+      (started.body \ "entity_name").extractAs[String] should equal(entityName)
+      (started.body \ "dynamic_entity_id").extractAs[String] should equal(entityId)
+      (started.body \ "bank_id").extractAs[String] should equal(SYS)
+      (started.body \ "hash_format").extractAs[String] should equal("OBP-DE-AUDIT-1")
+      (started.body \ "started_by_user_id").extractAs[String] should equal(resourceUser1.userId)
+      (started.body \ "last_sequence").extractAs[Long] should equal(1L)
 
       Then("the chain starts with STARTED, then the record that already existed")
       val entries = entriesOf(entityId)
-      entries.map(entry => (entry \ "operation").extract[String]) should equal(List("STARTED", "EXISTING"))
-      (entries(1) \ "record_id").extract[String] should equal(recordId)
+      entries.map(entry => (entry \ "operation").extractAs[String]) should equal(List("STARTED", "EXISTING"))
+      (entries(1) \ "record_id").extractAs[String] should equal(recordId)
 
       And("reading the chain gives the last entry's hash")
       val read = makeGetRequest(chainOf(entityId).GET <@ (user1))
       read.code should equal(200)
-      (read.body \ "last_hash").extract[String] should equal((entries.last \ "hash").extract[String])
+      (read.body \ "last_hash").extractAs[String] should equal((entries.last \ "hash").extractAs[String])
 
       When("it is started again")
       val again = makePostRequest(chainOf(entityId).POST <@ (user1), "")
@@ -244,7 +245,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       makeGetRequest((chainOf(entityId) / "entries").GET <@ (user1) <<? List("from_sequence" -> "-1")).code should equal(400)
       val page = makeGetRequest((chainOf(entityId) / "entries").GET <@ (user1) <<? List("from_sequence" -> "1", "limit" -> "1"))
       withClue(page.body) { page.code should equal(200) }
-      (page.body \ "entries").children.map(entry => (entry \ "sequence").extract[Long]) should equal(List(1L))
+      (page.body \ "entries").children.map(entry => (entry \ "sequence").extractAs[Long]) should equal(List(1L))
     }
 
     Scenario("the entries give each record's hash, never the record itself", ApiEndpoint3, VersionOfApi) {
@@ -270,7 +271,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       val stored = code.DynamicData.DynamicData.findAll()
         .find(data => data.dynamicEntityName == entityName && data.dynamicDataId.contains(recordId))
         .getOrElse(fail("the record")).dataJson
-      (entries.last \ "data_hash").extract[String] should equal(sha256(stored))
+      (entries.last \ "data_hash").extractAs[String] should equal(sha256(stored))
     }
   }
 
@@ -290,30 +291,30 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
 
       Then("each change has its own entry, in order")
       val entries = entriesOf(entityId)
-      entries.map(entry => (entry \ "operation").extract[String]) should equal(List("STARTED", "EXISTING", "CREATED", "UPDATED", "DELETED"))
-      entries.map(entry => (entry \ "sequence").extract[Long]) should equal(List(0L, 1L, 2L, 3L, 4L))
-      (entries(3) \ "user_id").extract[String] should equal(resourceUser1.userId)
-      (entries(4) \ "data_hash").extract[String] should equal("")
+      entries.map(entry => (entry \ "operation").extractAs[String]) should equal(List("STARTED", "EXISTING", "CREATED", "UPDATED", "DELETED"))
+      entries.map(entry => (entry \ "sequence").extractAs[Long]) should equal(List(0L, 1L, 2L, 3L, 4L))
+      (entries(3) \ "user_id").extractAs[String] should equal(resourceUser1.userId)
+      (entries(4) \ "data_hash").extractAs[String] should equal("")
 
       And("every hash can be worked out from the JSON alone, and each entry points back to the one before")
-      (entries.head \ "previous_hash").extract[String] should equal("0" * 64)
+      (entries.head \ "previous_hash").extractAs[String] should equal("0" * 64)
       entries.foreach { entry =>
-        (entry \ "hash").extract[String] should equal(hashFromJson(chainId, entry))
+        (entry \ "hash").extractAs[String] should equal(hashFromJson(chainId, entry))
       }
       entries.sliding(2).foreach { case List(before, after) =>
-        (after \ "previous_hash").extract[String] should equal((before \ "hash").extract[String])
+        (after \ "previous_hash").extractAs[String] should equal((before \ "hash").extractAs[String])
       }
 
       And("one record's history can be read on its own")
       val history = makeGetRequest((chainOf(entityId) / "entries").GET <@ (user1) <<? List("record_id" -> secondId))
-      (history.body \ "entries").children.map(entry => (entry \ "operation").extract[String]) should equal(List("CREATED", "UPDATED"))
+      (history.body \ "entries").children.map(entry => (entry \ "operation").extractAs[String]) should equal(List("CREATED", "UPDATED"))
 
       And("the check finds nothing wrong")
       val checked = check(entityId)
-      withClue(checked) { (checked \ "is_intact").extract[Boolean] should equal(true) }
-      (checked \ "entries_checked").extract[Long] should equal(5L)
-      (checked \ "records_checked").extract[Long] should equal(1L)
-      (checked \ "last_hash").extract[String] should equal((entries.last \ "hash").extract[String])
+      withClue(checked) { (checked \ "is_intact").extractAs[Boolean] should equal(true) }
+      (checked \ "entries_checked").extractAs[Long] should equal(5L)
+      (checked \ "records_checked").extractAs[Long] should equal(1L)
+      (checked \ "last_hash").extractAs[String] should equal((entries.last \ "hash").extractAs[String])
     }
 
     Scenario("a record written while the chain is being started gets its entry", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
@@ -339,10 +340,10 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
 
       Then("the record has its own entry after the records that existed, and the check finds nothing wrong")
       val entries = entriesOf(entityId)
-      entries.map(entry => (entry \ "operation").extract[String]) should equal(List("STARTED", "EXISTING", "CREATED"))
-      entries.drop(1).map(entry => (entry \ "record_id").extract[String]) should equal(List(firstId, secondId))
+      entries.map(entry => (entry \ "operation").extractAs[String]) should equal(List("STARTED", "EXISTING", "CREATED"))
+      entries.drop(1).map(entry => (entry \ "record_id").extractAs[String]) should equal(List(firstId, secondId))
       val checked = check(entityId)
-      withClue(checked) { (checked \ "is_intact").extract[Boolean] should equal(true) }
+      withClue(checked) { (checked \ "is_intact").extractAs[Boolean] should equal(true) }
     }
 
     Scenario("an entity without a chain gets no entries") {
@@ -367,7 +368,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       setRecordJson(entityName, recordId, recordJson.replace("pending", "pass"))
       Then("the check says it was changed without going through OBP-API")
       val changed = check(entityId)
-      (changed \ "is_intact").extract[Boolean] should equal(false)
+      (changed \ "is_intact").extractAs[Boolean] should equal(false)
       problemsIn(changed).exists(_.contains("does not match its latest entry")) should equal(true)
 
       When("a record is added directly")
@@ -387,7 +388,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       val (entityId, chainId) = auditedEntityWithOneRecord(entityName, recordId)
       update(entityName, recordId, "pass")
       update(entityName, recordId, "fail")
-      (check(entityId) \ "is_intact").extract[Boolean] should equal(true)
+      (check(entityId) \ "is_intact").extractAs[Boolean] should equal(true)
 
       def entry(sequence: Long) = entryOf(chainId, sequence)
 
@@ -398,7 +399,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       runSql(sql"""UPDATE dynamic_entity_audit_entry SET data_json = ${Option(changedJson)}
                    WHERE chain_id = ${Option(chainId)} AND sequence = ${second.sequence}""")
       val dataChanged = check(entityId)
-      (dataChanged \ "is_intact").extract[Boolean] should equal(false)
+      (dataChanged \ "is_intact").extractAs[Boolean] should equal(false)
       problemsIn(dataChanged).exists(_.contains("Its data does not match its data_hash")) should equal(true)
 
       When("its data hash is changed to match, too")
@@ -444,7 +445,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
 
       Then("the entity and its chain are still there, and the chain is intact")
       DynamicEntityProvider.connectorMethodProvider.vend.getById(None, entityId).isDefined should equal(true)
-      (check(entityId) \ "is_intact").extract[Boolean] should equal(true)
+      (check(entityId) \ "is_intact").extractAs[Boolean] should equal(true)
       DynamicEntityAuditChains.hasChain(entityId) should equal(true)
     }
 
@@ -469,8 +470,8 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       DoobieUtil.runQuery(sql"""SELECT COUNT(*) FROM dynamicdata
              WHERE dynamicentityname = ${Option(entityName)} AND dynamicdataid = ${Option(recordId)}""".query[Long].unique) should equal(1L)
       DoobieUtil.runQuery(sql"SELECT COUNT(*) FROM dynamicentity WHERE entityname = ${Option(backupName)}".query[Long].unique) should equal(1L)
-      entriesOf(backupId).map(entry => (entry \ "operation").extract[String]) should equal(List("STARTED", "EXISTING"))
-      (check(backupId) \ "is_intact").extract[Boolean] should equal(true)
+      entriesOf(backupId).map(entry => (entry \ "operation").extractAs[String]) should equal(List("STARTED", "EXISTING"))
+      (check(backupId) \ "is_intact").extractAs[Boolean] should equal(true)
     }
   }
 
@@ -491,8 +492,8 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
   /** The problems a root check found about one entity chain. */
   private def problemsAbout(checked: JValue, chainId: String): List[String] =
     (checked \ "problems").children.filter { problem =>
-      (problem \ "record_id").extractOpt[String].contains(chainId) || (problem \ "chain_id").extractOpt[String].contains(chainId)
-    }.map(problem => (problem \ "problem").extract[String])
+      (problem \ "record_id").extractOptAs[String].contains(chainId) || (problem \ "chain_id").extractOptAs[String].contains(chainId)
+    }.map(problem => (problem \ "problem").extractAs[String])
 
   private def seal(): JValue = {
     val sealResponse = makePostRequest((root / "seal").POST <@ (user1), "")
@@ -524,27 +525,27 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       And("the root chain registered it, with its first entry's hash and its last entry")
       val rootChain = makeGetRequest(root.GET <@ (user1))
       withClue(rootChain.body) { rootChain.code should equal(200) }
-      (rootChain.body \ "chain_id").extract[String] should equal("root")
+      (rootChain.body \ "chain_id").extractAs[String] should equal("root")
       val registered = makeGetRequest((root / "entries").GET <@ (user1) <<? List("chain_id" -> chainId))
       val registration = (registered.body \ "entries").children
-      registration.map(entry => (entry \ "operation").extract[String]) should equal(List("CHAIN_STARTED"))
-      (registration.head \ "data" \ "entity_name").extract[String] should equal(entityName)
-      (registration.head \ "data" \ "last_sequence").extract[Long] should equal(1L)
-      (registration.head \ "hash").extract[String] should equal(hashFromJson("root", registration.head))
+      registration.map(entry => (entry \ "operation").extractAs[String]) should equal(List("CHAIN_STARTED"))
+      (registration.head \ "data" \ "entity_name").extractAs[String] should equal(entityName)
+      (registration.head \ "data" \ "last_sequence").extractAs[Long] should equal(1L)
+      (registration.head \ "hash").extractAs[String] should equal(hashFromJson("root", registration.head))
 
       When("a record changes and the root chain is sealed")
       update(entityName, recordId, "pass")
       val sealResponse = seal()
-      (sealResponse \ "chains_sealed").extract[Int] should be >= 1
-      (sealResponse \ "root_chain" \ "last_hash").extract[String] should equal(
-        (makeGetRequest(root.GET <@ (user1)).body \ "last_hash").extract[String])
+      (sealResponse \ "chains_sealed").extractAs[Int] should be >= 1
+      (sealResponse \ "root_chain" \ "last_hash").extractAs[String] should equal(
+        (makeGetRequest(root.GET <@ (user1)).body \ "last_hash").extractAs[String])
       Then("the root chain records the chain's new last entry")
       val heads = (makeGetRequest((root / "entries").GET <@ (user1) <<? List("chain_id" -> chainId)).body \ "entries").children
-      heads.map(entry => (entry \ "operation").extract[String]) should equal(List("CHAIN_STARTED", "CHAIN_HEAD"))
-      (heads.last \ "data" \ "last_sequence").extract[Long] should equal(2L)
+      heads.map(entry => (entry \ "operation").extractAs[String]) should equal(List("CHAIN_STARTED", "CHAIN_HEAD"))
+      (heads.last \ "data" \ "last_sequence").extractAs[Long] should equal(2L)
 
       When("it is sealed again with nothing changed")
-      (seal() \ "chains_sealed").extract[Int] should equal(0)
+      (seal() \ "chains_sealed").extractAs[Int] should equal(0)
 
       And("the root chain finds nothing wrong with this chain")
       problemsAbout(checkRoot(includeChains = true), chainId) should equal(Nil)
@@ -585,7 +586,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       setRecordJson(entityName, recordId, before.dataJson.get)
 
       Then("the entity's own check passes, because the rewind is consistent")
-      withClue(check(entityId)) { (check(entityId) \ "is_intact").extract[Boolean] should equal(true) }
+      withClue(check(entityId)) { (check(entityId) \ "is_intact").extractAs[Boolean] should equal(true) }
       And("the root chain finds it, because it recorded the entry that is gone")
       problemsAbout(checkRoot(), chainId).exists(_.contains("the chain was rewound or rewritten")) should equal(true)
 
@@ -593,7 +594,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       seal()
       Then("the rewound chain is not sealed, and the root chain still finds it")
       val heads = (makeGetRequest((root / "entries").GET <@ (user1) <<? List("chain_id" -> chainId)).body \ "entries").children
-      heads.map(entry => (entry \ "data" \ "last_sequence").extract[Long]) should equal(List(1L, 2L))
+      heads.map(entry => (entry \ "data" \ "last_sequence").extractAs[Long]) should equal(List(1L, 2L))
       problemsAbout(checkRoot(), chainId).exists(_.contains("the chain was rewound or rewritten")) should equal(true)
 
       When("the rewound chain grows past the entry recorded before")

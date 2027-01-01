@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.postBankJson600
 import code.api.util.APIUtil.OAuth._
@@ -72,7 +73,7 @@ class BankTests extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("We try to consume endpoint createBank without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
@@ -82,7 +83,7 @@ class BankTests extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanCreateBank entitlement required")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateBank)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateBank)
     }
 
     Scenario("Successfully create a bank with a 16-character bank_id (max length)", ApiEndpoint1, VersionOfApi) {
@@ -114,8 +115,8 @@ class BankTests extends V600ServerSetup with DefaultUsers {
 
       And("The response should contain the bank with the 16-character bank_id")
       val responseJson = response.body
-      (responseJson \ "bank_id").extract[String] should equal(longBankId)
-      (responseJson \ "bank_id").extract[String].length should equal(16)
+      (responseJson \ "bank_id").extractAs[String] should equal(longBankId)
+      (responseJson \ "bank_id").extractAs[String].length should equal(16)
     }
 
     Scenario("Fail to create a bank with bank_id exceeding 16 characters", ApiEndpoint1, VersionOfApi) {
@@ -146,7 +147,7 @@ class BankTests extends V600ServerSetup with DefaultUsers {
       response.code should equal(400)
 
       And("The error message should indicate BANK_ID validation failed")
-      response.body.extract[ErrorMessage].message should include("BANK_ID")
+      response.body.extractAs[ErrorMessage].message should include("BANK_ID")
     }
 
     Scenario("Return 409 when creating a bank whose bank_id already exists", ApiEndpoint1, VersionOfApi) {
@@ -175,7 +176,7 @@ class BankTests extends V600ServerSetup with DefaultUsers {
         secondResponse.code should equal(409)
 
         And("The error message should be bankIdAlreadyExists")
-        secondResponse.body.extract[ErrorMessage].message should equal(ErrorMessages.bankIdAlreadyExists)
+        secondResponse.body.extractAs[ErrorMessage].message should equal(ErrorMessages.bankIdAlreadyExists)
       } finally {
         Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)
       }

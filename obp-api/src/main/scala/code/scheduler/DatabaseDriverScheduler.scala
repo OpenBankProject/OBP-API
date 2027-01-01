@@ -44,11 +44,10 @@ object DatabaseDriverScheduler extends MdcLoggable {
   private lazy val scheduler = actorSystem.scheduler
 
   def start(interval: Long): Unit = {
-    scheduler.schedule(
+    scheduler.scheduleAtFixedRate(
       initialDelay = Duration(interval, TimeUnit.SECONDS),
-      interval = Duration(interval, TimeUnit.SECONDS),
-      runnable = SchedulerUtil.tick("DatabaseDriverScheduler")(clearAllMessages())
-    )
+      interval = Duration(interval, TimeUnit.SECONDS)
+    )(SchedulerUtil.tick("DatabaseDriverScheduler")(clearAllMessages()))
   }
   
   def logWarnings(conn: SuperConnection) = {

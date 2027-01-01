@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
@@ -61,7 +62,7 @@ class CurrentConsumerScopesTest extends V600ServerSetup {
       val response = makeGetRequest(scopesPath.GET)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ApplicationNotIdentified)
+      response.body.extractAs[ErrorMessage].message should equal(ApplicationNotIdentified)
     }
 
     Scenario("A caller sees the Scopes of the Consumer they called with, and only those", ApiEndpoint1, VersionOfApi) {
@@ -73,7 +74,7 @@ class CurrentConsumerScopesTest extends V600ServerSetup {
         val response = makeGetRequest(scopesPath.GET <@ (user2))
         Then("the Scope is listed, with its bank id")
         response.code should equal(200)
-        val body = response.body.extract[CurrentConsumerScopesJsonV700]
+        val body = response.body.extractAs[CurrentConsumerScopesJsonV700]
         body.consumer_id should equal(testConsumer2.consumerId)
         body.scopes should contain(CurrentConsumerScopeJsonV700(canGetDynamicEntityDefinitions.toString, DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID))
 
@@ -81,7 +82,7 @@ class CurrentConsumerScopesTest extends V600ServerSetup {
         val other = makeGetRequest(scopesPath.GET <@ (user1))
         Then("testConsumer2's Scope is not among testConsumer's")
         other.code should equal(200)
-        val otherBody = other.body.extract[CurrentConsumerScopesJsonV700]
+        val otherBody = other.body.extractAs[CurrentConsumerScopesJsonV700]
         otherBody.consumer_id should equal(testConsumer.consumerId)
         otherBody.scopes should not contain CurrentConsumerScopeJsonV700(canGetDynamicEntityDefinitions.toString, DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
       } finally Scope.scope.vend.deleteScope(granted)
@@ -101,7 +102,7 @@ class CurrentConsumerScopesTest extends V600ServerSetup {
       val refused = makePostRequest(path.POST <@ (user1), body)
       Then("the call is refused")
       refused.code should equal(403)
-      refused.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+      refused.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
 
       Given("user1 holds CanCreateScopeAtAnyBank")
       val entitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateScopeAtAnyBank.toString)
@@ -110,14 +111,14 @@ class CurrentConsumerScopesTest extends V600ServerSetup {
         val created = makePostRequest(path.POST <@ (user1), body)
         Then("it is created at SYS, which v4.0.0 refuses as an unknown bank")
         created.code should equal(201)
-        (created.body \ "bank_id").extract[String] should equal(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
+        (created.body \ "bank_id").extractAs[String] should equal(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
         existing.isDefined should equal(true)
 
         When("the same Scope is granted again")
         val again = makePostRequest(path.POST <@ (user1), body)
         Then("it is refused as a duplicate")
         again.code should equal(409)
-        again.body.extract[ErrorMessage].message should include(EntitlementAlreadyExists)
+        again.body.extractAs[ErrorMessage].message should include(EntitlementAlreadyExists)
       } finally {
         existing.foreach(s => Scope.scope.vend.deleteScope(net.liftweb.common.Full(s)))
         entitlement.foreach(e => Entitlement.entitlement.vend.deleteEntitlement(net.liftweb.common.Full(e)))

@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import com.openbankproject.commons.model.ErrorMessage
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -57,7 +58,7 @@ class RefreshUserTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanRefreshUser)
-      response310.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanRefreshUser)
+      response310.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + CanRefreshUser)
     }
     
     
@@ -70,7 +71,7 @@ class RefreshUserTest extends V310ServerSetup {
       val response310 = makePostRequest(request310, "")
       Then("We should get a 201")
       response310.code should equal(201)
-      response310.body.extract[RefreshUserJson]
+      response310.body.extractAs[RefreshUserJson]
     }
     
   }

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.createViewJsonV300
@@ -73,7 +74,7 @@ trait V510ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       val request = v5_1_0_Request / "banks"
       makeGetRequest(request)
     }
-    val banksJson = getBanksInfo.body.extract[BanksJson400]
+    val banksJson = getBanksInfo.body.extractAs[BanksJson400]
     if (banksJson.banks.isEmpty) {
       // Return a default test bank ID when no banks exist
       "DEFAULT_BANK_ID_NOT_SET_Test"
@@ -85,7 +86,7 @@ trait V510ServerSetup extends ServerSetupWithTestData with DefaultUsers {
   }
 
   def randomPrivateAccount(bankId: String): AccountJSON = {
-    val accountsJson = getPrivateAccounts(bankId, user1).body.extract[AccountsJSON].accounts
+    val accountsJson = getPrivateAccounts(bankId, user1).body.extractAs[AccountsJSON].accounts
     if (accountsJson.isEmpty) throw new IllegalStateException(s"No private accounts found for bank $bankId")
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition)
@@ -97,7 +98,7 @@ trait V510ServerSetup extends ServerSetupWithTestData with DefaultUsers {
   }
 
   def randomPrivateAccountViaEndpoint(bankId : String): AccountJSON = {
-    val accountsJson = getPrivateAccountsViaEndpoint(bankId, user1).body.extract[AccountsJSON].accounts
+    val accountsJson = getPrivateAccountsViaEndpoint(bankId, user1).body.extractAs[AccountsJSON].accounts
     if (accountsJson.isEmpty) throw new IllegalStateException(s"No private accounts found via endpoint for bank $bankId")
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition)
@@ -109,7 +110,7 @@ trait V510ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       makePostRequest(request, write(view))
     }
     val reply = postView(bankId, accountId, createViewJson, consumerAndToken)
-    reply.body.extract[ViewJsonV300]
+    reply.body.extractAs[ViewJsonV300]
   }
   
   // v4.0.0 createAtm is commented out, so the ATM is created with v5.1.0 createAtm.
@@ -119,7 +120,7 @@ trait V510ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val requestCreateAtm = (v5_1_0_Request / "banks" / bankId / "atms").POST <@ (user1)
     val responseCreateAtm = makePostRequest(requestCreateAtm, write(postAtmJson))
     responseCreateAtm.code should be (201)
-    val responseBodyCreateAtm = responseCreateAtm.body.extract[code.api.v5_1_0.AtmJsonV510]
+    val responseBodyCreateAtm = responseCreateAtm.body.extractAs[code.api.v5_1_0.AtmJsonV510]
     responseBodyCreateAtm.bank_id should be (bankId)
     responseBodyCreateAtm.name should be (postAtmJson.name)
     responseBodyCreateAtm.address should be (postAtmJson.address)
@@ -154,7 +155,7 @@ trait V510ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     makeGetRequest(request)
   }
   def randomPrivateAccountId(bankId : String) : String = {
-    val accountsJson = getPrivateAccounts(bankId, user1).body.extract[BasicAccountsJSON].accounts //TODO, how to make this map automatically.
+    val accountsJson = getPrivateAccounts(bankId, user1).body.extractAs[BasicAccountsJSON].accounts //TODO, how to make this map automatically.
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition).id
   }
@@ -165,7 +166,7 @@ trait V510ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val response = makePostRequest(request, write(PostCustomerJsonV500(legal_name = legalName,mobile_phone_number = mobilePhoneNumber)))
     Then("We should get a 201")
     response.code should equal(201)
-    response.body.extract[CustomerJsonV310]
+    response.body.extractAs[CustomerJsonV310]
   }
 
   def createTransactionRequestViaEndpoint(fromBankId: String,
@@ -183,7 +184,7 @@ trait V510ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val createTransReqRequest = (v5_1_0_Request / "banks" / fromBankId / "accounts" / fromAccountId /
       fromViewId / "transaction-request-types" / "SANDBOX_TAN" / "transaction-requests").POST <@ (consumerAndToken)
 
-    makePostRequest(createTransReqRequest, write(transactionRequestBody)).body.extract[TransactionRequestWithChargeJSON400]
+    makePostRequest(createTransReqRequest, write(transactionRequestBody)).body.extractAs[TransactionRequestWithChargeJSON400]
   }
   def createAccountViaEndpoint(bankId : String, json: CreateAccountRequestJsonV310, consumerAndToken: Option[(Consumer, Token)]) = {
     val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canCreateAccount.toString)
@@ -194,7 +195,7 @@ trait V510ServerSetup extends ServerSetupWithTestData with DefaultUsers {
 
     Then("We should get a 201")
     response400.code should equal(201)
-    val account = response400.body.extract[CreateAccountResponseJsonV310]
+    val account = response400.body.extractAs[CreateAccountResponseJsonV310]
     account.account_id should not be empty
     Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     account
@@ -210,7 +211,7 @@ trait V510ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val response = makePostRequest(request, write(postJson))
     Then("We should get a 201 and check the response body")
     response.code should equal(201)
-    response.body.extract[ViewJsonV300]
+    response.body.extractAs[ViewJsonV300]
   }
   def createTransactionRequest(bankId: String, amountOnMoney: String): (String, String, String) = {
     // Create a Bank

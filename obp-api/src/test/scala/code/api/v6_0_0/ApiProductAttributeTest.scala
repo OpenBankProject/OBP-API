@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
@@ -74,7 +75,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
     val json = ApiProductAttributeJsonV600(name = "tier", `type` = "STRING", value = "gold", is_active = Some(true))
     val response = makePostRequest((v6 / "banks" / bankId / "api-products" / code / "attribute").POST <@ (user1), write(json))
     response.code should equal(201)
-    response.body.extract[ApiProductAttributeResponseJsonV600].api_product_attribute_id
+    response.body.extractAs[ApiProductAttributeResponseJsonV600].api_product_attribute_id
   }
 
   def deleteAttribute(bankId: String, code: String, attributeId: String) =
@@ -100,7 +101,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
 
       val response = deleteAttribute(testBankId1.value, ownCode, attributeId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
       stillThere(attributeId) should equal(true)
     }
 
@@ -114,7 +115,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
 
       val response = deleteAttribute(testBankId1.value, code2, attributeId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
       stillThere(attributeId) should equal(true)
     }
 
@@ -142,7 +143,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
 
       val response = updateAttribute(testBankId1.value, ownCode, attributeId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
       val kept = DoobieApiProductAttributesProvider.getApiProductAttributeById(attributeId).openOrThrowException("attribute")
       kept.bankId should equal(testBankId2.value)
       kept.apiProductCode should equal(otherBankCode)
@@ -156,7 +157,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
 
       val response = updateAttribute(testBankId1.value, code, "no-such-" + UUID.randomUUID().toString)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
       DoobieApiProductAttributesProvider.getApiProductAttributesByBankIdAndCode(testBankId1.value, code)
         .openOrThrowException("attributes") should equal(Nil)
     }
@@ -184,15 +185,15 @@ class ApiProductAttributeTest extends V600ServerSetup {
 
       val list = makeGetRequest((v6 / "banks" / testBankId1.value / "api-products").GET)
       list.code should equal(200)
-      list.body.extract[ApiProductsJsonV600].api_products.map(_.api_product_code) should contain(code)
+      list.body.extractAs[ApiProductsJsonV600].api_products.map(_.api_product_code) should contain(code)
 
       val one = makeGetRequest((v6 / "banks" / testBankId1.value / "api-products" / code).GET)
       one.code should equal(200)
-      one.body.extract[ApiProductJsonV600].api_product_code should equal(code)
+      one.body.extractAs[ApiProductJsonV600].api_product_code should equal(code)
 
       val attribute = makeGetRequest((v6 / "banks" / testBankId1.value / "api-products" / code / "attributes" / attributeId).GET)
       attribute.code should equal(200)
-      attribute.body.extract[ApiProductAttributeResponseJsonV600].api_product_attribute_id should equal(attributeId)
+      attribute.body.extractAs[ApiProductAttributeResponseJsonV600].api_product_attribute_id should equal(attributeId)
     }
   }
 
@@ -207,7 +208,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
 
       val response = makeGetRequest((v6 / "banks" / testBankId1.value / "api-products" / ownCode / "attributes" / attributeId).GET)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
     }
 
     scenario("An attribute of another API product of the same bank is not shown, and answers 404", VersionOfApi, ApiEndpoint5) {
@@ -219,7 +220,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
 
       val response = makeGetRequest((v6 / "banks" / testBankId1.value / "api-products" / code2 / "attributes" / attributeId).GET)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
     }
   }
 }

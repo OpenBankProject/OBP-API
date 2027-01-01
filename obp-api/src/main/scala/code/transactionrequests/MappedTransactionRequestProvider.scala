@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.transactionrequests
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.DateWithMsFormat
 import code.api.util.ErrorMessages._
@@ -410,17 +411,17 @@ case class MappedTransactionRequest(
       None
 
     val t_to_transfer_to_phone = if (TransactionRequestTypes.withName(transactionType) == TransactionRequestTypes.TRANSFER_TO_PHONE && details.nonEmpty)
-      Some(parsedDetails.extract[TransactionRequestTransferToPhone])
+      Some(parsedDetails.extractAs[TransactionRequestTransferToPhone])
     else
       None
 
     val t_to_transfer_to_atm = if (TransactionRequestTypes.withName(transactionType) == TransactionRequestTypes.TRANSFER_TO_ATM && details.nonEmpty)
-      Some(parsedDetails.extract[TransactionRequestTransferToAtm])
+      Some(parsedDetails.extractAs[TransactionRequestTransferToAtm])
     else
       None
 
     val t_to_transfer_to_account = if (TransactionRequestTypes.withName(transactionType) == TransactionRequestTypes.TRANSFER_TO_ACCOUNT && details.nonEmpty)
-      Some(parsedDetails.extract[TransactionRequestTransferToAccount])
+      Some(parsedDetails.extractAs[TransactionRequestTransferToAccount])
     else
       None
 
@@ -448,7 +449,7 @@ case class MappedTransactionRequest(
 
     //This is Berlin Group Types:
     val t_to_sepa_credit_transfers = if (TransactionRequestTypes.withName(transactionType) == TransactionRequestTypes.SEPA_CREDIT_TRANSFERS && details.nonEmpty)
-      Some(parsedDetails.extract[SepaCreditTransfers]) //TODO, here may need a internal case class, but for now, we used it from request json body.
+      Some(parsedDetails.extractAs[SepaCreditTransfers]) //TODO, here may need a internal case class, but for now, we used it from request json body.
     else
       None
 

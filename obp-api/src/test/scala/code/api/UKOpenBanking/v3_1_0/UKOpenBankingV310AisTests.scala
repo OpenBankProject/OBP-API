@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.UKOpenBanking.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.{Constant, RequestHeader}
 import code.api.UKOpenBanking.v3_1_0.JSONFactory_UKOpenBanking_310.{TransactionInnerJson, TransactionsJsonUKV310}
 import code.api.util.APIUtil.{DateWithDayFormat, ResourceDoc, buildOperationId}
@@ -129,7 +130,7 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
       RequestHeader.`Consent-Id` -> consentId,
       RequestHeader.`Consumer-Key` -> testConsumer.key))
     response.code should equal(200)
-    response.body.extract[TransactionsJsonUKV310].Data.Transaction
+    response.body.extractAs[TransactionsJsonUKV310].Data.Transaction
   }
 
   // ── AccountAccessApi ───────────────────────────────────────────────
@@ -176,7 +177,7 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
       // guards. Only the wording moved: these endpoints now answer ConsentNotFound whatever the
       // reason, so a caller cannot tell "that one is not yours" from "there is no such consent".
       // The specific reason is logged instead.
-      response.body.extract[ErrorMessage].message should startWith(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ConsentNotFound)
 
       Consents.consentProvider.vend.getConsentByConsentId(consentId).isDefined should equal(true)
     }
@@ -202,7 +203,7 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
       // guards. Only the wording moved: these endpoints now answer ConsentNotFound whatever the
       // reason, so a caller cannot tell "that one is not yours" from "there is no such consent".
       // The specific reason is logged instead.
-      response.body.extract[ErrorMessage].message should startWith(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ConsentNotFound)
     }
   }
 

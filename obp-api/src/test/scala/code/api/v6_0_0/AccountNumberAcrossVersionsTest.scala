@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
 import code.api.util.{ApiRole, RoutingRules}
@@ -77,7 +78,7 @@ class AccountNumberAcrossVersionsTest extends V600ServerSetup with DefaultUsers 
           account_routings = routings)))
     } finally Entitlement.entitlement.vend.deleteEntitlement(canCreate)
     response.code should equal(201)
-    response.body.extract[CreateAccountResponseJsonV310].account_id
+    response.body.extractAs[CreateAccountResponseJsonV310].account_id
   }
 
   private def numberFieldOf(accountId: String): String =
@@ -93,7 +94,7 @@ class AccountNumberAcrossVersionsTest extends V600ServerSetup with DefaultUsers 
       case _ => None
     }
     val routings = (json \ "account_routings") match {
-      case JArray(items) => items.map(_.extract[AccountRoutingJsonV121])
+      case JArray(items) => items.map(_.extractAs[AccountRoutingJsonV121])
       case _ => Nil
     }
     Shown(where, numberField, routings.filter(r => RoutingRules.isAccountNumberScheme(r.scheme)))

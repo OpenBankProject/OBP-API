@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanReadAggregateMetrics
@@ -67,7 +68,7 @@ class AggregateMetricsByConsumerTest extends V600ServerSetup {
       val response = makeGetRequest(endpoint.GET)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -76,7 +77,7 @@ class AggregateMetricsByConsumerTest extends V600ServerSetup {
       val response = makeGetRequest(endpoint.GET <@ (user1))
       Then("error should be " + UserHasMissingRoles + CanReadAggregateMetrics)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be(UserHasMissingRoles + CanReadAggregateMetrics)
+      response.body.extractAs[ErrorMessage].message should be(UserHasMissingRoles + CanReadAggregateMetrics)
     }
   }
 
@@ -95,7 +96,7 @@ class AggregateMetricsByConsumerTest extends V600ServerSetup {
       val response = makeGetRequest(endpoint.GET <@ (user1) <<? List(("url", url)))
       Then("We get one row for each Consumer, the busiest first")
       response.code should equal(200)
-      val rows = response.body.extract[ConsumerAggregateMetricsJsonV600].consumer_aggregate_metrics
+      val rows = response.body.extractAs[ConsumerAggregateMetricsJsonV600].consumer_aggregate_metrics
       rows.map(_.consumer_id) should equal(List(busyConsumer, quietConsumer))
 
       val busy = rows.head
@@ -113,7 +114,7 @@ class AggregateMetricsByConsumerTest extends V600ServerSetup {
       When("We also filter on one Consumer")
       val oneConsumer = makeGetRequest(endpoint.GET <@ (user1) <<? List(("url", url), ("consumer_id", quietConsumer)))
       Then("We get only that Consumer's row")
-      oneConsumer.body.extract[ConsumerAggregateMetricsJsonV600].consumer_aggregate_metrics.map(_.consumer_id) should equal(List(quietConsumer))
+      oneConsumer.body.extractAs[ConsumerAggregateMetricsJsonV600].consumer_aggregate_metrics.map(_.consumer_id) should equal(List(quietConsumer))
     }
   }
 
@@ -132,7 +133,7 @@ class AggregateMetricsByConsumerTest extends V600ServerSetup {
         ("from_date", metricsDate((maxDays + 1) * oneDayInMillis))))
       Then("We get a 400 naming the limit")
       tooLongResponse.code should equal(400)
-      tooLongResponse.body.extract[ErrorMessage].message should startWith(AggregateMetricsDateRangeTooLong)
+      tooLongResponse.body.extractAs[ErrorMessage].message should startWith(AggregateMetricsDateRangeTooLong)
 
       When(s"We ask for ${maxDays - 1} days")
       val withinLimit = endpoint.GET <@ (user1) <<? List(

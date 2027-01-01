@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.sweep
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
 import java.io.File
@@ -155,7 +156,7 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
   /** A failure line, or None when the endpoint refused the consent user as it should. */
   private def check(probe: Probe, headers: Map[String, String]): Option[String] = {
     val (status, json) = callApi(probe.verb, probe.path, headers, bodyOf(probe))
-    val message = (json \ "message").extractOpt[String].getOrElse("<no message>")
+    val message = (json \ "message").extractOptAs[String].getOrElse("<no message>")
     val where   = s"${probe.id} ${probe.verb} ${probe.path}"
     if (status != 400)
       Some(s"$where -> HTTP $status (expected 400): $message")

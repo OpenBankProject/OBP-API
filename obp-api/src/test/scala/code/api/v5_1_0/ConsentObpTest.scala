@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.{Constant, RequestHeader}
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -87,7 +88,7 @@ class ConsentObpTest extends V510ServerSetup {
       val response = makePostRequest(request, write(postConsentImplicitJsonV310))
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("We will call the endpoint with user credentials-Implicit", CreateConsent, GetUserByUserId, VersionOfApi, VersionOfApi2) {
@@ -111,7 +112,7 @@ class ConsentObpTest extends V510ServerSetup {
     val responseWrongTimeToLive = makePostRequest(requestWrongTimeToLive, write(postConsentImplicitJsonV310.copy(time_to_live = timeToLive)))
     Then("We should get a 400")
     responseWrongTimeToLive.code should equal(400)
-    responseWrongTimeToLive.body.extract[ErrorMessage].message should include(ConsentMaxTTL)
+    responseWrongTimeToLive.body.extractAs[ErrorMessage].message should include(ConsentMaxTTL)
 
     // Create a consent as the user1.
     // Must fail because we try to assign a role other that user already have access to the request 
@@ -122,13 +123,13 @@ class ConsentObpTest extends V510ServerSetup {
       val responseForbidden = makePostRequest(request, write(postConsentImplicitJsonV310.copy(entitlements = forbidden)), validHeaderConsumerKey)
       Then("We should get a 400")
       responseForbidden.code should equal(400)
-      responseForbidden.body.extract[ErrorMessage].message should equal(RolesForbiddenInConsent)
+      responseForbidden.body.extractAs[ErrorMessage].message should equal(RolesForbiddenInConsent)
     }
 
     val response = makePostRequest(request, write(postConsentImplicitJsonV310), validHeaderConsumerKey)
     Then("We should get a 400")
     response.code should equal(400)
-    response.body.extract[ErrorMessage].message should equal(RolesAllowedInConsent)
+    response.body.extractAs[ErrorMessage].message should equal(RolesAllowedInConsent)
 
     Then("We grant the role and test it again")
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
@@ -137,8 +138,8 @@ class ConsentObpTest extends V510ServerSetup {
     Then("We should get a 201")
     secondResponse.code should equal(201)
 
-    val consentId = secondResponse.body.extract[ConsentJsonV310].consent_id
-    val jwt = secondResponse.body.extract[ConsentJsonV310].jwt
+    val consentId = secondResponse.body.extractAs[ConsentJsonV310].consent_id
+    val jwt = secondResponse.body.extractAs[ConsentJsonV310].jwt
     val header = List((nameOfRequestHeader, jwt))
 
     // Make a request with the consent which is NOT in status ACCEPTED
@@ -147,7 +148,7 @@ class ConsentObpTest extends V510ServerSetup {
     APIUtil.getPropsAsBoolValue(nameOfProperty = "consents.allowed", defaultValue = false) match {
       case true =>
         // Due to the wrong status of the consent the request must fail
-        responseGetUserByUserId.body.extract[ErrorMessage].message should include(ConsentStatusIssue)
+        responseGetUserByUserId.body.extractAs[ErrorMessage].message should include(ConsentStatusIssue)
 
         // Answer security challenge i.e. SCA
         val answerConsentChallengeRequest = (v5_1_0_Request / "banks" / bankId / "consents" / consentId / "challenge").POST <@ (user1)
@@ -160,17 +161,17 @@ class ConsentObpTest extends V510ServerSetup {
         // Make a request WITHOUT the request header "Consumer-Key: SOME_VALUE"
         // Due to missing value the request must fail
         makeGetRequest(requestGetUserByUserId, header)
-          .body.extract[ErrorMessage].message should include(ConsentNotFound)
+          .body.extractAs[ErrorMessage].message should include(ConsentNotFound)
 
         // Make a request WITH the request header "Consumer-Key: NON_EXISTING_VALUE"
         // Due to non existing value the request must fail
         val headerConsumerKey = List((RequestHeader.`Consumer-Key`, "NON_EXISTING_VALUE"))
         makeGetRequest(requestGetUserByUserId, header ::: headerConsumerKey)
-          .body.extract[ErrorMessage].message should include(ConsentNotFound)
+          .body.extractAs[ErrorMessage].message should include(ConsentNotFound)
 
         // Make a request WITH the request header "Consumer-Key: EXISTING_VALUE"
         val response2 = makeGetRequest((v5_1_0_Request / "users" / "current").GET, header ::: validHeaderConsumerKey)
-        val user =   response2.body.extract[UserJsonV300]
+        val user =   response2.body.extractAs[UserJsonV300]
         val assignedEntitlements: Seq[PostConsentEntitlementJsonV310] = user.entitlements.list.flatMap(
           e => entitlements.find(_ == PostConsentEntitlementJsonV310(e.bank_id, e.role_name))
         )
@@ -186,7 +187,7 @@ class ConsentObpTest extends V510ServerSetup {
 
       case false =>
         // Due to missing props at the instance the request must fail
-        responseGetUserByUserId.body.extract[ErrorMessage].message should include(ConsentDisabled)
+        responseGetUserByUserId.body.extractAs[ErrorMessage].message should include(ConsentDisabled)
     }
   }
 
@@ -200,8 +201,8 @@ class ConsentObpTest extends V510ServerSetup {
       val created = makePostRequest(request, write(postConsentImplicitJsonV310.copy(entitlements = entitlementOneBank)), validHeaderConsumerKey)
       Then("We should get a 201")
       created.code should equal(201)
-      val consentId = created.body.extract[ConsentJsonV310].consent_id
-      val jwt = created.body.extract[ConsentJsonV310].jwt
+      val consentId = created.body.extractAs[ConsentJsonV310].consent_id
+      val jwt = created.body.extractAs[ConsentJsonV310].jwt
 
       And("We answer the SCA challenge")
       val answerConsentChallengeRequest = (v5_1_0_Request / "banks" / bankId / "consents" / consentId / "challenge").POST <@ (user1)
@@ -212,14 +213,14 @@ class ConsentObpTest extends V510ServerSetup {
       Then("The consent user holds the role the consent names")
       val current = makeGetRequest((v5_1_0_Request / "users" / "current").GET, header)
       current.code should equal(200)
-      val user = current.body.extract[UserJsonV300]
+      val user = current.body.extractAs[UserJsonV300]
       user.user_id should not equal (resourceUser1.userId)
       user.entitlements.list.map(e => PostConsentEntitlementJsonV310(e.bank_id, e.role_name)) should contain (entitlementOneBank.head)
 
       And("A role the consent does not name is refused even though the user could grant it: JIT is off for consent users")
       val metrics = makeGetRequest((v5_1_0_Request / "management" / "metrics" / "banks" / bankId).GET, header)
       metrics.code should equal(403)
-      metrics.body.extract[ErrorMessage].message should include (UserHasMissingRoles)
+      metrics.body.extractAs[ErrorMessage].message should include (UserHasMissingRoles)
     }
   }
 
@@ -233,8 +234,8 @@ class ConsentObpTest extends V510ServerSetup {
       val request = (v5_1_0_Request / "my" / "consents" / "IMPLICIT").POST <@ (user1)
       val created = makePostRequest(request, write(postConsentImplicitJsonV310.copy(entitlements = systemRoleAtBank)), validHeaderConsumerKey)
       created.code should equal(201)
-      val consentId = created.body.extract[ConsentJsonV310].consent_id
-      val jwt = created.body.extract[ConsentJsonV310].jwt
+      val consentId = created.body.extractAs[ConsentJsonV310].consent_id
+      val jwt = created.body.extractAs[ConsentJsonV310].jwt
       val answerConsentChallengeRequest = (v5_1_0_Request / "banks" / bankId / "consents" / consentId / "challenge").POST <@ (user1)
       makePostRequest(answerConsentChallengeRequest, write(PostConsentChallengeJsonV310(answer = Consent.challengeAnswerAtTestEnvironment))).code should equal(201)
       val header = List((RequestHeader.`Consent-JWT`, jwt)) ::: validHeaderConsumerKey
@@ -242,14 +243,14 @@ class ConsentObpTest extends V510ServerSetup {
       Then("The consent user does not hold CanGetAnyUser at all")
       val current = makeGetRequest((v5_1_0_Request / "users" / "current").GET, header)
       current.code should equal(200)
-      val user = current.body.extract[UserJsonV300]
+      val user = current.body.extractAs[UserJsonV300]
       user.user_id should not equal (resourceUser1.userId)
       user.entitlements.list.map(_.role_name) should not contain (CanGetAnyUser.toString)
 
       And("An endpoint that needs CanGetAnyUser refuses the consent user with 403")
       val getUser = makeGetRequest((v5_1_0_Request / "users" / "user_id" / resourceUser3.userId).GET, header)
       getUser.code should equal(403)
-      getUser.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
+      getUser.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
     }
   }
 
@@ -262,7 +263,7 @@ class ConsentObpTest extends V510ServerSetup {
       val response = makePostRequest(request, write(body), validHeaderConsumerKey)
       Then("We should get a 400")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
+      response.body.extractAs[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
 
       When("user1 names their own address")
       val created = makePostRequest(request, write(body.copy(email = resourceUser1.emailAddress)), validHeaderConsumerKey)
@@ -276,7 +277,7 @@ class ConsentObpTest extends V510ServerSetup {
     val request = (v5_1_0_Request / "my" / "consents" / "IMPLICIT").POST <@ (user1)
     val created = makePostRequest(request, write(postConsentImplicitJsonV310.copy(entitlements = entitlementOneBank)), validHeaderConsumerKey)
     created.code should equal(201)
-    val consent = created.body.extract[ConsentJsonV310]
+    val consent = created.body.extractAs[ConsentJsonV310]
     val answerConsentChallengeRequest = (v5_1_0_Request / "banks" / bankId / "consents" / consent.consent_id / "challenge").POST <@ (user1)
     makePostRequest(answerConsentChallengeRequest, write(PostConsentChallengeJsonV310(answer = Consent.challengeAnswerAtTestEnvironment))).code should equal(201)
     consent
@@ -295,7 +296,7 @@ class ConsentObpTest extends V510ServerSetup {
       val refused = makeDeleteRequest(revokeRequest <:< bothHeaders)
       Then("We should get a 401")
       refused.code should equal(401)
-      refused.body.extract[ErrorMessage].message should include(AuthorizationHeaderAmbiguity)
+      refused.body.extractAs[ErrorMessage].message should include(AuthorizationHeaderAmbiguity)
 
       And("The other consent still works")
       val otherHeader = List((RequestHeader.`Consent-JWT`, other.jwt)) ::: validHeaderConsumerKey
@@ -305,8 +306,8 @@ class ConsentObpTest extends V510ServerSetup {
       val revoked = makeDeleteRequest(revokeRequest <:< (Map(RequestHeader.`Consent-JWT` -> loggedInWith.jwt) ++ validHeaderConsumerKey))
       Then("The consent we logged in with is revoked")
       revoked.code should equal(200)
-      revoked.body.extract[ConsentJsonV310].consent_id should equal(loggedInWith.consent_id)
-      revoked.body.extract[ConsentJsonV310].status should equal("REVOKED")
+      revoked.body.extractAs[ConsentJsonV310].consent_id should equal(loggedInWith.consent_id)
+      revoked.body.extractAs[ConsentJsonV310].status should equal("REVOKED")
 
       And("The other consent still works")
       makeGetRequest((v5_1_0_Request / "users" / "current").GET, otherHeader).code should equal(200)

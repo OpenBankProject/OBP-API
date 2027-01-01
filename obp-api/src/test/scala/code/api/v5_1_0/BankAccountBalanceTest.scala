@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
@@ -66,7 +67,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").POST <@ user1
     val response = makePostRequest(request, write(json))
     Entitlement.entitlement.vend.deleteEntitlement(entitlement)
-    (response.body.extract[BankAccountBalanceResponseJsonV510].balance_id)
+    (response.body.extractAs[BankAccountBalanceResponseJsonV510].balance_id)
   }
   
   Feature("Create Bank Account Balance") {
@@ -75,14 +76,14 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").POST
       val response = makePostRequest(request, write(bankAccountBalanceRequestJsonV510))
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("403 Forbidden (no role)", Create, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").POST <@ user1
       val response = makePostRequest(request, write(bankAccountBalanceRequestJsonV510))
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.UserHasMissingRoles + CanCreateBankAccountBalance.toString)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.UserHasMissingRoles + CanCreateBankAccountBalance.toString)
     }
 
     Scenario("201 Success + Field Echo", Create, VersionOfApi) {
@@ -90,7 +91,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").POST <@ user1
       val response = makePostRequest(request, write(bankAccountBalanceRequestJsonV510))
       response.code should equal(201)
-      val created = response.body.extract[BankAccountBalanceResponseJsonV510]
+      val created = response.body.extractAs[BankAccountBalanceResponseJsonV510]
       created.balance_type should equal(bankAccountBalanceRequestJsonV510.balance_type)
       created.balance_amount should equal(bankAccountBalanceRequestJsonV510.balance_amount)
       created.account_id should equal(accountId)
@@ -170,7 +171,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").GET <@ user2
       val response = makeGetRequest(request)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.ViewDoesNotPermitAccess)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.ViewDoesNotPermitAccess)
     }
 
     Scenario("200 Success", GetAll, VersionOfApi) {
@@ -188,7 +189,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / testBankId2.value / "accounts" / otherBankAccountId / "balances").GET <@ user1
       val response = makeGetRequest(request)
       withClue(response.body) { response.code should equal(200) }
-      val balances = response.body.extract[BankAccountBalancesJsonV510].balances
+      val balances = response.body.extractAs[BankAccountBalancesJsonV510].balances
       balances should not be empty
       balances.map(_.bank_id).distinct should equal(List(testBankId2.value))
     }
@@ -199,7 +200,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / testBankId2.value / "accounts" / testAccountId1.value / "balances").GET <@ user1
       val response = makeGetRequest(request)
       withClue(response.body) { response.code should equal(200) }
-      val balances = response.body.extract[BankAccountBalancesJsonV510].balances
+      val balances = response.body.extractAs[BankAccountBalancesJsonV510].balances
       balances should not be empty
       balances.map(_.bank_id).distinct should equal(List(testBankId2.value))
     }
@@ -229,7 +230,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET <@ user2
       val response = makeGetRequest(request)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.ViewDoesNotPermitAccess)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.ViewDoesNotPermitAccess)
     }
 
     // user3's only view on the account cannot see balances
@@ -245,7 +246,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET <@ user3
       val response = makeGetRequest(request)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should include(CAN_SEE_BANK_ACCOUNT_BALANCE)
+      response.body.extractAs[ErrorMessage].message should include(CAN_SEE_BANK_ACCOUNT_BALANCE)
     }
 
     Scenario("404 Not Found (balance of another account)", GetOne, VersionOfApi) {
@@ -255,7 +256,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / otherAccountId / "balances" / ownBalanceId).GET <@ user1
       val response = makeGetRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.BankAccountBalanceNotFoundById)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.BankAccountBalanceNotFoundById)
     }
   }
 
@@ -272,10 +273,10 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val response = makePutRequest(request, write(bankAccountBalanceRequestJsonV510))
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.BankAccountBalanceNotFoundById)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.BankAccountBalanceNotFoundById)
       val own = getOwnBalance(ownBalanceId)
       withClue(own.body) { own.code should equal(200) }
-      (own.body \ "account_id").extract[String] should equal(accountId)
+      (own.body \ "account_id").extractAs[String] should equal(accountId)
     }
 
     Scenario("404 Not Found on delete (balance of another account)", Delete, VersionOfApi) {
@@ -285,7 +286,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val response = makeDeleteRequest(request)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.BankAccountBalanceNotFoundById)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.BankAccountBalanceNotFoundById)
       val own = getOwnBalance(ownBalanceId)
       withClue(own.body) { own.code should equal(200) }
     }

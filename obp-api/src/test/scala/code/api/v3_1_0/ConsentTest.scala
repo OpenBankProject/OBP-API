@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.RequestHeader
@@ -98,7 +99,7 @@ class ConsentTest extends V310ServerSetup {
       val response400 = makePostRequest(request400, write(postConsentEmailJsonV310))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     
     Scenario("We will call the endpoint without user credentials-IMPLICIT", ApiEndpoint1, VersionOfApi) {
@@ -107,7 +108,7 @@ class ConsentTest extends V310ServerSetup {
       val response400 = makePostRequest(request400, write(postConsentImplicitJsonV310))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("We will call the endpoint with user credentials but wrong SCA method", ApiEndpoint1, VersionOfApi) {
@@ -116,7 +117,7 @@ class ConsentTest extends V310ServerSetup {
       val response400 = makePostRequest(request400, write(postConsentEmailJsonV310))
       Then("We should get a 400")
       response400.code should equal(400)
-      response400.body.extract[ErrorMessage].message should equal(ConsentAllowedScaMethods)
+      response400.body.extractAs[ErrorMessage].message should equal(ConsentAllowedScaMethods)
     }
 
     Scenario("We will call the endpoint with user credentials", ApiEndpoint1, ApiEndpoint3, VersionOfApi, VersionOfApi2) {
@@ -156,7 +157,7 @@ class ConsentTest extends V310ServerSetup {
       val response = makePostRequest(request, write(PostConsentChallengeJsonV310(answer = "wrong answer")))
       Then("We should get a 404 and the consent is left as it was")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should include(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should include(ConsentNotFound)
       code.consent.Consents.consentProvider.vend.getConsentByConsentId(consent.consentId)
         .map(_.status) should equal(net.liftweb.common.Full(consent.status))
     }
@@ -175,7 +176,7 @@ class ConsentTest extends V310ServerSetup {
       val response = makePostRequest(request, write(body), validHeaderConsumerKey)
       Then("We should get a 400 and no consent is stored")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
+      response.body.extractAs[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
       consentsOfUser1 should equal(before)
     }
 
@@ -189,7 +190,7 @@ class ConsentTest extends V310ServerSetup {
       val response = makePostRequest(request, write(body), validHeaderConsumerKey)
       Then("We should get a 400 and no consent is stored")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
+      response.body.extractAs[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
       consentsOfUser1 should equal(before)
     }
 
@@ -227,7 +228,7 @@ class ConsentTest extends V310ServerSetup {
     val responseWrongTimeToLive400 = makePostRequest(requestWrongTimeToLive400, write(postConsentEmailJsonV310.copy(time_to_live = timeToLive)))
     Then("We should get a 400")
     responseWrongTimeToLive400.code should equal(400)
-    responseWrongTimeToLive400.body.extract[ErrorMessage].message should include(ConsentMaxTTL)
+    responseWrongTimeToLive400.body.extractAs[ErrorMessage].message should include(ConsentMaxTTL)
 
     // Create a consent as the user1.
     // Must fail because we try to assign a role other that user already have access to the request 
@@ -238,13 +239,13 @@ class ConsentTest extends V310ServerSetup {
       val responseForbidden = makePostRequest(request400, write(postConsentEmailJsonV310.copy(entitlements = forbidden)), validHeaderConsumerKey)
       Then("We should get a 400")
       responseForbidden.code should equal(400)
-      responseForbidden.body.extract[ErrorMessage].message should equal(RolesForbiddenInConsent)
+      responseForbidden.body.extractAs[ErrorMessage].message should equal(RolesForbiddenInConsent)
     }
 
     val response400 = makePostRequest(request400, write(postConsentEmailJsonV310), validHeaderConsumerKey)
     Then("We should get a 400")
     response400.code should equal(400)
-    response400.body.extract[ErrorMessage].message should equal(RolesAllowedInConsent)
+    response400.body.extractAs[ErrorMessage].message should equal(RolesAllowedInConsent)
 
     Then("We grant the role and test it again")
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
@@ -253,8 +254,8 @@ class ConsentTest extends V310ServerSetup {
     Then("We should get a 201")
     secondResponse400.code should equal(201)
 
-    val consentId = secondResponse400.body.extract[ConsentJsonV310].consent_id
-    val jwt = secondResponse400.body.extract[ConsentJsonV310].jwt
+    val consentId = secondResponse400.body.extractAs[ConsentJsonV310].consent_id
+    val jwt = secondResponse400.body.extractAs[ConsentJsonV310].jwt
     val header = List((nameOfRequestHeader, jwt))
 
     // Make a request with the consent which is NOT in status ACCEPTED
@@ -263,7 +264,7 @@ class ConsentTest extends V310ServerSetup {
     APIUtil.getPropsAsBoolValue(nameOfProperty = "consents.allowed", defaultValue = false) match {
       case true =>
         // Due to the wrong status of the consent the request must fail
-        responseGetUserByUserId400.body.extract[ErrorMessage].message should include(ConsentStatusIssue)
+        responseGetUserByUserId400.body.extractAs[ErrorMessage].message should include(ConsentStatusIssue)
 
         // Answer security challenge i.e. SCA
         val answerConsentChallengeRequest = (v3_1_0_Request / "banks" / bankId / "consents" / consentId / "challenge").POST <@ (user1)
@@ -276,17 +277,17 @@ class ConsentTest extends V310ServerSetup {
         // Make a request WITHOUT the request header "Consumer-Key: SOME_VALUE"
         // Due to missing value the request must fail
         makeGetRequest(requestGetUserByUserId400, header)
-          .body.extract[ErrorMessage].message should include(ConsentNotFound)
+          .body.extractAs[ErrorMessage].message should include(ConsentNotFound)
 
         // Make a request WITH the request header "Consumer-Key: NON_EXISTING_VALUE"
         // Due to non existing value the request must fail
         val headerConsumerKey = List((RequestHeader.`Consumer-Key`, "NON_EXISTING_VALUE"))
         makeGetRequest(requestGetUserByUserId400, header ::: headerConsumerKey)
-          .body.extract[ErrorMessage].message should include(ConsentNotFound)
+          .body.extractAs[ErrorMessage].message should include(ConsentNotFound)
 
         // Make a request WITH the request header "Consumer-Key: EXISTING_VALUE"
         val response = makeGetRequest((v3_1_0_Request / "users" / "current").GET, header ::: validHeaderConsumerKey)
-        val user =   response.body.extract[UserJsonV300]
+        val user =   response.body.extractAs[UserJsonV300]
         val assignedEntitlements: Seq[PostConsentEntitlementJsonV310] = user.entitlements.list.flatMap(
           e => entitlements.find(_ == PostConsentEntitlementJsonV310(e.bank_id, e.role_name))
         )
@@ -302,7 +303,7 @@ class ConsentTest extends V310ServerSetup {
 
       case false =>
         // Due to missing props at the instance the request must fail
-        responseGetUserByUserId400.body.extract[ErrorMessage].message should include(ConsentDisabled)
+        responseGetUserByUserId400.body.extractAs[ErrorMessage].message should include(ConsentDisabled)
     }
   }
   
@@ -314,7 +315,7 @@ class ConsentTest extends V310ServerSetup {
     val responseWrongTimeToLive400 = makePostRequest(requestWrongTimeToLive400, write(postConsentImplicitJsonV310.copy(time_to_live = timeToLive)))
     Then("We should get a 400")
     responseWrongTimeToLive400.code should equal(400)
-    responseWrongTimeToLive400.body.extract[ErrorMessage].message should include(ConsentMaxTTL)
+    responseWrongTimeToLive400.body.extractAs[ErrorMessage].message should include(ConsentMaxTTL)
 
     // Create a consent as the user1.
     // Must fail because we try to assign a role other that user already have access to the request 
@@ -325,13 +326,13 @@ class ConsentTest extends V310ServerSetup {
       val responseForbidden = makePostRequest(request400, write(postConsentImplicitJsonV310.copy(entitlements = forbidden)))
       Then("We should get a 400")
       responseForbidden.code should equal(400)
-      responseForbidden.body.extract[ErrorMessage].message should equal(RolesForbiddenInConsent)
+      responseForbidden.body.extractAs[ErrorMessage].message should equal(RolesForbiddenInConsent)
     }
 
     val response400 = makePostRequest(request400, write(postConsentImplicitJsonV310))
     Then("We should get a 400")
     response400.code should equal(400)
-    response400.body.extract[ErrorMessage].message should equal(RolesAllowedInConsent)
+    response400.body.extractAs[ErrorMessage].message should equal(RolesAllowedInConsent)
 
     Then("We grant the role and test it again")
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
@@ -340,8 +341,8 @@ class ConsentTest extends V310ServerSetup {
     Then("We should get a 201")
     secondResponse400.code should equal(201)
 
-    val consentId = secondResponse400.body.extract[ConsentJsonV310].consent_id
-    val jwt = secondResponse400.body.extract[ConsentJsonV310].jwt
+    val consentId = secondResponse400.body.extractAs[ConsentJsonV310].consent_id
+    val jwt = secondResponse400.body.extractAs[ConsentJsonV310].jwt
     val header = List((nameOfRequestHeader, jwt))
 
     // Make a request with the consent which is NOT in status ACCEPTED
@@ -350,7 +351,7 @@ class ConsentTest extends V310ServerSetup {
     APIUtil.getPropsAsBoolValue(nameOfProperty = "consents.allowed", defaultValue = false) match {
       case true =>
         // Due to the wrong status of the consent the request must fail
-        responseGetUserByUserId400.body.extract[ErrorMessage].message should include(ConsentStatusIssue)
+        responseGetUserByUserId400.body.extractAs[ErrorMessage].message should include(ConsentStatusIssue)
 
         // Answer security challenge i.e. SCA
         val answerConsentChallengeRequest = (v3_1_0_Request / "banks" / bankId / "consents" / consentId / "challenge").POST <@ (user1)
@@ -363,18 +364,18 @@ class ConsentTest extends V310ServerSetup {
         // Make a request WITHOUT the request header "Consumer-Key: SOME_VALUE"
         // Due to missing value the request must fail
         makeGetRequest(requestGetUserByUserId400, header)
-          .body.extract[ErrorMessage].message should include(ConsentNotFound)
+          .body.extractAs[ErrorMessage].message should include(ConsentNotFound)
 
         // Make a request WITH the request header "Consumer-Key: NON_EXISTING_VALUE"
         // Due to non existing value the request must fail
         val headerConsumerKey = List((RequestHeader.`Consumer-Key`, "NON_EXISTING_VALUE"))
         makeGetRequest(requestGetUserByUserId400, header ::: headerConsumerKey)
-          .body.extract[ErrorMessage].message should include(ConsentNotFound)
+          .body.extractAs[ErrorMessage].message should include(ConsentNotFound)
 
         // Make a request WITH the request header "Consumer-Key: EXISTING_VALUE"
         val validHeaderConsumerKey = List((RequestHeader.`Consumer-Key`, user1.map(_._1.key).getOrElse("SHOULD_NOT_HAPPEN")))
         val response = makeGetRequest((v3_1_0_Request / "users" / "current").GET, header ::: validHeaderConsumerKey)
-        val user =   response.body.extract[UserJsonV300]
+        val user =   response.body.extractAs[UserJsonV300]
         val assignedEntitlements: Seq[PostConsentEntitlementJsonV310] = user.entitlements.list.flatMap(
           e => entitlements.find(_ == PostConsentEntitlementJsonV310(e.bank_id, e.role_name))
         )
@@ -390,7 +391,7 @@ class ConsentTest extends V310ServerSetup {
 
       case false =>
         // Due to missing props at the instance the request must fail
-        responseGetUserByUserId400.body.extract[ErrorMessage].message should include(ConsentDisabled)
+        responseGetUserByUserId400.body.extractAs[ErrorMessage].message should include(ConsentDisabled)
     }
   }
 }

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.DynamicData.DynamicDataProvider
@@ -87,16 +88,16 @@ class DomainApisTest extends V600ServerSetup {
                            publiclyDiscoverable: Option[Boolean] = None) =
     compact(render(("base_path" -> basePath) ~ ("version" -> version) ~ ("title" -> title) ~ ("description" -> "For the test.") ~
       ("is_publicly_discoverable" -> publiclyDiscoverable)))
-  private def message(response: code.setup.APIResponse) = response.body.extract[ErrorMessage].message
+  private def message(response: code.setup.APIResponse) = response.body.extractAs[ErrorMessage].message
   private def grantAt(bankId: String, role: code.api.util.ApiRole) =
     Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, role.toString)
   private def grantAllAt(bankId: String): Unit =
     List(canCreateDomainApi, canGetDomainApis, canUpdateDomainApi, canDeleteDomainApi).foreach(grantAt(bankId, _))
   /** Every value of `field` anywhere in `json`, one or many. */
   private def valuesOf(json: JValue, field: String): List[String] = (json \\ field) match {
-    case JObject(fields) => fields.map(_._2.extract[String])
+    case JObject(fields) => fields.map(_._2.extractAs[String])
     case JNothing => Nil
-    case single => List(single.extract[String])
+    case single => List(single.extractAs[String])
   }
   private def under(basePath: String) = basePath.split("/").foldLeft(baseRequest)(_ / _)
 
@@ -148,10 +149,10 @@ class DomainApisTest extends V600ServerSetup {
       When("user1 creates one with the Role at SYS")
       val created = makePostRequest(domainApis(SYS).POST <@ (user1), registration(basePath, "1.0.0"))
       withClue(created.body) { created.code should equal(201) }
-      val domainApiId = (created.body \ "domain_api_id").extract[String]
-      (created.body \ "bank_id").extract[String] should equal(SYS)
-      (created.body \ "base_path").extract[String] should equal(basePath)
-      (created.body \ "url").extract[String] should endWith(s"/$basePath")
+      val domainApiId = (created.body \ "domain_api_id").extractAs[String]
+      (created.body \ "bank_id").extractAs[String] should equal(SYS)
+      (created.body \ "base_path").extractAs[String] should equal(basePath)
+      (created.body \ "url").extractAs[String] should endWith(s"/$basePath")
 
       Then("it is listed and can be read")
       val listed = makeGetRequest(domainApis(SYS).GET <@ (user1))
@@ -168,7 +169,7 @@ class DomainApisTest extends V600ServerSetup {
       When("its version moves to 1.1.0")
       val updated = makePutRequest((domainApis(SYS) / domainApiId).PUT <@ (user1), registration(basePath, "1.1.0"))
       withClue(updated.body) { updated.code should equal(200) }
-      (updated.body \ "version").extract[String] should equal("1.1.0")
+      (updated.body \ "version").extractAs[String] should equal("1.1.0")
 
       When("it is deleted")
       makeDeleteRequest((domainApis(SYS) / domainApiId).DELETE <@ (user1)).code should equal(204)
@@ -196,27 +197,27 @@ class DomainApisTest extends V600ServerSetup {
       When("one is created without saying")
       val created = makePostRequest(domainApis(SYS).POST <@ (user1), registration(basePath, "1.0.0"))
       withClue(created.body) { created.code should equal(201) }
-      val domainApiId = (created.body \ "domain_api_id").extract[String]
+      val domainApiId = (created.body \ "domain_api_id").extractAs[String]
       Then("it is not publicly discoverable, and an anonymous caller does not find it")
-      (created.body \ "is_publicly_discoverable").extract[Boolean] should equal(false)
+      (created.body \ "is_publicly_discoverable").extractAs[Boolean] should equal(false)
       publiclyListed should not contain basePath
 
       When("it is made publicly discoverable")
       val made = makePutRequest((domainApis(SYS) / domainApiId).PUT <@ (user1), registration(basePath, "1.0.0", publiclyDiscoverable = Some(true)))
       withClue(made.body) { made.code should equal(200) }
-      (made.body \ "is_publicly_discoverable").extract[Boolean] should equal(true)
+      (made.body \ "is_publicly_discoverable").extractAs[Boolean] should equal(true)
       Then("an anonymous caller finds it, with where it is published but not who made it")
       publiclyListed should contain(basePath)
       val listed = (makeGetRequest(publicDomainApis(SYS).GET).body \ "domain_apis").children
-        .find(api => (api \ "base_path").extract[String] == basePath).get
-      (listed \ "url").extract[String] should endWith(s"/$basePath")
-      (listed \ "openapi_url").extract[String] should endWith(s"/$basePath/openapi.yaml")
+        .find(api => (api \ "base_path").extractAs[String] == basePath).get
+      (listed \ "url").extractAs[String] should endWith(s"/$basePath")
+      (listed \ "openapi_url").extractAs[String] should endWith(s"/$basePath/openapi.yaml")
       (listed \ "created_by_user_id") should equal(JNothing)
 
       When("it is updated without saying")
       val kept = makePutRequest((domainApis(SYS) / domainApiId).PUT <@ (user1), registration(basePath, "1.1.0"))
       Then("it stays publicly discoverable")
-      (kept.body \ "is_publicly_discoverable").extract[Boolean] should equal(true)
+      (kept.body \ "is_publicly_discoverable").extractAs[Boolean] should equal(true)
       publiclyListed should contain(basePath)
 
       When("it is made not publicly discoverable")
@@ -268,7 +269,7 @@ class DomainApisTest extends V600ServerSetup {
       withClue(published.body) { published.code should equal(200) }
       obp.code should equal(200)
       (published.body \ "bank_id") should equal(JNothing)
-      (obp.body \ "bank_id").extract[String] should equal(SYS)
+      (obp.body \ "bank_id").extractAs[String] should equal(SYS)
       valuesOf(published.body, "name") should contain("tree planting")
       (published.body \ s"${entity}_list") should equal(obp.body \ s"${entity}_list")
 
@@ -289,7 +290,7 @@ class DomainApisTest extends V600ServerSetup {
         "domain_api_url" -> s"/$basePath/", "limit" -> "50"))
       withClue(metrics.body) { metrics.code should equal(200) }
       val rows = (metrics.body \ "metrics").children
-      val called = rows.map(row => ((row \ "domain_api_url").extract[String], (row \ "url").extract[String]))
+      val called = rows.map(row => ((row \ "domain_api_url").extractAs[String], (row \ "url").extractAs[String]))
       called should contain((s"/$basePath/$entity", s"/obp/v7.0.0/banks/$SYS/dynamic-entities/$entity"))
       called should contain((s"/$basePath/$queryPath/names", s"/obp/dynamic-endpoint/banks/$SYS/dynamic-resource-doc/$queryPath/names"))
       called.foreach { case (domainApiUrl, _) => domainApiUrl should startWith(s"/$basePath/") }
@@ -301,8 +302,8 @@ class DomainApisTest extends V600ServerSetup {
       val document = makeGetRequest((under(basePath) / "openapi.json").GET)
       withClue(document.body) { document.code should equal(200) }
       Then("it carries the Domain API's title, version and server, and its paths")
-      (document.body \ "info" \ "title").extract[String] should equal("Test Domain API")
-      (document.body \ "info" \ "version").extract[String] should equal("1.0.0")
+      (document.body \ "info" \ "title").extractAs[String] should equal("Test Domain API")
+      (document.body \ "info" \ "version").extractAs[String] should equal("1.0.0")
       (document.body \ "servers")(0) \ "url" match {
         case JString(url) => url should endWith(s"/$basePath")
         case other => fail(s"no server url: $other")
@@ -321,7 +322,7 @@ class DomainApisTest extends V600ServerSetup {
       withClue(resourceDocs.body) { resourceDocs.code should equal(200) }
       Then("they are the OpenAPI document's endpoints, each at its full published path")
       val docUrls = (resourceDocs.body \ "resource_docs").children.map(doc =>
-        ((doc \ "request_url").extract[String], (doc \ "specified_url").extract[String]))
+        ((doc \ "request_url").extractAs[String], (doc \ "specified_url").extractAs[String]))
       docUrls.map(_._1) should contain(s"/$basePath/${hyphenated(entity)}")
       docUrls.map(_._1) should contain(s"/$basePath/$queryPath/names")
       docUrls.foreach { case (requestUrl, specifiedUrl) =>
@@ -554,7 +555,7 @@ class DomainApisTest extends V600ServerSetup {
       When("a doc is moved onto such a path by an update")
       val other = makePostRequest(dynamicResourceDocsAt(bankId).POST <@ (user1), queryDocBody(bankId, s"/regions_$suffix/summary", name, s"regionSummary$suffix"))
       withClue(other.body) { other.code should equal(201) }
-      val otherId = (other.body \ "dynamic_resource_doc_id").extract[String]
+      val otherId = (other.body \ "dynamic_resource_doc_id").extractAs[String]
       val moved = makePutRequest((dynamicResourceDocsAt(bankId) / otherId).PUT <@ (user1), queryDocBody(bankId, s"/sites_$suffix/summary", name, s"regionSummary$suffix"))
       Then("it is refused too")
       withClue(moved.body) { moved.code should equal(409) }

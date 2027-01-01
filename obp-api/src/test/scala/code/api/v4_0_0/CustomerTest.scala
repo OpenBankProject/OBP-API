@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.postCustomerPhoneNumberJsonV400
@@ -82,7 +83,7 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature(s"Get Customers at Any Bank $VersionOfApi - Authorized access") {
@@ -94,7 +95,7 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
       response.code should equal(403)
       val errorMsg = UserHasMissingRoles + canGetCustomersAtAllBanks
       And("error should be " + errorMsg)
-      val errorMessage = response.body.extract[ErrorMessage].message
+      val errorMessage = response.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canGetCustomersAtAllBanks.toString()) should be (true)
     }
@@ -105,7 +106,7 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200")
       response.code should equal(200)
-      val customers = response.body.extract[CustomerJSONsV300]
+      val customers = response.body.extractAs[CustomerJSONsV300]
     }
   }
 
@@ -117,7 +118,7 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature(s"Get Customers Minimal at Any Bank $VersionOfApi - Authorized access") {
@@ -129,7 +130,7 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
       response.code should equal(403)
       val errorMsg = UserHasMissingRoles + canGetCustomersMinimalAtAllBanks
       And("error should be " + errorMsg)
-      val errorMessage = response.body.extract[ErrorMessage].message
+      val errorMessage = response.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canGetCustomersMinimalAtAllBanks.toString()) should be (true)
     }
@@ -140,7 +141,7 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200")
       response.code should equal(200)
-      val customers = response.body.extract[CustomersMinimalJsonV400]
+      val customers = response.body.extractAs[CustomersMinimalJsonV400]
     }
   }
   
@@ -205,7 +206,7 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"$ApiEndpoint4 $VersionOfApi - Authorized access without proper role") {
@@ -216,7 +217,7 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
       Then("We should get a 403")
       Then("error should be " + UserHasMissingRoles + CanGetCustomersAtOneBank)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetCustomersAtOneBank)
+      response.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetCustomersAtOneBank)
     }
   }
   Feature(s"$ApiEndpoint4 $VersionOfApi - Authorized access with proper role") {
@@ -227,7 +228,7 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
       val response = makePostRequest(request, write(postCustomerPhoneNumberJsonV400))
       Then("We should get a 200")
       response.code should equal(200)
-      val customers = response.body.extract[CustomerJSONsV300]
+      val customers = response.body.extractAs[CustomerJSONsV300]
     }
   }
 

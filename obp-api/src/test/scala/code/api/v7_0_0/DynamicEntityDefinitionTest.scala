@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
@@ -87,14 +88,14 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
   private def grant(bankId: String, role: ApiRole): Unit =
     Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, role.toString)
 
-  private def errorOf(response: code.setup.APIResponse): String = response.body.extract[ErrorMessage].message
+  private def errorOf(response: code.setup.APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   /** Create a definition as user1 at `bankId`, granting the Role there first; returns its id. */
   private def createdAt(bankId: String, entityName: String): String = {
     grant(bankId, canCreateDynamicEntityDefinition)
     val response = makePostRequest(definitionsAt(bankId).POST <@ (user1), write(definition(entityName)))
     response.code should equal(201)
-    (response.body \ "dynamic_entity_id").extract[String]
+    (response.body \ "dynamic_entity_id").extractAs[String]
   }
 
   private def cascadeDelete(bankId: String, dynamicEntityId: String): Unit = {
@@ -137,8 +138,8 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       val created = makePostRequest(definitionsAt(SYS).POST <@ (user1), write(definition(entityName)))
       Then("it is created, and the response names the system space")
       created.code should equal(201)
-      (created.body \ "bank_id").extract[String] should equal(SYS)
-      val dynamicEntityId = (created.body \ "dynamic_entity_id").extract[String]
+      (created.body \ "bank_id").extractAs[String] should equal(SYS)
+      val dynamicEntityId = (created.body \ "dynamic_entity_id").extractAs[String]
 
       try {
         And("the creator can write a record, because the Record Roles were granted at SYS")
@@ -150,11 +151,11 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         val listed = makeGetRequest(definitionsAt(SYS).GET <@ (user1))
         listed.code should equal(200)
         val entry = (listed.body \ "dynamic_entities").extract[List[JObject]]
-          .find(e => (e \ "entity_name").extract[String] == entityName)
+          .find(e => (e \ "entity_name").extractAs[String] == entityName)
           .getOrElse(fail(s"$entityName should be listed at SYS"))
         Then("the entry names the system space and counts the record stored at SYS")
-        (entry \ "bank_id").extract[String] should equal(SYS)
-        (entry \ "record_count").extract[Long] should equal(1L)
+        (entry \ "bank_id").extractAs[String] should equal(SYS)
+        (entry \ "record_count").extractAs[Long] should equal(1L)
 
         And("the record is not reported as orphaned by the diagnostics")
         val definitions = DynamicEntityProvider.connectorMethodProvider.vend.getDynamicEntities(None, true)
@@ -164,16 +165,16 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         grant(SYS, canUpdateDynamicEntityDefinition)
         val updated = makePutRequest((definitionsAt(SYS) / dynamicEntityId).PUT <@ (user1), write(definition(entityName)))
         updated.code should equal(200)
-        (updated.body \ "bank_id").extract[String] should equal(SYS)
+        (updated.body \ "bank_id").extractAs[String] should equal(SYS)
 
         When("it is backed up")
         grant(SYS, canBackupDynamicEntityDefinition)
         val backup = makePostRequest((definitionsAt(SYS) / dynamicEntityId / "backup").POST <@ (user1), "")
         Then("the backup is made in the system space: the Record Role it needs is read at SYS")
         backup.code should equal(201)
-        (backup.body \ "bank_id").extract[String] should equal(SYS)
-        (backup.body \ "entity_name").extract[String] should equal(s"${entityName}_BAK")
-        val backupId = (backup.body \ "dynamic_entity_id").extract[String]
+        (backup.body \ "bank_id").extractAs[String] should equal(SYS)
+        (backup.body \ "entity_name").extractAs[String] should equal(s"${entityName}_BAK")
+        val backupId = (backup.body \ "dynamic_entity_id").extractAs[String]
         cascadeDelete(SYS, backupId)
 
         When("the definition is deleted while it still has a record")
@@ -189,7 +190,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       Then("the cascade delete removed it")
       val afterwards = makeGetRequest(definitionsAt(SYS).GET <@ (user1))
       (afterwards.body \ "dynamic_entities").extract[List[JObject]]
-        .map(e => (e \ "entity_name").extract[String]) should not contain entityName
+        .map(e => (e \ "entity_name").extractAs[String]) should not contain entityName
     }
 
     Scenario("a definition in another space is not found by id", ApiEndpoint3, VersionOfApi) {
@@ -230,7 +231,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
           Then("the Scope is enough")
           listed.code should equal(200)
           (listed.body \ "dynamic_entities").extract[List[JObject]]
-            .map(e => (e \ "entity_name").extract[String]) should contain(entityName)
+            .map(e => (e \ "entity_name").extractAs[String]) should contain(entityName)
 
           When("testConsumer2 updates the definition as itself")
           val updated = makePutRequest((definitionsAt(SYS) / dynamicEntityId).PUT <@ (application2), write(definition(entityName)))
@@ -248,8 +249,8 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       grant(testBankId1.value, canCreateDynamicEntityDefinition)
       val created = makePostRequest(definitionsAt(testBankId1.value).POST <@ (user1), write(definition(entityName)))
       created.code should equal(201)
-      (created.body \ "bank_id").extract[String] should equal(testBankId1.value)
-      cascadeDelete(testBankId1.value, (created.body \ "dynamic_entity_id").extract[String])
+      (created.body \ "bank_id").extractAs[String] should equal(testBankId1.value)
+      cascadeDelete(testBankId1.value, (created.body \ "dynamic_entity_id").extractAs[String])
 
       val unknown = makePostRequest(definitionsAt("no-such-bank-" + UUID.randomUUID().toString.take(8)).POST <@ (user1),
         write(definition(newEntityName())))
@@ -274,25 +275,25 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         one.code should equal(200)
 
         Then("the record is followed by its metadata, naming user1 for both the call and whom it was made for")
-        (one.body \ entityName \ "name").extract[String] should equal("first")
+        (one.body \ entityName \ "name").extractAs[String] should equal("first")
         for (event <- List("created", "updated")) {
-          (metadataOf(one.body, event) \ "at").extract[String] should fullyMatch regex """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"""
-          (metadataOf(one.body, event) \ "user_id").extract[String] should equal(resourceUser1.userId)
-          (metadataOf(one.body, event) \ "on_behalf_of_user_id").extract[String] should equal(resourceUser1.userId)
+          (metadataOf(one.body, event) \ "at").extractAs[String] should fullyMatch regex """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"""
+          (metadataOf(one.body, event) \ "user_id").extractAs[String] should equal(resourceUser1.userId)
+          (metadataOf(one.body, event) \ "on_behalf_of_user_id").extractAs[String] should equal(resourceUser1.userId)
         }
         And("the metadata is beside the record, never inside it")
         (one.body \ entityName \ "metadata") should equal(JNothing)
-        (created.body \ "metadata" \ "created" \ "user_id").extract[String] should equal(resourceUser1.userId)
+        (created.body \ "metadata" \ "created" \ "user_id").extractAs[String] should equal(resourceUser1.userId)
 
         When("the records are listed")
         val listed = makeGetRequest((dataAt(SYS) / entityName).GET <@ (user1))
         listed.code should equal(200)
         Then("each item is the record under the entity's name, with its metadata beside it")
         val item = (listed.body \ s"${entityName}_list").extract[List[JObject]]
-          .find(o => (o \ entityName \ s"${entityName}_id").extract[String] == recordId)
+          .find(o => (o \ entityName \ s"${entityName}_id").extractAs[String] == recordId)
           .getOrElse(fail(s"record $recordId was not listed"))
-        (metadataOf(item, "created") \ "user_id").extract[String] should equal(resourceUser1.userId)
-        (metadataOf(item, "updated") \ "on_behalf_of_user_id").extract[String] should equal(resourceUser1.userId)
+        (metadataOf(item, "created") \ "user_id").extractAs[String] should equal(resourceUser1.userId)
+        (metadataOf(item, "updated") \ "on_behalf_of_user_id").extractAs[String] should equal(resourceUser1.userId)
       } finally cascadeDelete(SYS, dynamicEntityId)
     }
 
@@ -303,12 +304,12 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         val created = makePostRequest((dataAt(SYS) / entityName).POST <@ (user1), write(("name" -> "first"): JValue))
         created.code should equal(201)
         val recordId = idOf(created, entityName)
-        val createdAt = (metadataOf(created.body, "created") \ "at").extract[String]
+        val createdAt = (metadataOf(created.body, "created") \ "at").extractAs[String]
 
         val replaced = makePutRequest((dataAt(SYS) / entityName / recordId).PUT <@ (user1), write(("name" -> "second"): JValue))
         replaced.code should equal(200)
-        (metadataOf(replaced.body, "created") \ "at").extract[String] should equal(createdAt)
-        (metadataOf(replaced.body, "updated") \ "at").extract[String] should be >= createdAt
+        (metadataOf(replaced.body, "created") \ "at").extractAs[String] should equal(createdAt)
+        (metadataOf(replaced.body, "updated") \ "at").extractAs[String] should be >= createdAt
       } finally cascadeDelete(SYS, dynamicEntityId)
     }
 
@@ -322,7 +323,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
 
         val public = makeGetRequest((dataAt(SYS) / "public" / entityName / recordId).GET)
         public.code should equal(200)
-        (metadataOf(public.body, "created") \ "at").extract[String] should not be empty
+        (metadataOf(public.body, "created") \ "at").extractAs[String] should not be empty
         (metadataOf(public.body, "created") \ "user_id") should equal(JNothing)
         (metadataOf(public.body, "updated") \ "on_behalf_of_user_id") should equal(JNothing)
 
@@ -348,7 +349,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
 
         val listed = makeGetRequest((dynamicEntityData / entityName).GET <@ (user1))
         listed.code should equal(200)
-        (listed.body \ s"${entityName}_list").extract[List[JObject]].map(o => (o \ s"${entityName}_id").extract[String]) should contain(recordId)
+        (listed.body \ s"${entityName}_list").extract[List[JObject]].map(o => (o \ s"${entityName}_id").extractAs[String]) should contain(recordId)
       } finally cascadeDelete(SYS, dynamicEntityId)
     }
 
@@ -361,7 +362,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         docsResponse.code should equal(200)
         val docs = (docsResponse.body \ "resource_docs").children
         def docWithId(id: String): JValue =
-          docs.find(d => (d \ "operation_id").extract[String] == id).getOrElse(fail(s"no resource doc $id"))
+          docs.find(d => (d \ "operation_id").extractAs[String] == id).getOrElse(fail(s"no resource doc $id"))
 
         val getOne = docWithId(s"OBPv7.0.0-dynamicEntity_getSingle${entityName}_")
         (getOne \ "success_response_body" \ "metadata" \ "created" \ "on_behalf_of_user_id") should not equal(JNothing)
@@ -384,17 +385,17 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
     grant(bankId, canCreateDynamicEntityDefinition)
     val response = makePostRequest(definitionsAt(bankId).POST <@ (user1), write(flaggedDefinition(entityName, flags: _*)))
     response.code should equal(201)
-    (response.body \ "dynamic_entity_id").extract[String]
+    (response.body \ "dynamic_entity_id").extractAs[String]
   }
 
   /** The names of the listed records, under the snake_case keys a list response uses for a backup's name. */
   private def namesIn(response: code.setup.APIResponse, entityName: String): List[String] = {
     val single = net.liftweb.util.StringHelpers.snakify(entityName)
-    (response.body \ s"${single}_list").extract[List[JObject]].map(o => (o \ single \ "name").extract[String])
+    (response.body \ s"${single}_list").extract[List[JObject]].map(o => (o \ single \ "name").extractAs[String])
   }
 
   private def idOf(response: code.setup.APIResponse, entityName: String): String =
-    (response.body \ entityName \ s"${entityName}_id").extract[String]
+    (response.body \ entityName \ s"${entityName}_id").extractAs[String]
 
   Feature("Dynamic Entity records at /obp/v7.0.0/banks/BANK_ID/dynamic-entities/...") {
 
@@ -406,47 +407,47 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         When("a record is created, read, replaced, patched and deleted at SYS")
         val created = makePostRequest((dataAt(SYS) / entityName).POST <@ (user1), write(("name" -> "first"): JValue))
         created.code should equal(201)
-        (created.body \ "bank_id").extract[String] should equal(SYS)
+        (created.body \ "bank_id").extractAs[String] should equal(SYS)
         val recordId = idOf(created, entityName)
 
         val listed = makeGetRequest((dataAt(SYS) / entityName).GET <@ (user1))
         listed.code should equal(200)
-        (listed.body \ "bank_id").extract[String] should equal(SYS)
-        (listed.body \ s"${entityName}_list").extract[List[JObject]].map(o => (o \ entityName \ s"${entityName}_id").extract[String]) should contain(recordId)
+        (listed.body \ "bank_id").extractAs[String] should equal(SYS)
+        (listed.body \ s"${entityName}_list").extract[List[JObject]].map(o => (o \ entityName \ s"${entityName}_id").extractAs[String]) should contain(recordId)
 
         val one = makeGetRequest((dataAt(SYS) / entityName / recordId).GET <@ (user1))
         one.code should equal(200)
-        (one.body \ "bank_id").extract[String] should equal(SYS)
+        (one.body \ "bank_id").extractAs[String] should equal(SYS)
 
         val replaced = makePutRequest((dataAt(SYS) / entityName / recordId).PUT <@ (user1), write(("name" -> "second"): JValue))
         replaced.code should equal(200)
-        (replaced.body \ entityName \ "name").extract[String] should equal("second")
+        (replaced.body \ entityName \ "name").extractAs[String] should equal("second")
 
         val patched = makePatchRequest((dataAt(SYS) / entityName / recordId).PATCH <@ (user1), write(("name" -> "third"): JValue))
         patched.code should equal(200)
-        (patched.body \ entityName \ "name").extract[String] should equal("third")
+        (patched.body \ entityName \ "name").extractAs[String] should equal("third")
 
         Then("the same record is served at the unversioned URL, which still omits bank_id for the system space")
         val unversioned = makeGetRequest((dynamicEntityData / entityName / recordId).GET <@ (user1))
         unversioned.code should equal(200)
         (unversioned.body \ "bank_id") should equal(JNothing)
-        (unversioned.body \ entityName \ "name").extract[String] should equal("third")
+        (unversioned.body \ entityName \ "name").extractAs[String] should equal("third")
 
         When("the public, community and personal forms are used")
         val public = makeGetRequest((dataAt(SYS) / "public" / entityName).GET)
         public.code should equal(200)
-        (public.body \ "bank_id").extract[String] should equal(SYS)
+        (public.body \ "bank_id").extractAs[String] should equal(SYS)
 
         val community = makeGetRequest((dataAt(SYS) / "community" / entityName).GET <@ (user1))
         community.code should equal(200)
-        (community.body \ "bank_id").extract[String] should equal(SYS)
+        (community.body \ "bank_id").extractAs[String] should equal(SYS)
 
         val personal = makePostRequest((dataAt(SYS) / "my" / entityName).POST <@ (user1), write(("name" -> "mine"): JValue))
         personal.code should equal(201)
-        (personal.body \ "bank_id").extract[String] should equal(SYS)
+        (personal.body \ "bank_id").extractAs[String] should equal(SYS)
         val myList = makeGetRequest((dataAt(SYS) / "my" / entityName).GET <@ (user1))
         myList.code should equal(200)
-        (myList.body \ s"${entityName}_list").extract[List[JObject]].map(o => (o \ entityName \ s"${entityName}_id").extract[String]) should contain(idOf(personal, entityName))
+        (myList.body \ s"${entityName}_list").extract[List[JObject]].map(o => (o \ entityName \ s"${entityName}_id").extractAs[String]) should contain(idOf(personal, entityName))
         makeDeleteRequest((dataAt(SYS) / "my" / entityName / idOf(personal, entityName)).DELETE <@ (user1)).code should equal(200)
 
         Then("the record can be deleted at SYS")
@@ -462,10 +463,10 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         write(flaggedDefinition(entityName, "has_public_access" -> true)))
       created.code should equal(201)
       try {
-        val hrefs = (created.body \ "_links" \ "related").extract[List[JObject]].map(l => (l \ "href").extract[String])
+        val hrefs = (created.body \ "_links" \ "related").extract[List[JObject]].map(l => (l \ "href").extractAs[String])
         hrefs should not be empty
         all(hrefs) should startWith(s"/obp/v7.0.0/banks/$SYS/dynamic-entities/")
-      } finally cascadeDelete(SYS, (created.body \ "dynamic_entity_id").extract[String])
+      } finally cascadeDelete(SYS, (created.body \ "dynamic_entity_id").extractAs[String])
     }
 
     Scenario("records of a bank level entity are served at that bank and name it", VersionOfApi) {
@@ -475,7 +476,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       try {
         val created = makePostRequest((dataAt(bankId) / entityName).POST <@ (user1), write(("name" -> "at a bank"): JValue))
         created.code should equal(201)
-        (created.body \ "bank_id").extract[String] should equal(bankId)
+        (created.body \ "bank_id").extractAs[String] should equal(bankId)
 
         And("the entity is not found in the system space")
         makeGetRequest((dataAt(SYS) / entityName).GET <@ (user1)).code should equal(404)
@@ -507,7 +508,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         grant(bankId, canBackupDynamicEntityDefinition)
         val backup = makePostRequest((definitionsAt(bankId) / dynamicEntityId / "backup").POST <@ (user1), "")
         backup.code should equal(201)
-        val backupName = (backup.body \ "entity_name").extract[String]
+        val backupName = (backup.body \ "entity_name").extractAs[String]
 
         Then("the shared record is read through the backup with the Role just granted, and only that one")
         val listed = makeGetRequest((dataAt(bankId) / backupName).GET <@ (user1))
@@ -549,9 +550,9 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         grant(bankId, canBackupDynamicEntityDefinition)
         val backup = makePostRequest((definitionsAt(bankId) / dynamicEntityId / "backup").POST <@ (user1), "")
         backup.code should equal(201)
-        val backupName = (backup.body \ "entity_name").extract[String]
+        val backupName = (backup.body \ "entity_name").extractAs[String]
         Then("the backup uses row-level access too")
-        (backup.body \ "use_row_level_access").extract[Boolean] should equal(true)
+        (backup.body \ "use_row_level_access").extractAs[Boolean] should equal(true)
 
         And("user1 reads the copy, because its access list came with it")
         val listed = makeGetRequest((dataAt(bankId) / backupName).GET <@ (user1))
@@ -564,7 +565,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         val other = makeGetRequest((dataAt(bankId) / backupName).GET <@ (user2))
         other.code should equal(200)
         namesIn(other, backupName) shouldBe empty
-        cascadeDelete(bankId, (backup.body \ "dynamic_entity_id").extract[String])
+        cascadeDelete(bankId, (backup.body \ "dynamic_entity_id").extractAs[String])
       } finally cascadeDelete(bankId, dynamicEntityId)
     }
 
@@ -624,7 +625,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       (response.body \ "resource_docs").children
     }
 
-    def operationIds(docs: List[JValue]): List[String] = docs.map(d => (d \ "operation_id").extract[String])
+    def operationIds(docs: List[JValue]): List[String] = docs.map(d => (d \ "operation_id").extractAs[String])
 
     Scenario("the OBPv7.0.0 listing documents records at their v7.0.0 URLs, in the system space and at a bank", VersionOfApi) {
       val entityName = newEntityName()
@@ -638,25 +639,25 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
           s"dynamicEntity_grant${entityName}RowAccess_")
         val docs = v7Docs(functions)
         def docWithId(id: String): JValue =
-          docs.find(d => (d \ "operation_id").extract[String] == id).getOrElse(fail(s"no resource doc $id in ${operationIds(docs)}"))
+          docs.find(d => (d \ "operation_id").extractAs[String] == id).getOrElse(fail(s"no resource doc $id in ${operationIds(docs)}"))
 
         Then("a system entity's docs have v7.0.0 ids and name SYS in the URL and in the example response")
         val create = docWithId(s"OBPv7.0.0-dynamicEntity_create${entityName}_")
-        (create \ "request_verb").extract[String] should equal("POST")
-        (create \ "request_url").extract[String] should equal(s"/banks/$SYS/dynamic-entities/$entityName")
-        (create \ "specified_url").extract[String] should equal(s"/obp/v7.0.0/banks/$SYS/dynamic-entities/$entityName")
-        (create \ "implemented_by" \ "version").extract[String] should equal("OBPv7.0.0")
-        (create \ "success_response_body" \ "bank_id").extract[String] should equal(SYS)
+        (create \ "request_verb").extractAs[String] should equal("POST")
+        (create \ "request_url").extractAs[String] should equal(s"/banks/$SYS/dynamic-entities/$entityName")
+        (create \ "specified_url").extractAs[String] should equal(s"/obp/v7.0.0/banks/$SYS/dynamic-entities/$entityName")
+        (create \ "implemented_by" \ "version").extractAs[String] should equal("OBPv7.0.0")
+        (create \ "success_response_body" \ "bank_id").extractAs[String] should equal(SYS)
 
         And("the row-level access grant is documented as the PUT it is served as")
         val grantAccess = docWithId(s"OBPv7.0.0-dynamicEntity_grant${entityName}RowAccess_")
-        (grantAccess \ "request_verb").extract[String] should equal("PUT")
-        (grantAccess \ "request_url").extract[String] should equal(s"/banks/$SYS/dynamic-entities/$entityName/${entityName.toUpperCase}_ID/access")
+        (grantAccess \ "request_verb").extractAs[String] should equal("PUT")
+        (grantAccess \ "request_url").extractAs[String] should equal(s"/banks/$SYS/dynamic-entities/$entityName/${entityName.toUpperCase}_ID/access")
 
         And("a bank level entity's docs name its bank")
         val list = docWithId(s"OBPv7.0.0-dynamicEntity_get${entityName}List_$bankId")
-        (list \ "request_url").extract[String] should equal(s"/banks/$bankId/dynamic-entities/$entityName")
-        (list \ "success_response_body" \ "bank_id").extract[String] should equal(bankId)
+        (list \ "request_url").extractAs[String] should equal(s"/banks/$bankId/dynamic-entities/$entityName")
+        (list \ "success_response_body" \ "bank_id").extractAs[String] should equal(bankId)
 
         And("the v7.0.0 listing does not also carry the unversioned docs")
         operationIds(docs).filter(_.startsWith("OBPv4.0.0-dynamicEntity_")) shouldBe empty
@@ -665,14 +666,14 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         val olderDocs = v4Docs(functions)
         operationIds(olderDocs) should contain(s"OBPv4.0.0-dynamicEntity_create${entityName}_")
         operationIds(olderDocs).filter(_.startsWith("OBPv7.0.0-")) shouldBe empty
-        val olderCreate = olderDocs.find(d => (d \ "operation_id").extract[String] == s"OBPv4.0.0-dynamicEntity_create${entityName}_").get
-        (olderCreate \ "specified_url").extract[String] should equal(s"/obp/dynamic-entity/$entityName")
+        val olderCreate = olderDocs.find(d => (d \ "operation_id").extractAs[String] == s"OBPv4.0.0-dynamicEntity_create${entityName}_").get
+        (olderCreate \ "specified_url").extractAs[String] should equal(s"/obp/dynamic-entity/$entityName")
         (olderCreate \ "success_response_body" \ "bank_id") should equal(JNothing)
 
         And("an older listing's bank level example names the entity's bank as bank_id, as the response does")
-        val olderList = olderDocs.find(d => (d \ "operation_id").extract[String] == s"OBPv4.0.0-dynamicEntity_get${entityName}List_$bankId")
+        val olderList = olderDocs.find(d => (d \ "operation_id").extractAs[String] == s"OBPv4.0.0-dynamicEntity_get${entityName}List_$bankId")
           .getOrElse(fail(s"no v4.0.0 list doc in ${operationIds(olderDocs)}"))
-        (olderList \ "success_response_body" \ "bank_id").extract[String] should equal(bankId)
+        (olderList \ "success_response_body" \ "bank_id").extractAs[String] should equal(bankId)
         (olderList \ "success_response_body" \ "bank-id") should equal(JNothing)
       } finally {
         cascadeDelete(SYS, systemEntityId)

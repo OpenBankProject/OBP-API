@@ -73,11 +73,10 @@ object RetentionScheduler extends MdcLoggable {
 
   def start(intervalInSeconds: Long): Unit = {
     logger.info(s"RetentionScheduler.start: every $intervalInSeconds seconds")
-    scheduler.schedule(
+    scheduler.scheduleAtFixedRate(
       initialDelay = Duration(intervalInSeconds, TimeUnit.SECONDS),
-      interval = Duration(intervalInSeconds, TimeUnit.SECONDS),
-      runnable = SchedulerUtil.tick(jobName)(runOnce())
-    )
+      interval = Duration(intervalInSeconds, TimeUnit.SECONDS)
+    )(SchedulerUtil.tick(jobName)(runOnce()))
   }
 
   /** One tick. Returns false when it was skipped because another tick holds the lock. */

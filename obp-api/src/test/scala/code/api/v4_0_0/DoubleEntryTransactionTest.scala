@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -70,7 +71,7 @@ class DoubleEntryTransactionTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $GetDoubleEntryTransactionEndpoint - Authorized access") {
@@ -91,7 +92,7 @@ class DoubleEntryTransactionTest extends V400ServerSetup {
 
       Then("We should get a 200")
       response400.code should equal(200)
-      val doubleEntryTransaction = response400.body.extract[DoubleEntryTransactionJson]
+      val doubleEntryTransaction = response400.body.extractAs[DoubleEntryTransactionJson]
       doubleEntryTransaction.transaction_request should be(null)
       doubleEntryTransaction.debit_transaction.bank_id should be(testBankId.value)
       doubleEntryTransaction.debit_transaction.account_id should be(testAccountId.value)
@@ -113,7 +114,7 @@ class DoubleEntryTransactionTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(testBankId.value, resourceUser1.userId, ApiRole.CanGetDoubleEntryTransactionAtOneBank.toString)
       val responseWithOtherUser = makeGetRequest(requestWithNewAccountId)
 
-      val doubleEntryTransaction2 = responseWithOtherUser.body.extract[DoubleEntryTransactionJson]
+      val doubleEntryTransaction2 = responseWithOtherUser.body.extractAs[DoubleEntryTransactionJson]
       doubleEntryTransaction2.transaction_request should be(null)
       doubleEntryTransaction2.debit_transaction.bank_id should be(testBankId.value)
       doubleEntryTransaction2.debit_transaction.account_id should be(testAccountId.value)
@@ -136,7 +137,7 @@ class DoubleEntryTransactionTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $GetBalancingTransactionEndpoint - Authorized access") {
@@ -157,7 +158,7 @@ class DoubleEntryTransactionTest extends V400ServerSetup {
 
       Then("We should get a 200")
       response400.code should equal(200)
-      val doubleEntryTransaction = response400.body.extract[DoubleEntryTransactionJson]
+      val doubleEntryTransaction = response400.body.extractAs[DoubleEntryTransactionJson]
       doubleEntryTransaction.transaction_request should be(null)
       doubleEntryTransaction.debit_transaction.bank_id should be(testBankId.value)
       doubleEntryTransaction.debit_transaction.account_id should be(testAccountId.value)

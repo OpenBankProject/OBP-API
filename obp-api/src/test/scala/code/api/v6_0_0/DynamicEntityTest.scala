@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
@@ -180,7 +181,7 @@ class DynamicEntityTest extends V600ServerSetup {
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("Create System Dynamic Entity - without proper role", ApiEndpoint1, VersionOfApi) {
@@ -190,7 +191,7 @@ class DynamicEntityTest extends V600ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       And("error should contain " + UserHasMissingRoles)
-      response.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+      response.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
     }
 
     Scenario("Create System Dynamic Entity with consumer scope (no user entitlement)", ApiEndpoint1, VersionOfApi) {
@@ -209,9 +210,9 @@ class DynamicEntityTest extends V600ServerSetup {
       response.code should equal(201)
 
       And("Response should have snake_case field: entity_name")
-      (response.body \ "entity_name").extract[String] should equal("foo_bar")
+      (response.body \ "entity_name").extractAs[String] should equal("foo_bar")
 
-      val dynamicEntityId = (response.body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (response.body \ "dynamic_entity_id").extractAs[String]
 
       // Cleanup
       Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, CanDeleteDynamicEntityDefinition.toString)
@@ -236,13 +237,13 @@ class DynamicEntityTest extends V600ServerSetup {
       (responseJson \ "dynamic_entity_id") shouldBe a[JString]
 
       And("Response should have snake_case field: entity_name")
-      (responseJson \ "entity_name").extract[String] should equal("foo_bar")
+      (responseJson \ "entity_name").extractAs[String] should equal("foo_bar")
 
       And("Response should have snake_case field: user_id")
-      (responseJson \ "user_id").extract[String] should equal(resourceUser1.userId)
+      (responseJson \ "user_id").extractAs[String] should equal(resourceUser1.userId)
 
       And("Response should have snake_case field: has_personal_entity")
-      (responseJson \ "has_personal_entity").extract[Boolean] should equal(true)
+      (responseJson \ "has_personal_entity").extractAs[Boolean] should equal(true)
 
       And("Response should have schema field with just the schema (no entity name wrapper)")
       val schemaField = responseJson \ "schema"
@@ -254,7 +255,7 @@ class DynamicEntityTest extends V600ServerSetup {
       And("Schema should NOT contain entity name as a dynamic key")
       (schemaField \ "foo_bar") should equal(JNothing)
 
-      val dynamicEntityId = (responseJson \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (responseJson \ "dynamic_entity_id").extractAs[String]
 
       // Now test GET to verify the response format is consistent
       Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, CanGetDynamicEntityDefinitions.toString)
@@ -274,9 +275,9 @@ class DynamicEntityTest extends V600ServerSetup {
 
       val entity = entities.head
       And("GET response should also use snake_case fields")
-      (entity \ "dynamic_entity_id").extract[String] should equal(dynamicEntityId)
-      (entity \ "entity_name").extract[String] should equal("foo_bar")
-      (entity \ "has_personal_entity").extract[Boolean] should equal(true)
+      (entity \ "dynamic_entity_id").extractAs[String] should equal(dynamicEntityId)
+      (entity \ "entity_name").extractAs[String] should equal("foo_bar")
+      (entity \ "has_personal_entity").extractAs[Boolean] should equal(true)
 
       And("GET response should include record_count field")
       (entity \ "record_count") shouldBe a[JInt]
@@ -296,7 +297,7 @@ class DynamicEntityTest extends V600ServerSetup {
       val createResponse = makePostRequest(createRequest, write(rightEntityV600))
       createResponse.code should equal(201)
 
-      val dynamicEntityId = (createResponse.body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (createResponse.body \ "dynamic_entity_id").extractAs[String]
 
       When("We update the dynamic entity with v6.0.0 format")
       val updateRequest = (v6_0_0_Request / "management" / "system-dynamic-entities" / dynamicEntityId).PUT <@(user1)
@@ -308,12 +309,12 @@ class DynamicEntityTest extends V600ServerSetup {
       val responseJson = updateResponse.body
 
       And("Updated response should use snake_case fields")
-      (responseJson \ "dynamic_entity_id").extract[String] should equal(dynamicEntityId)
-      (responseJson \ "entity_name").extract[String] should equal("foo_bar")
+      (responseJson \ "dynamic_entity_id").extractAs[String] should equal(dynamicEntityId)
+      (responseJson \ "entity_name").extractAs[String] should equal("foo_bar")
 
       And("Schema should be updated")
       val schemaField = responseJson \ "schema"
-      (schemaField \ "description").extract[String] should equal("Updated description of this entity.")
+      (schemaField \ "description").extractAs[String] should equal("Updated description of this entity.")
 
       // Cleanup
       Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, CanDeleteDynamicEntityDefinition.toString)
@@ -332,7 +333,7 @@ class DynamicEntityTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("Error message should indicate validation failure")
-      response.body.extract[ErrorMessage].message should include(DynamicEntityInstanceValidateFail)
+      response.body.extractAs[ErrorMessage].message should include(DynamicEntityInstanceValidateFail)
     }
   }
 
@@ -360,12 +361,12 @@ class DynamicEntityTest extends V600ServerSetup {
       val responseJson = response.body
 
       And("Response should have snake_case field: bank_id")
-      (responseJson \ "bank_id").extract[String] should equal(bankId)
+      (responseJson \ "bank_id").extractAs[String] should equal(bankId)
 
       And("Response should have entity_name")
-      (responseJson \ "entity_name").extract[String] should equal("foo_bar")
+      (responseJson \ "entity_name").extractAs[String] should equal("foo_bar")
 
-      val dynamicEntityId = (responseJson \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (responseJson \ "dynamic_entity_id").extractAs[String]
 
       // Test GET bank level
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetDynamicEntityDefinitions.toString)
@@ -381,8 +382,8 @@ class DynamicEntityTest extends V600ServerSetup {
       entities should have size 1
 
       val entity = entities.head
-      (entity \ "bank_id").extract[String] should equal(bankId)
-      (entity \ "entity_name").extract[String] should equal("foo_bar")
+      (entity \ "bank_id").extractAs[String] should equal(bankId)
+      (entity \ "entity_name").extractAs[String] should equal("foo_bar")
       (entity \ "record_count") shouldBe a[JInt]
 
       // Cleanup
@@ -400,7 +401,7 @@ class DynamicEntityTest extends V600ServerSetup {
       val createResponse = makePostRequest(createRequest, write(rightEntityV600))
       createResponse.code should equal(201)
 
-      val dynamicEntityId = (createResponse.body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (createResponse.body \ "dynamic_entity_id").extractAs[String]
 
       When("We update the bank level dynamic entity")
       val updateRequest = (v6_0_0_Request / "management" / "banks" / bankId / "dynamic-entities" / dynamicEntityId).PUT <@(user1)
@@ -410,8 +411,8 @@ class DynamicEntityTest extends V600ServerSetup {
       updateResponse.code should equal(200)
 
       And("Updated response should have snake_case fields")
-      (updateResponse.body \ "entity_name").extract[String] should equal("foo_bar")
-      (updateResponse.body \ "bank_id").extract[String] should equal(bankId)
+      (updateResponse.body \ "entity_name").extractAs[String] should equal("foo_bar")
+      (updateResponse.body \ "bank_id").extractAs[String] should equal(bankId)
 
       // Cleanup
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanDeleteDynamicEntityDefinition.toString)
@@ -439,7 +440,7 @@ class DynamicEntityTest extends V600ServerSetup {
       val createResponse = makePostRequest(createRequest, write(rightEntityV600))
       createResponse.code should equal(201)
 
-      val dynamicEntityId = (createResponse.body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (createResponse.body \ "dynamic_entity_id").extractAs[String]
 
       When("We GET my dynamic entities")
       val getRequest = (v6_0_0_Request / "my" / "dynamic-entities").GET <@(user1)
@@ -455,11 +456,11 @@ class DynamicEntityTest extends V600ServerSetup {
       entities.size should be >= 1
 
       And("Response should use snake_case fields")
-      val entity = entities.find(e => (e \ "entity_name").extract[String] == "foo_bar").get
+      val entity = entities.find(e => (e \ "entity_name").extractAs[String] == "foo_bar").get
       (entity \ "dynamic_entity_id") shouldBe a[JString]
-      (entity \ "entity_name").extract[String] should equal("foo_bar")
-      (entity \ "user_id").extract[String] should equal(resourceUser1.userId)
-      (entity \ "has_personal_entity").extract[Boolean] should equal(true)
+      (entity \ "entity_name").extractAs[String] should equal("foo_bar")
+      (entity \ "user_id").extractAs[String] should equal(resourceUser1.userId)
+      (entity \ "has_personal_entity").extractAs[Boolean] should equal(true)
 
       And("Schema field should contain only the schema structure")
       val schemaField = entity \ "schema"
@@ -475,8 +476,8 @@ class DynamicEntityTest extends V600ServerSetup {
       updateResponse.code should equal(200)
 
       And("Updated response should use snake_case fields")
-      (updateResponse.body \ "entity_name").extract[String] should equal("foo_bar")
-      (updateResponse.body \ "schema" \ "description").extract[String] should equal("Updated description of this entity.")
+      (updateResponse.body \ "entity_name").extractAs[String] should equal("foo_bar")
+      (updateResponse.body \ "schema" \ "description").extractAs[String] should equal("Updated description of this entity.")
 
       // Cleanup
       Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, CanDeleteDynamicEntityDefinition.toString)
@@ -503,13 +504,13 @@ class DynamicEntityTest extends V600ServerSetup {
       val createRequest1 = (v6_0_0_Request / "management" / "system-dynamic-entities").POST <@(user1)
       val response1 = makePostRequest(createRequest1, write(rightEntityV600))
       response1.code should equal(201)
-      val entityId1 = (response1.body \ "dynamic_entity_id").extract[String]
+      val entityId1 = (response1.body \ "dynamic_entity_id").extractAs[String]
 
       // Create entity WITH hasPersonalEntity = false
       val createRequest2 = (v6_0_0_Request / "management" / "system-dynamic-entities").POST <@(user1)
       val response2 = makePostRequest(createRequest2, write(entityWithoutPersonalV600))
       response2.code should equal(201)
-      val entityId2 = (response2.body \ "dynamic_entity_id").extract[String]
+      val entityId2 = (response2.body \ "dynamic_entity_id").extractAs[String]
 
       When("We GET available personal dynamic entities")
       val getRequest = (v6_0_0_Request / "personal-dynamic-entities" / "available").GET <@(user1)
@@ -521,13 +522,13 @@ class DynamicEntityTest extends V600ServerSetup {
       val entities = (getResponse.body \ "dynamic_entities").asInstanceOf[JArray].arr
 
       And("Response should contain only entities with has_personal_entity = true")
-      val entityNames = entities.map(e => (e \ "entity_name").extract[String])
+      val entityNames = entities.map(e => (e \ "entity_name").extractAs[String])
       entityNames should contain("foo_bar")
       entityNames should not contain("shared_entity")
 
       And("All returned entities should have has_personal_entity = true")
       entities.foreach { entity =>
-        (entity \ "has_personal_entity").extract[Boolean] should equal(true)
+        (entity \ "has_personal_entity").extractAs[Boolean] should equal(true)
       }
 
       And("Response should use snake_case fields")
@@ -556,7 +557,7 @@ class DynamicEntityTest extends V600ServerSetup {
       val createResponse = makePostRequest(createRequest, write(rightEntityV600))
       createResponse.code should equal(201)
 
-      val dynamicEntityId = (createResponse.body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (createResponse.body \ "dynamic_entity_id").extractAs[String]
       val schemaField = createResponse.body \ "schema"
 
       Then("Schema should contain schema fields directly")
@@ -609,7 +610,7 @@ class DynamicEntityTest extends V600ServerSetup {
       val createResponse = makePostRequest(createRequest, write(allFlagsEntity))
       createResponse.code should equal(201)
 
-      val dynamicEntityId = (createResponse.body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (createResponse.body \ "dynamic_entity_id").extractAs[String]
 
       When("We GET available personal dynamic entities")
       val getRequest = (v6_0_0_Request / "personal-dynamic-entities" / "available").GET <@(user1)
@@ -617,7 +618,7 @@ class DynamicEntityTest extends V600ServerSetup {
       getResponse.code should equal(200)
 
       val entities = (getResponse.body \ "dynamic_entities").asInstanceOf[JArray].arr
-      val linksTestEntity = entities.find(e => (e \ "entity_name").extract[String] == "links_test")
+      val linksTestEntity = entities.find(e => (e \ "entity_name").extractAs[String] == "links_test")
       linksTestEntity should not be empty
 
       val linksJson = linksTestEntity.get \ "_links" \ "related"
@@ -626,9 +627,9 @@ class DynamicEntityTest extends V600ServerSetup {
 
       Then("_links should contain personal, public, and community links")
       val linkMap = links.map { link =>
-        val rel = (link \ "rel").extract[String]
-        val href = (link \ "href").extract[String]
-        val method = (link \ "method").extract[String]
+        val rel = (link \ "rel").extractAs[String]
+        val href = (link \ "href").extractAs[String]
+        val method = (link \ "method").extractAs[String]
         (rel, href, method)
       }
 

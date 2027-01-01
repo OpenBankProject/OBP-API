@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
 import code.DynamicData.DynamicDataProvider
@@ -175,7 +176,7 @@ class DynamicEndpointBackedByDynamicEntityTest extends V400ServerSetup {
         compact(render(("name" -> "lamp") ~ ("status" -> "OPEN"))))
       // Success, whichever code: the dispatcher answers 200 for every operation, not the swagger's 201.
       withClue(created.body) { List(200, 201) should contain(created.code) }
-      val gadgetId = (created.body \ "gadget_id").extract[String]
+      val gadgetId = (created.body \ "gadget_id").extractAs[String]
       gadgetId should not be empty
 
       When("it is changed with a PUT")
@@ -184,14 +185,14 @@ class DynamicEndpointBackedByDynamicEntityTest extends V400ServerSetup {
       withClue(updated.body) { updated.code should equal(200) }
 
       Then("the response is the same record, with the new values")
-      (updated.body \ "gadget_id").extract[String] should equal(gadgetId)
-      (updated.body \ "name").extract[String] should equal("brighter lamp")
-      (updated.body \ "status").extract[String] should equal("CLOSED")
+      (updated.body \ "gadget_id").extractAs[String] should equal(gadgetId)
+      (updated.body \ "name").extractAs[String] should equal("brighter lamp")
+      (updated.body \ "status").extractAs[String] should equal("CLOSED")
 
       And("reading it by its id gives the new values")
       val read = makeGetRequest(dynamicEndpoint(collectionPath, gadgetId).GET <@ (user1))
       withClue(read.body) { read.code should equal(200) }
-      (read.body \ "status").extract[String] should equal("CLOSED")
+      (read.body \ "status").extractAs[String] should equal("CLOSED")
 
       And("the entity still holds exactly one record, under the same id")
       val records = DynamicDataProvider.connectorMethodProvider.vend.getAllCommunity(None, entityName)

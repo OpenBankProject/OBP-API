@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
@@ -77,7 +78,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
   def grantSystemRole(userId: String, role: String): Unit =
     Entitlement.entitlement.vend.addEntitlement("", userId, role)
 
-  def errorOf(response: code.setup.APIResponse): String = response.body.extract[ErrorMessage].message
+  def errorOf(response: code.setup.APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   def post(title: String, description: String, as: Option[(Consumer, Token)], overrides: Option[Boolean] = None) =
     makePostRequest((v7 / "api" / "glossary").POST <@ (as),
@@ -94,13 +95,13 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
               overrides: Option[Boolean] = None): GlossaryItemJsonV700 = {
     val response = post(title, description, as, overrides)
     response.code should equal(201)
-    response.body.extract[GlossaryItemJsonV700]
+    response.body.extractAs[GlossaryItemJsonV700]
   }
 
   def glossaryTitled(title: String): List[String] = {
     val response = makeGetRequest((v3 / "api" / "glossary").GET)
     response.code should equal(200)
-    response.body.extract[GlossaryItemsJsonV300].glossary_items
+    response.body.extractAs[GlossaryItemsJsonV300].glossary_items
       .filter(_.title.equalsIgnoreCase(title))
       .map(_.description.markdown)
   }
@@ -140,11 +141,11 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       And("it is listed, and readable by title")
       val listed = makeGetRequest((v7 / "api" / "glossary").GET <@ (user1) <<? List(("source", "dynamic")))
       listed.code should equal(200)
-      listed.body.extract[GlossaryJsonV700].glossary_items.map(_.title) should contain(title)
+      listed.body.extractAs[GlossaryJsonV700].glossary_items.map(_.title) should contain(title)
 
       val single = makeGetRequest((v7 / "api" / "glossary" / title).GET <@ (user1))
       single.code should equal(200)
-      single.body.extract[GlossaryItemJsonV700].glossary_item_id should equal(item.glossary_item_id)
+      single.body.extractAs[GlossaryItemJsonV700].glossary_item_id should equal(item.glossary_item_id)
 
       And("the title is matched case insensitively")
       makeGetRequest((v7 / "api" / "glossary" / title.toUpperCase).GET <@ (user1)).code should equal(200)
@@ -216,7 +217,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       val updated = put(title, "after", user1)
       Then("the description is replaced and the id kept")
       updated.code should equal(200)
-      val updatedItem = updated.body.extract[GlossaryItemJsonV700]
+      val updatedItem = updated.body.extractAs[GlossaryItemJsonV700]
       updatedItem.description.markdown should equal("after")
       updatedItem.glossary_item_id should equal(item.glossary_item_id)
 
@@ -342,7 +343,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       def itemInGlossary(title: String) = {
         val response = makeGetRequest((v7 / "api" / "glossary").GET)
         response.code should equal(200)
-        response.body.extract[GlossaryJsonV700].glossary_items.find(_.title.equalsIgnoreCase(title))
+        response.body.extractAs[GlossaryJsonV700].glossary_items.find(_.title.equalsIgnoreCase(title))
       }
 
       Given("a static Glossary Item is reported as neither dynamic nor overriding")
@@ -395,7 +396,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       response.code should equal(200)
       // Exact titles: anchors are case sensitive, so Account and account are distinct entries to a
       // client and both are served. Only an identical title breaks a keyed list.
-      val titles = response.body.extract[GlossaryItemsJsonV300].glossary_items.map(_.title)
+      val titles = response.body.extractAs[GlossaryItemsJsonV300].glossary_items.map(_.title)
       val duplicated = titles.groupBy(identity).collect { case (t, ts) if ts.size > 1 => t }.toList.sorted
       withClue("titles defined more than once: ") { duplicated should equal(Nil) }
     }
@@ -408,7 +409,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       // end: the only endpoint that takes a title could not show the text being replaced.
       val response = makeGetRequest((v7 / "api" / "glossary" / staticTitle).GET <@ (user1))
       response.code should equal(200)
-      val item = response.body.extract[GlossaryItemJsonV700]
+      val item = response.body.extractAs[GlossaryItemJsonV700]
       item.title should equal(staticTitle)
       item.is_dynamic should equal(false)
 
@@ -426,7 +427,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
 
       val overridden = makeGetRequest((v7 / "api" / "glossary" / staticTitle).GET <@ (user1))
       overridden.code should equal(200)
-      val item = overridden.body.extract[GlossaryItemJsonV700]
+      val item = overridden.body.extractAs[GlossaryItemJsonV700]
       item.is_dynamic should equal(true)
       item.description.markdown should equal("The database text.")
       item.shadows_static_glossary_item should equal(true)
@@ -436,7 +437,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       Then("the static text is served again")
       val restored = makeGetRequest((v7 / "api" / "glossary" / staticTitle).GET <@ (user1))
       restored.code should equal(200)
-      restored.body.extract[GlossaryItemJsonV700].is_dynamic should equal(false)
+      restored.body.extractAs[GlossaryItemJsonV700].is_dynamic should equal(false)
     }
   }
 
@@ -453,12 +454,12 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       val response = makeGetRequest((v7 / "api" / "glossary" / title).GET)
       Then("it comes back on its own, as the Glossary itself does without a login")
       response.code should equal(200)
-      response.body.extract[GlossaryItemJsonV700].title should equal(title)
+      response.body.extractAs[GlossaryItemJsonV700].title should equal(title)
 
       And("created_by_user_id is not part of an anonymous answer")
-      response.body.extract[GlossaryItemJsonV700].created_by_user_id should equal(None)
+      response.body.extractAs[GlossaryItemJsonV700].created_by_user_id should equal(None)
       makeGetRequest((v7 / "api" / "glossary" / title).GET <@ (user1))
-        .body.extract[GlossaryItemJsonV700].created_by_user_id should equal(Some(resourceUser1.userId))
+        .body.extractAs[GlossaryItemJsonV700].created_by_user_id should equal(Some(resourceUser1.userId))
 
       delete(title, user1).code should equal(204)
     }
@@ -468,7 +469,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       // first. It should not have to guess where the spaces were, or the case.
       val response = makeGetRequest((v7 / "api" / "glossary" / "signal-channels").GET)
       response.code should equal(200)
-      response.body.extract[GlossaryItemJsonV700].title should equal("Signal Channels")
+      response.body.extractAs[GlossaryItemJsonV700].title should equal("Signal Channels")
     }
 
     Scenario("A title no Item has is 404", ApiEndpoint3, VersionOfApi) {
@@ -487,7 +488,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       val all = makeGetRequest((v7 / "api" / "glossary").GET)
       all.code should equal(200)
       Then("the whole Glossary is served, as it has been for years")
-      val everything = all.body.extract[GlossaryJsonV700]
+      val everything = all.body.extractAs[GlossaryJsonV700]
       everything.glossary_items.size should be > 1
       everything.total_count should equal(everything.glossary_items.size)
 
@@ -495,13 +496,13 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       val dynamic = makeGetRequest((v7 / "api" / "glossary").GET <<? List(("source", "dynamic")))
       dynamic.code should equal(200)
       Then("only Items from the database come back")
-      val dynamicItems = dynamic.body.extract[GlossaryJsonV700].glossary_items
+      val dynamicItems = dynamic.body.extractAs[GlossaryJsonV700].glossary_items
       dynamicItems.map(_.title) should contain(title)
       dynamicItems.forall(_.is_dynamic) should equal(true)
 
       And("source static excludes them")
       makeGetRequest((v7 / "api" / "glossary").GET <<? List(("source", "static")))
-        .body.extract[GlossaryJsonV700].glossary_items.map(_.title) should not contain title
+        .body.extractAs[GlossaryJsonV700].glossary_items.map(_.title) should not contain title
 
       And("an unknown source is refused rather than ignored")
       val bad = makeGetRequest((v7 / "api" / "glossary").GET <<? List(("source", "database")))
@@ -510,7 +511,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
 
       And("search matches on title, case insensitively")
       makeGetRequest((v7 / "api" / "glossary").GET <<? List(("search", title.toUpperCase)))
-        .body.extract[GlossaryJsonV700].glossary_items.map(_.title) should equal(List(title))
+        .body.extractAs[GlossaryJsonV700].glossary_items.map(_.title) should equal(List(title))
 
       delete(title, user1).code should equal(204)
     }
@@ -519,7 +520,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       When("someone searches for what a thing does rather than for what it is called here")
       val byWords = makeGetRequest((v7 / "api" / "glossary").GET <<? List(("search", "agent messages")))
       byWords.code should equal(200)
-      val byWordsTitles = byWords.body.extract[GlossaryJsonV700].glossary_items.map(_.title)
+      val byWordsTitles = byWords.body.extractAs[GlossaryJsonV700].glossary_items.map(_.title)
 
       Then("the Item that answers the question is found, although neither word is in its title")
       withClue("searching for 'agent messages' must find the Signal Channels Item: ") {
@@ -529,14 +530,14 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       And("an Item whose title holds every word is listed before the Items that match on their text alone")
       val byTitleWords = makeGetRequest((v7 / "api" / "glossary").GET <<? List(("search", "ai agents")))
       byTitleWords.code should equal(200)
-      val byTitleWordsTitles = byTitleWords.body.extract[GlossaryJsonV700].glossary_items.map(_.title)
+      val byTitleWordsTitles = byTitleWords.body.extractAs[GlossaryJsonV700].glossary_items.map(_.title)
       byTitleWordsTitles.headOption should equal(Some("Hello AI Agents"))
       byTitleWordsTitles should contain("Signal Channels")
 
       And("a word that appears nowhere matches nothing")
       val nothing = makeGetRequest((v7 / "api" / "glossary").GET <<? List(("search", "zzzznosuchwordzzzz")))
       nothing.code should equal(200)
-      val noMatch = nothing.body.extract[GlossaryJsonV700]
+      val noMatch = nothing.body.extractAs[GlossaryJsonV700]
       noMatch.glossary_items shouldBe empty
       noMatch.total_count should equal(0)
     }
@@ -544,7 +545,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
     Scenario("limit and offset page the result, and total_count counts what matched", ApiEndpoint6, VersionOfApi) {
       val firstTwo = makeGetRequest((v7 / "api" / "glossary").GET <<? List(("limit", "2")))
       firstTwo.code should equal(200)
-      val page = firstTwo.body.extract[GlossaryJsonV700]
+      val page = firstTwo.body.extractAs[GlossaryJsonV700]
       page.glossary_items.size should equal(2)
       withClue("total_count is the size of the match, not of the page: ") {
         page.total_count should be > 2
@@ -552,7 +553,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
 
       And("offset moves the window")
       val second = makeGetRequest((v7 / "api" / "glossary").GET <<? List(("limit", "1"), ("offset", "1")))
-      second.body.extract[GlossaryJsonV700].glossary_items.map(_.title) should equal(
+      second.body.extractAs[GlossaryJsonV700].glossary_items.map(_.title) should equal(
         page.glossary_items.drop(1).map(_.title))
     }
 
@@ -563,7 +564,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       created(title, "Kept as JSON once built.", user1)
       def listedItem(response: code.setup.APIResponse): GlossaryItemJsonV700 = {
         response.code should equal(200)
-        response.body.extract[GlossaryJsonV700].glossary_items.find(_.title == title).get
+        response.body.extractAs[GlossaryJsonV700].glossary_items.find(_.title == title).get
       }
 
       When("the whole Glossary is read anonymously, twice")
@@ -575,7 +576,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       listedItem(anonymous).description.markdown should equal("Kept as JSON once built.")
 
       And("total_count still counts the Items served")
-      val whole = anonymous.body.extract[GlossaryJsonV700]
+      val whole = anonymous.body.extractAs[GlossaryJsonV700]
       whole.total_count should equal(whole.glossary_items.size)
 
       And("a logged-in caller is told the author")
@@ -596,11 +597,11 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
 
       val asAuthored = makeGetRequest((v7 / "api" / "glossary" / title).GET <<? List(("expanded", "false")))
       asAuthored.code should equal(200)
-      asAuthored.body.extract[GlossaryItemJsonV700].description.markdown should equal(authored)
+      asAuthored.body.extractAs[GlossaryItemJsonV700].description.markdown should equal(authored)
 
       val asRead = makeGetRequest((v7 / "api" / "glossary" / title).GET)
       asRead.code should equal(200)
-      val rendered = asRead.body.extract[GlossaryItemJsonV700].description.markdown
+      val rendered = asRead.body.extractAs[GlossaryItemJsonV700].description.markdown
       rendered should not equal authored
       rendered should not include "OBP-GLOSSARY"
 
@@ -621,13 +622,13 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       response.code should equal(200)
       Then("it carries the Dynamic Item, since the content is the same union")
       val item = (response.body \\ "glossary_items").children
-        .find(i => (i \\ "title").extractOpt[String].contains(title))
+        .find(i => (i \\ "title").extractOptAs[String].contains(title))
       item should not be empty
 
       And("each entry has exactly the two fields v3.0.0 has always had")
       item.get.children should have size 2
-      (item.get \\ "is_dynamic").extractOpt[Boolean] should equal(None)
-      (item.get \\ "overrides_static_item").extractOpt[Boolean] should equal(None)
+      (item.get \\ "is_dynamic").extractOptAs[Boolean] should equal(None)
+      (item.get \\ "overrides_static_item").extractOptAs[Boolean] should equal(None)
 
       delete(title, user1).code should equal(204)
     }
@@ -645,8 +646,8 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
         (v4 / "resource-docs" / "v4.0.0" / "obp") <<? List(("functions", embeddingFunction)))
       response.code should equal(200)
       val descriptions = (response.body \ "resource_docs").children
-        .filter(doc => (doc \ "operation_id").extractOpt[String].exists(_.contains(embeddingFunction)))
-        .flatMap(doc => (doc \ "description").extractOpt[String])
+        .filter(doc => (doc \ "operation_id").extractOptAs[String].exists(_.contains(embeddingFunction)))
+        .flatMap(doc => (doc \ "description").extractOptAs[String])
       withClue(s"no resource doc found for $embeddingFunction in: ${response.body}") {
         descriptions should not be empty
       }
@@ -660,7 +661,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       val response = makeGetRequest((v3 / "api" / "glossary").GET)
       response.code should equal(200)
       val definedTitles =
-        response.body.extract[GlossaryItemsJsonV300].glossary_items.map(_.title.toLowerCase).toSet
+        response.body.extractAs[GlossaryItemsJsonV300].glossary_items.map(_.title.toLowerCase).toSet
 
       val embeddedTitles = code.api.util.APIUtil.allStaticResourceDocs
         .flatMap(doc => GlossaryPlaceholderInDoc.findAllMatchIn(doc.description).map(_.group(2)))

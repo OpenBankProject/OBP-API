@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.security.MessageDigest
 import java.util.Base64
 
@@ -91,7 +92,7 @@ class FilesTest extends V600ServerSetup {
     withEntitlements(grants: _*) {
       val response = makePostRequest(files(bank).POST <@ (user1), body(bytes = bytes, mediaType = mediaType, isPublic = Some(isPublic)))
       withClue(response.body) { response.code should equal(201) }
-      response.body.extract[FileJsonV700]
+      response.body.extractAs[FileJsonV700]
     }
   }
 
@@ -102,7 +103,7 @@ class FilesTest extends V600ServerSetup {
     finally response.close()
   }
 
-  private def message(response: APIResponse): String = response.body.extract[ErrorMessage].message
+  private def message(response: APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   /** Takes the bank out of the self-service record again; the store has no delete of one bank. */
   private def forgetSelfServiceBank(bank: String): Unit = {
@@ -231,7 +232,7 @@ class FilesTest extends V600ServerSetup {
         response.code should equal(201)
         val ownUser = code.model.UserX.findByProviderId(code.api.OAuth2Login.OBPOIDC.clientCredentialsProvider, testConsumer2.key)
           .map(_.userId).openOrThrowException("own User")
-        response.body.extract[FileJsonV700].owner_user_id should equal(ownUser)
+        response.body.extractAs[FileJsonV700].owner_user_id should equal(ownUser)
       } finally Scope.scope.vend.deleteScope(scope)
     }
   }
@@ -243,7 +244,7 @@ class FilesTest extends V600ServerSetup {
       val one = files() / file.file_id
 
       makeGetRequest(one.GET).code should equal(401)
-      makeGetRequest(one.GET <@ (user1)).body.extract[FileJsonV700].file_id should equal(file.file_id)
+      makeGetRequest(one.GET <@ (user1)).body.extractAs[FileJsonV700].file_id should equal(file.file_id)
 
       val refused = makeGetRequest(one.GET <@ (user2))
       refused.code should equal(403)
@@ -256,7 +257,7 @@ class FilesTest extends V600ServerSetup {
       makePostRequest((one / "access").POST <@ (user1), write(PostFileAccessJsonV700(resourceUser2.userId))).code should equal(201)
       makeGetRequest(one.GET <@ (user2)).code should equal(200)
       makeGetRequest((v7_0_0_Request / "banks" / bankId / "my" / "files").GET <@ (user2))
-        .body.extract[FilesJsonV700].files.map(_.file_id) should contain(file.file_id)
+        .body.extractAs[FilesJsonV700].files.map(_.file_id) should contain(file.file_id)
 
       makeDeleteRequest((one / "access" / resourceUser2.userId).DELETE <@ (user1)).code should equal(204)
       makeGetRequest(one.GET <@ (user2)).code should equal(403)
@@ -289,7 +290,7 @@ class FilesTest extends V600ServerSetup {
     Scenario("Get My Files lists the files a user owns", Files, VersionOfApi) {
       val file = uploaded()
       makeGetRequest((v7_0_0_Request / "banks" / bankId / "my" / "files").GET <@ (user1))
-        .body.extract[FilesJsonV700].files.map(_.file_id) should contain(file.file_id)
+        .body.extractAs[FilesJsonV700].files.map(_.file_id) should contain(file.file_id)
     }
   }
 
@@ -306,13 +307,13 @@ class FilesTest extends V600ServerSetup {
       message(refused) should include(CanGetFileAtOneBank.toString)
 
       withEntitlements((bankId, resourceUser2.userId, CanGetFileAtOneBank.toString)) {
-        val page = makeGetRequest(request.GET <@ (user2)).body.extract[FilesPageJsonV700]
+        val page = makeGetRequest(request.GET <@ (user2)).body.extractAs[FilesPageJsonV700]
         val ids = page.files.map(_.file_id)
         ids should contain allOf (older.file_id, newer.file_id)
         ids.indexOf(newer.file_id) should be < ids.indexOf(older.file_id)
         page.pagination.total should be >= 2L
 
-        val first = makeGetRequest(request.GET <@ (user2) <<? List("limit" -> "1")).body.extract[FilesPageJsonV700]
+        val first = makeGetRequest(request.GET <@ (user2) <<? List("limit" -> "1")).body.extractAs[FilesPageJsonV700]
         first.files.size should equal(1)
         first.pagination.limit should equal(1)
 
@@ -328,7 +329,7 @@ class FilesTest extends V600ServerSetup {
 
       val metadata = makeGetRequest((publicFiles() / file.file_id).GET)
       metadata.code should equal(200)
-      metadata.body.extract[PublicFileJsonV700].sha256 should equal(sha256Hex(pdfBytes))
+      metadata.body.extractAs[PublicFileJsonV700].sha256 should equal(sha256Hex(pdfBytes))
       (metadata.body \ "owner_user_id").toOption should equal(None)
 
       val (code, bytes, headers) = rawGet(publicFiles() / file.file_id / "content")
@@ -356,7 +357,7 @@ class FilesTest extends V600ServerSetup {
       withEntitlements((bankId, resourceUser1.userId, CanCreatePublicFileAtOneBank.toString)) {
         val withdrawn = makePutRequest(isPublic.PUT <@ (user1), write(PutFileIsPublicJsonV700(false)))
         withdrawn.code should equal(200)
-        withdrawn.body.extract[FileJsonV700].is_public should equal(false)
+        withdrawn.body.extractAs[FileJsonV700].is_public should equal(false)
       }
       makeGetRequest((publicFiles() / file.file_id).GET).code should equal(404)
     }
@@ -373,20 +374,20 @@ class FilesTest extends V600ServerSetup {
 
       val attached = makePostRequest((files() / privateFile.file_id / "attachments").POST <@ (user1), write(record))
       attached.code should equal(201)
-      val attachment = attached.body.extract[FileAttachmentJsonV700]
+      val attachment = attached.body.extractAs[FileAttachmentJsonV700]
       message(makePostRequest((files() / privateFile.file_id / "attachments").POST <@ (user1), write(record))) should include(FileAttachmentAlreadyExists)
       makePostRequest((files() / publicFile.file_id / "attachments").POST <@ (user1), write(record)).code should equal(201)
 
       val onRecord = List("record_type" -> record.record_type, "record_id" -> record.record_id)
-      makeGetRequest(files().GET <@ (user1) <<? onRecord).body.extract[FilesJsonV700].files.map(_.file_id) should
+      makeGetRequest(files().GET <@ (user1) <<? onRecord).body.extractAs[FilesJsonV700].files.map(_.file_id) should
         contain theSameElementsAs List(privateFile.file_id, publicFile.file_id)
-      makeGetRequest(files().GET <@ (user2) <<? onRecord).body.extract[FilesJsonV700].files should be(empty)
-      makeGetRequest(publicFiles().GET <<? onRecord).body.extract[PublicFilesJsonV700].files.map(_.file_id) should
+      makeGetRequest(files().GET <@ (user2) <<? onRecord).body.extractAs[FilesJsonV700].files should be(empty)
+      makeGetRequest(publicFiles().GET <<? onRecord).body.extractAs[PublicFilesJsonV700].files.map(_.file_id) should
         equal(List(publicFile.file_id))
       message(makeGetRequest(files().GET <@ (user1))) should include(InvalidFileQueryParameter)
 
       makeGetRequest((files() / privateFile.file_id / "attachments").GET <@ (user1))
-        .body.extract[FileAttachmentsJsonV700].attachments.map(_.file_attachment_id) should equal(List(attachment.file_attachment_id))
+        .body.extractAs[FileAttachmentsJsonV700].attachments.map(_.file_attachment_id) should equal(List(attachment.file_attachment_id))
 
       val detach = files() / privateFile.file_id / "attachments" / attachment.file_attachment_id
       makeDeleteRequest(detach.DELETE <@ (user2)).code should equal(403)
@@ -410,7 +411,7 @@ class FilesTest extends V600ServerSetup {
       makePostRequest(access.POST <@ (user1), write(PostFileAccessJsonV700(resourceUser2.userId))).code should equal(201)
       message(makePostRequest(access.POST <@ (user1), write(PostFileAccessJsonV700(resourceUser2.userId)))) should include(FileAccessAlreadyExists)
 
-      makeGetRequest(access.GET <@ (user1)).body.extract[FileAccessListJsonV700].access.map(_.user_id) should equal(List(resourceUser2.userId))
+      makeGetRequest(access.GET <@ (user1)).body.extractAs[FileAccessListJsonV700].access.map(_.user_id) should equal(List(resourceUser2.userId))
       makeGetRequest(access.GET <@ (user2)).code should equal(403)
 
       makeDeleteRequest((access / resourceUser2.userId).DELETE <@ (user2)).code should equal(403)

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth.{Consumer, Token, _}
 import code.api.util.ApiRole.CanCreateProduct
@@ -57,7 +58,7 @@ trait V310ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       val request = v510Request / "banks"
       makeGetRequest(request)
     }
-    val banksJson = getBanksInfo.body.extract[code.api.v4_0_0.BanksJson400]
+    val banksJson = getBanksInfo.body.extractAs[code.api.v4_0_0.BanksJson400]
 
     logger.trace(s"banksJson.banks.size is ${banksJson.banks.size}")
     val randomPosition = nextInt(banksJson.banks.size)
@@ -70,13 +71,13 @@ trait V310ServerSetup extends ServerSetupWithTestData with DefaultUsers {
   }
 
   def randomPrivateAccountId(bankId : String) : String = {
-    val accountsJson = getPrivateAccounts(bankId, user1).body.extract[BasicAccountsJSON].accounts
+    val accountsJson = getPrivateAccounts(bankId, user1).body.extractAs[BasicAccountsJSON].accounts
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition).id
   }
 
   def randomPrivateAccount(bankId : String): AccountJSON = {
-    val accountsJson = getPrivateAccounts(bankId, user1).body.extract[AccountsJSON].accounts
+    val accountsJson = getPrivateAccounts(bankId, user1).body.extractAs[AccountsJSON].accounts
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition)
   }
@@ -87,8 +88,8 @@ trait V310ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val request = v510Request / "banks" / bankId / "accounts" / account.id / "views" <@(consumer, token1)
     val reply = makeGetRequest(request)
     val possibleViewsPermalinks = (reply.body \ "views").children
-      .filterNot(v => (v \ "is_public").extractOpt[Boolean].contains(true))
-      .map(v => (v \ "id").extract[String])
+      .filterNot(v => (v \ "is_public").extractOptAs[Boolean].contains(true))
+      .map(v => (v \ "id").extractAs[String])
     val randomPosition = nextInt(possibleViewsPermalinks.size)
     possibleViewsPermalinks(randomPosition)
   }
@@ -99,7 +100,7 @@ trait V310ServerSetup extends ServerSetupWithTestData with DefaultUsers {
   }
 
   def randomTransaction(bankId : String, accountId : String, viewId: String) : TransactionJsonV300 = {
-    val transactionsJson = getTransactions(bankId, accountId, viewId, user1).body.extract[TransactionsJsonV300].transactions
+    val transactionsJson = getTransactions(bankId, accountId, viewId, user1).body.extractAs[TransactionsJsonV300].transactions
     val randomPosition = nextInt(transactionsJson.size)
     transactionsJson(randomPosition)
   }
@@ -116,7 +117,7 @@ trait V310ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       collected = json.collected, posted = json.posted, customer_id = json.customer_id, brand = "Visa")
     val response = makePostRequest((v510Request / "management" / "banks" / bankId / "cards").POST <@ (user1), write(body))
     response.code should equal(201)
-    (response.body \ "card_id").extract[String]
+    (response.body \ "card_id").extractAs[String]
   }
 
   // v3.1.0 createProduct is commented out, and no kept version stores category, family,

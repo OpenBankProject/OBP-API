@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
@@ -91,7 +92,7 @@ class MandateProvisionTest extends V600ServerSetup {
 
       val response = deleteProvision(testBankId1.value, otherMandateId, provisionId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateProvisionNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateProvisionNotFound)
       provisionName(provisionId) should equal(Some("Original"))
     }
 
@@ -103,7 +104,7 @@ class MandateProvisionTest extends V600ServerSetup {
 
       val response = deleteProvision(testBankId1.value, mandate2, provisionId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateProvisionNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateProvisionNotFound)
       provisionName(provisionId) should equal(Some("Original"))
     }
 
@@ -127,7 +128,7 @@ class MandateProvisionTest extends V600ServerSetup {
 
       val response = updateProvision(testBankId1.value, otherMandateId, provisionId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateProvisionNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateProvisionNotFound)
       provisionName(provisionId) should equal(Some("Original"))
     }
 
@@ -162,7 +163,7 @@ class MandateProvisionTest extends V600ServerSetup {
 
       val response = createProvisionByApi(testBankId1.value, otherMandateId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateNotFound)
       provisionCount(otherMandateId) should equal(0)
     }
 
@@ -172,7 +173,7 @@ class MandateProvisionTest extends V600ServerSetup {
 
       val response = createProvisionByApi(testBankId1.value, missingMandateId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateNotFound)
       provisionCount(missingMandateId) should equal(0)
     }
 
@@ -204,7 +205,7 @@ class MandateProvisionTest extends V600ServerSetup {
 
       val response = getProvisions(testBankId1.value, otherMandateId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateNotFound)
     }
 
     Scenario("The provisions of a mandate of the bank in the path are shown", VersionOfApi, ApiEndpoint4) {
@@ -214,7 +215,7 @@ class MandateProvisionTest extends V600ServerSetup {
 
       val response = getProvisions(testBankId1.value, mandateId)
       response.code should equal(200)
-      response.body.extract[MandateProvisionsJsonV600].provisions.map(_.mandate_id) should equal(List(mandateId))
+      response.body.extractAs[MandateProvisionsJsonV600].provisions.map(_.mandate_id) should equal(List(mandateId))
     }
   }
 
@@ -227,7 +228,7 @@ class MandateProvisionTest extends V600ServerSetup {
 
       val response = getProvision(testBankId1.value, otherMandateId, provisionId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateProvisionNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateProvisionNotFound)
     }
 
     Scenario("A provision of another mandate of the same bank is not shown, and it answers 404", VersionOfApi, ApiEndpoint5) {
@@ -238,7 +239,7 @@ class MandateProvisionTest extends V600ServerSetup {
 
       val response = getProvision(testBankId1.value, mandate2, provisionId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateProvisionNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateProvisionNotFound)
     }
 
     Scenario("A provision of the mandate and bank in the path is shown", VersionOfApi, ApiEndpoint5) {
@@ -248,7 +249,7 @@ class MandateProvisionTest extends V600ServerSetup {
 
       val response = getProvision(testBankId1.value, mandateId, provisionId)
       response.code should equal(200)
-      response.body.extract[MandateProvisionJsonV600].provision_id should equal(provisionId)
+      response.body.extractAs[MandateProvisionJsonV600].provision_id should equal(provisionId)
     }
   }
 }

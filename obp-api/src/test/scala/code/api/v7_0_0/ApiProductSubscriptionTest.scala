@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
@@ -129,7 +130,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
   def subscribed(code: String, consumerId: String, as: Option[(Consumer, Token)]): ApiProductSubscriptionJsonV700 = {
     val response = subscribe(code, consumerId, as)
     response.code should equal(201)
-    response.body.extract[ApiProductSubscriptionJsonV700]
+    response.body.extractAs[ApiProductSubscriptionJsonV700]
   }
 
   def putMyStatus(id: String, status: String, as: Option[(Consumer, Token)]) =
@@ -140,7 +141,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
     makePutRequest((v7 / "management" / "api-product-subscriptions" / id / "status").PUT <@ (as),
       write(PutApiProductSubscriptionStatusJsonV700(status = status, end_date = None)))
 
-  def errorOf(response: code.setup.APIResponse): String = response.body.extract[ErrorMessage].message
+  def errorOf(response: code.setup.APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   Feature("Create subscription: developer self-service, /my endpoints, cancel") {
     Scenario("Own consumer, open product: active at once, then list, get, cancel, re-subscribe", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
@@ -164,7 +165,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       And("it is listed under /my")
       val mine = makeGetRequest((v7 / "my" / "api-product-subscriptions").GET <@ (user1))
       mine.code should equal(200)
-      mine.body.extract[ApiProductSubscriptionsJsonV700].api_product_subscriptions.map(_.api_product_subscription_id) should contain(created.api_product_subscription_id)
+      mine.body.extractAs[ApiProductSubscriptionsJsonV700].api_product_subscriptions.map(_.api_product_subscription_id) should contain(created.api_product_subscription_id)
 
       And("the owner can read it, another developer gets 404")
       makeGetRequest((v7 / "my" / "api-product-subscriptions" / created.api_product_subscription_id).GET <@ (user1)).code should equal(200)
@@ -185,7 +186,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       And("the owner cancels it")
       val cancelled = putMyStatus(created.api_product_subscription_id, "cancelled", user1)
       cancelled.code should equal(200)
-      cancelled.body.extract[ApiProductSubscriptionJsonV700].status should equal("cancelled")
+      cancelled.body.extractAs[ApiProductSubscriptionJsonV700].status should equal("cancelled")
 
       And("after cancelling, a new subscription can be created")
       val again = subscribed(code, consumerId1, user1)
@@ -205,7 +206,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       errorOf(cancel) should startWith(InvalidApiProductSubscriptionStatusTransition)
       And("it stays suspended, so subscribing again is refused")
       makeGetRequest((v7 / "my" / "api-product-subscriptions" / created.api_product_subscription_id).GET <@ (user1))
-        .body.extract[ApiProductSubscriptionJsonV700].status should equal("suspended")
+        .body.extractAs[ApiProductSubscriptionJsonV700].status should equal("suspended")
       subscribe(code, consumerId1, user1).code should equal(409)
     }
 
@@ -279,7 +280,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       Then("requested -> active")
       val activated = putStatus(id, "active", user2)
       activated.code should equal(200)
-      activated.body.extract[ApiProductSubscriptionJsonV700].status should equal("active")
+      activated.body.extractAs[ApiProductSubscriptionJsonV700].status should equal("active")
 
       And("an unknown status is refused")
       val bogus = putStatus(id, "bogus", user2)
@@ -292,10 +293,10 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       errorOf(backwards) should startWith(InvalidApiProductSubscriptionStatusTransition)
 
       And("active -> past_due -> suspended -> active -> cancelled")
-      putStatus(id, "past_due", user2).body.extract[ApiProductSubscriptionJsonV700].status should equal("past_due")
-      putStatus(id, "suspended", user2).body.extract[ApiProductSubscriptionJsonV700].status should equal("suspended")
-      putStatus(id, "active", user2).body.extract[ApiProductSubscriptionJsonV700].status should equal("active")
-      putStatus(id, "cancelled", user2).body.extract[ApiProductSubscriptionJsonV700].status should equal("cancelled")
+      putStatus(id, "past_due", user2).body.extractAs[ApiProductSubscriptionJsonV700].status should equal("past_due")
+      putStatus(id, "suspended", user2).body.extractAs[ApiProductSubscriptionJsonV700].status should equal("suspended")
+      putStatus(id, "active", user2).body.extractAs[ApiProductSubscriptionJsonV700].status should equal("active")
+      putStatus(id, "cancelled", user2).body.extractAs[ApiProductSubscriptionJsonV700].status should equal("cancelled")
 
       And("cancelled is terminal")
       val revive = putStatus(id, "active", user2)
@@ -324,28 +325,28 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       grant(resourceUser2.userId, "some-other-bank", CanGetApiProductSubscriptionAtOneBank.toString)
       val byConsumerOtherBank = makeGetRequest((v7 / "management" / "consumers" / consumerId1 / "api-product-subscriptions").GET <@ (user2))
       byConsumerOtherBank.code should equal(200)
-      byConsumerOtherBank.body.extract[ApiProductSubscriptionsJsonV700].api_product_subscriptions.map(_.api_product_subscription_id) should not contain created.api_product_subscription_id
+      byConsumerOtherBank.body.extractAs[ApiProductSubscriptionsJsonV700].api_product_subscriptions.map(_.api_product_subscription_id) should not contain created.api_product_subscription_id
 
       When("user2 holds CanGetApiProductSubscriptionAtOneBank at the product's bank")
       grant(resourceUser2.userId, bankId, CanGetApiProductSubscriptionAtOneBank.toString)
       val byProduct = makeGetRequest((v7 / "banks" / bankId / "api-products" / code / "subscriptions").GET <@ (user2))
       byProduct.code should equal(200)
-      byProduct.body.extract[ApiProductSubscriptionsJsonV700].api_product_subscriptions.map(_.api_product_subscription_id) should contain(created.api_product_subscription_id)
+      byProduct.body.extractAs[ApiProductSubscriptionsJsonV700].api_product_subscriptions.map(_.api_product_subscription_id) should contain(created.api_product_subscription_id)
 
       And("by id works with the same role")
       val byId = makeGetRequest((v7 / "management" / "api-product-subscriptions" / created.api_product_subscription_id).GET <@ (user2))
       byId.code should equal(200)
-      byId.body.extract[ApiProductSubscriptionJsonV700].api_product_subscription_id should equal(created.api_product_subscription_id)
+      byId.body.extractAs[ApiProductSubscriptionJsonV700].api_product_subscription_id should equal(created.api_product_subscription_id)
 
       And("by consumer now shows the subscription at the bank where the role is held")
       val byConsumer = makeGetRequest((v7 / "management" / "consumers" / consumerId1 / "api-product-subscriptions").GET <@ (user2))
       byConsumer.code should equal(200)
-      byConsumer.body.extract[ApiProductSubscriptionsJsonV700].api_product_subscriptions.map(_.api_product_subscription_id) should contain(created.api_product_subscription_id)
+      byConsumer.body.extractAs[ApiProductSubscriptionsJsonV700].api_product_subscriptions.map(_.api_product_subscription_id) should contain(created.api_product_subscription_id)
 
       And("the consumer's creator sees them all without any role")
       val byConsumerOwner = makeGetRequest((v7 / "management" / "consumers" / consumerId1 / "api-product-subscriptions").GET <@ (user1))
       byConsumerOwner.code should equal(200)
-      byConsumerOwner.body.extract[ApiProductSubscriptionsJsonV700].api_product_subscriptions.map(_.api_product_subscription_id) should contain(created.api_product_subscription_id)
+      byConsumerOwner.body.extractAs[ApiProductSubscriptionsJsonV700].api_product_subscriptions.map(_.api_product_subscription_id) should contain(created.api_product_subscription_id)
     }
   }
 
@@ -363,7 +364,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       grant(resourceUser2.userId, bankId, CanCreateApiProductSubscriptionAttributeAtOneBank.toString)
       val createdAttribute = makePostRequest((v7 / "management" / "api-product-subscriptions" / id / "attribute").POST <@ (user2), attributeJson)
       createdAttribute.code should equal(201)
-      val attribute = createdAttribute.body.extract[ApiProductSubscriptionAttributeResponseJsonV700]
+      val attribute = createdAttribute.body.extractAs[ApiProductSubscriptionAttributeResponseJsonV700]
       attribute.api_product_subscription_id should equal(id)
       attribute.value should equal("sub_1")
 
@@ -376,7 +377,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       And("the owner sees the attribute on their subscription without any role")
       val mine = makeGetRequest((v7 / "my" / "api-product-subscriptions" / id).GET <@ (user1))
       mine.code should equal(200)
-      mine.body.extract[ApiProductSubscriptionJsonV700].attributes.getOrElse(Nil).map(_.value) should contain("sub_1")
+      mine.body.extractAs[ApiProductSubscriptionJsonV700].attributes.getOrElse(Nil).map(_.value) should contain("sub_1")
 
       And("the attribute can be updated with the update role")
       val updateJson = write(ApiProductSubscriptionAttributeJsonV700(name = "STRIPE_SUBSCRIPTION_ID", `type` = "STRING", value = "sub_2", is_active = Some(true)))
@@ -384,7 +385,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       grant(resourceUser2.userId, bankId, CanUpdateApiProductSubscriptionAttributeAtOneBank.toString)
       val updated = makePutRequest((v7 / "management" / "api-product-subscriptions" / id / "attributes" / attribute.api_product_subscription_attribute_id).PUT <@ (user2), updateJson)
       updated.code should equal(200)
-      updated.body.extract[ApiProductSubscriptionAttributeResponseJsonV700].value should equal("sub_2")
+      updated.body.extractAs[ApiProductSubscriptionAttributeResponseJsonV700].value should equal("sub_2")
 
       And("an attribute of another subscription is not reachable through this one")
       val otherCode = newProductCode()
@@ -422,7 +423,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
     grant(resourceUser2.userId, "", CanGetRateLimits.toString)
     val response = makeGetRequest((v6 / "management" / "consumers" / consumerId / "active-rate-limits").GET <@ (user2))
     response.code should equal(200)
-    response.body.extract[ActiveRateLimitsJsonV600]
+    response.body.extractAs[ActiveRateLimitsJsonV600]
   }
 
   def scopesOf(consumerId: String): Set[(String, String)] =
@@ -455,7 +456,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       callAsUser3().code should equal(200)
 
       When("the admin activates it")
-      val activated = putStatus(id, "active", user2).body.extract[ApiProductSubscriptionJsonV700]
+      val activated = putStatus(id, "active", user2).body.extractAs[ApiProductSubscriptionJsonV700]
       Then("the consumer has the product's limits and the derived scope")
       activated.status should equal("active")
       activated.rate_limiting_id should not be None
@@ -468,7 +469,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       callAsUser3().code should equal(200)
 
       When("the admin suspends it")
-      val suspended = putStatus(id, "suspended", user2).body.extract[ApiProductSubscriptionJsonV700]
+      val suspended = putStatus(id, "suspended", user2).body.extractAs[ApiProductSubscriptionJsonV700]
       Then("the same row is now all zeros, the consumer is blocked, scopes are kept")
       suspended.rate_limiting_id should equal(activated.rate_limiting_id)
       val blockedLimits = activeLimits(consumerId3)
@@ -480,7 +481,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       scopesOf(consumerId3) should contain((bankId, CanCreateApiProduct.toString))
 
       When("the admin reinstates it")
-      val reinstated = putStatus(id, "active", user2).body.extract[ApiProductSubscriptionJsonV700]
+      val reinstated = putStatus(id, "active", user2).body.extractAs[ApiProductSubscriptionJsonV700]
       Then("the product limits are back on the same row and the consumer can call again")
       reinstated.rate_limiting_id should equal(activated.rate_limiting_id)
       activeLimits(consumerId3).active_per_second_rate_limit should equal(10L)
@@ -491,7 +492,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       grant(resourceUser2.userId, "", CanDeleteRateLimits.toString)
       makeDeleteRequest((v6 / "management" / "consumers" / consumerId3 / "consumer" / "rate-limits" / activated.rate_limiting_id.get).DELETE <@ (user2)).code should equal(204)
       activeLimits(consumerId3).considered_rate_limit_ids shouldBe empty
-      val resuspended = putStatus(id, "suspended", user2).body.extract[ApiProductSubscriptionJsonV700]
+      val resuspended = putStatus(id, "suspended", user2).body.extractAs[ApiProductSubscriptionJsonV700]
       Then("a fresh zero row is created and its id stored")
       resuspended.rate_limiting_id should not be None
       resuspended.rate_limiting_id should not equal activated.rate_limiting_id
@@ -499,7 +500,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       callAsUser3().code should equal(429)
 
       When("the admin cancels it")
-      val cancelled = putStatus(id, "cancelled", user2).body.extract[ApiProductSubscriptionJsonV700]
+      val cancelled = putStatus(id, "cancelled", user2).body.extractAs[ApiProductSubscriptionJsonV700]
       Then("the row and the derived scope are gone; the hand-granted scope survives")
       cancelled.status should equal("cancelled")
       cancelled.rate_limiting_id shouldBe None
@@ -519,7 +520,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
           per_second_call_limit = "5", per_minute_call_limit = "-1", per_hour_call_limit = "-1",
           per_day_call_limit = "-1", per_week_call_limit = "-1", per_month_call_limit = "-1")))
       manual.code should equal(201)
-      val manualId = manual.body.extract[code.api.v6_0_0.CallLimitJsonV600].rate_limiting_id
+      val manualId = manual.body.extractAs[code.api.v6_0_0.CallLimitJsonV600].rate_limiting_id
 
       When("user1 subscribes to an open product with limits 10/100 (no collection)")
       val code1 = newProductCode()
@@ -575,7 +576,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       scopesOf(consumerId) should equal(Set((bankId, CanCreateApiProduct.toString)))
 
       When("the bank admin suspends it")
-      val suspended = putStatus(active.api_product_subscription_id, "suspended", user2).body.extract[ApiProductSubscriptionJsonV700]
+      val suspended = putStatus(active.api_product_subscription_id, "suspended", user2).body.extractAs[ApiProductSubscriptionJsonV700]
       Then("no zero row is written, so the consumer is not blocked at other banks")
       suspended.status should equal("suspended")
       suspended.rate_limiting_id shouldBe None

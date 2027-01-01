@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil
@@ -64,7 +65,7 @@ class ConsumerV700Test extends V600ServerSetup {
       write(SwaggerDefinitionsJSON.createConsumerRequestJsonV510.copy(client_certificate =
         Some(s"-----BEGIN CERTIFICATE-----\n${java.util.UUID.randomUUID}\n-----END CERTIFICATE-----"))))
     response.code should equal(201)
-    val created = response.body.extract[ConsumerJsonV510]
+    val created = response.body.extractAs[ConsumerJsonV510]
     (created.consumer_id, created.consumer_key)
   }
 
@@ -81,13 +82,13 @@ class ConsumerV700Test extends V600ServerSetup {
 
       val v7 = makeGetRequest((v7_0_0_Request / "management" / "consumers" / consumerId).GET <@ (user1))
       v7.code should equal(200)
-      v7.body.extract[ConsumerDetailsJsonV700].consumer_id should equal(consumerId)
+      v7.body.extractAs[ConsumerDetailsJsonV700].consumer_id should equal(consumerId)
       fieldNames(v7.body) should not contain("consumer_key")
       v7.body.toString should not include(consumerKey)
 
       val v6 = makeGetRequest((v6_0_0_Request / "management" / "consumers" / consumerId).GET <@ (user1))
       v6.code should equal(200)
-      v6.body.extract[ConsumerJsonV600].consumer_key should equal(APIUtil.RedactedConsumerKey)
+      v6.body.extractAs[ConsumerJsonV600].consumer_key should equal(APIUtil.RedactedConsumerKey)
       v6.body.toString should not include(consumerKey)
     }
 
@@ -100,22 +101,22 @@ class ConsumerV700Test extends V600ServerSetup {
 
       val name = makePutRequest(consumerPath("name").PUT <@ (user1), write(SwaggerDefinitionsJSON.consumerNameJson))
       name.code should equal(200)
-      name.body.extract[ConsumerJsonV700].app_name should equal(SwaggerDefinitionsJSON.consumerNameJson.app_name)
+      name.body.extractAs[ConsumerJsonV700].app_name should equal(SwaggerDefinitionsJSON.consumerNameJson.app_name)
 
       val redirect = makePutRequest(consumerPath("redirect_url").PUT <@ (user1), write(SwaggerDefinitionsJSON.consumerRedirectUrlJSON))
       redirect.code should equal(200)
-      redirect.body.extract[ConsumerJsonV700].redirect_url should equal(SwaggerDefinitionsJSON.consumerRedirectUrlJSON.redirect_url)
+      redirect.body.extractAs[ConsumerJsonV700].redirect_url should equal(SwaggerDefinitionsJSON.consumerRedirectUrlJSON.redirect_url)
 
       val logo = makePutRequest(consumerPath("logo_url").PUT <@ (user1), write(SwaggerDefinitionsJSON.consumerLogoUrlJson))
       logo.code should equal(200)
-      logo.body.extract[ConsumerJsonV700].logo_url should equal(Some(SwaggerDefinitionsJSON.consumerLogoUrlJson.logo_url))
+      logo.body.extractAs[ConsumerJsonV700].logo_url should equal(Some(SwaggerDefinitionsJSON.consumerLogoUrlJson.logo_url))
 
       // a certificate of its own, since no two Consumers may share one
       val certificateJson = SwaggerDefinitionsJSON.consumerCertificateJson.copy(
         certificate = s"-----BEGIN CERTIFICATE-----\n${java.util.UUID.randomUUID}\n-----END CERTIFICATE-----")
       val certificate = makePutRequest(consumerPath("certificate").PUT <@ (user1), write(certificateJson))
       certificate.code should equal(200)
-      certificate.body.extract[ConsumerJsonV700].certificate_pem should equal(certificateJson.certificate)
+      certificate.body.extractAs[ConsumerJsonV700].certificate_pem should equal(certificateJson.certificate)
 
       List(name, redirect, logo, certificate).foreach { response =>
         fieldNames(response.body) should not contain("consumer_key")
@@ -143,7 +144,7 @@ class ConsumerV700Test extends V600ServerSetup {
       val response = makePutRequest((v5_1_0_Request / "management" / "consumers" / consumerId / "consumer" / "name").PUT <@ (user1),
         write(SwaggerDefinitionsJSON.consumerNameJson))
       response.code should equal(200)
-      response.body.extract[ConsumerJsonV510].consumer_key should equal(APIUtil.RedactedConsumerKey)
+      response.body.extractAs[ConsumerJsonV510].consumer_key should equal(APIUtil.RedactedConsumerKey)
       response.body.toString should not include(consumerKey)
     }
   }

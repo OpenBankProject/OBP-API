@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
@@ -74,7 +75,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
   private val renamedBranch = "Renamed branch"
   private val updatedValue = "updated value"
 
-  private def errorMessage(body: JValue): String = body.extract[ErrorMessage].message
+  private def errorMessage(body: JValue): String = body.extractAs[ErrorMessage].message
 
   Feature("GET /banks/BANK_ID/accounts/public (v2.0.0 publicAccountsAtOneBank)") {
     Scenario("anyone gets the public accounts of a bank, each listed with its public views only",
@@ -90,7 +91,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
 
       val response = makeGetRequest(v5_1_0_Request / "banks" / bankId / "accounts" / "public")
       response.code should equal(200)
-      val accounts = response.body.extract[BasicAccountsJSON].accounts
+      val accounts = response.body.extractAs[BasicAccountsJSON].accounts
       Then("the account is listed with that view")
       accounts.find(_.id == testAccountId1.value).map(_.views_available.map(_.id)).getOrElse(Nil) should contain(publicView.viewId.value)
       accounts.foreach { account =>
@@ -108,7 +109,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
 
       val response = makeGetRequest(request.GET <@ (user1))
       response.code should equal(200)
-      val accounts = response.body.extract[BasicAccountsJSON].accounts
+      val accounts = response.body.extractAs[BasicAccountsJSON].accounts
       accounts.map(_.id) should contain(testAccountId1.value)
       accounts.foreach(_.views_available.foreach(_.is_public should equal(false)))
     }
@@ -133,14 +134,14 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       val created = makePostRequest((v5_1_0_Request / "banks" / bankId / "branches").POST <@ (user1),
         write(branchBody("BRANCH_V510_TEST")))
       created.code should equal(201)
-      created.body.extract[BranchJsonV300].id should equal("BRANCH_V510_TEST")
-      created.body.extract[BranchJsonV300].name should equal(SwaggerDefinitionsJSON.branchJsonV300.name)
+      created.body.extractAs[BranchJsonV300].id should equal("BRANCH_V510_TEST")
+      created.body.extractAs[BranchJsonV300].name should equal(SwaggerDefinitionsJSON.branchJsonV300.name)
 
       val branchRequest = v5_1_0_Request / "banks" / bankId / "branches" / "BRANCH_V510_TEST"
       val read = makeGetRequest(branchRequest.GET <@ (user1))
       read.code should equal(200)
-      read.body.extract[BranchJsonV300].bank_id should equal(bankId)
-      read.body.extract[BranchJsonV300].id should equal("BRANCH_V510_TEST")
+      read.body.extractAs[BranchJsonV300].bank_id should equal(bankId)
+      read.body.extractAs[BranchJsonV300].id should equal("BRANCH_V510_TEST")
 
       val missing = makeGetRequest((v5_1_0_Request / "banks" / bankId / "branches" / "NO_SUCH_BRANCH").GET <@ (user1))
       missing.code should equal(400)
@@ -154,8 +155,8 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canUpdateBranch.toString)
       val updated = makePutRequest(branchRequest.PUT <@ (user1), write(updateBody))
       updated.code should equal(201)
-      updated.body.extract[BranchJsonV300].name should equal(renamedBranch)
-      makeGetRequest(branchRequest.GET <@ (user1)).body.extract[BranchJsonV300].name should equal(renamedBranch)
+      updated.body.extractAs[BranchJsonV300].name should equal(renamedBranch)
+      makeGetRequest(branchRequest.GET <@ (user1)).body.extractAs[BranchJsonV300].name should equal(renamedBranch)
     }
   }
 
@@ -171,7 +172,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canGetConfig.toString)
       val response = makeGetRequest(request.GET <@ (user1))
       response.code should equal(200)
-      (response.body \ "default_bank_id").extract[String] should not be empty
+      (response.body \ "default_bank_id").extractAs[String] should not be empty
     }
   }
 
@@ -192,7 +193,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canDisableConsumers.toString)
       val disabled = makePutRequest(request.PUT <@ (user1), write(PutEnabledJSON(false)))
       disabled.code should equal(200)
-      disabled.body.extract[PutEnabledJSON].enabled should equal(false)
+      disabled.body.extractAs[PutEnabledJSON].enabled should equal(false)
       isActive(target.consumerId) should equal(false)
 
       Then("enabling needs its own role")
@@ -201,7 +202,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canEnableConsumers.toString)
       val enabled = makePutRequest(request.PUT <@ (user1), write(PutEnabledJSON(true)))
       enabled.code should equal(200)
-      enabled.body.extract[PutEnabledJSON].enabled should equal(true)
+      enabled.body.extractAs[PutEnabledJSON].enabled should equal(true)
       isActive(target.consumerId) should equal(true)
     }
   }
@@ -222,7 +223,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser2.userId, ApiRole.canGetCustomersAtOneBank.toString)
       val filtered = makeGetRequest(request.GET <@ (user1) <<? List(("role", ApiRole.canGetCustomersAtOneBank.toString)))
       filtered.code should equal(200)
-      val entitlements = filtered.body.extract[EntitlementJSonsV310].list
+      val entitlements = filtered.body.extractAs[EntitlementJSonsV310].list
       entitlements should not be empty
       entitlements.foreach(_.role_name should equal(ApiRole.canGetCustomersAtOneBank.toString))
       entitlements.map(_.user_id) should contain(resourceUser2.userId)
@@ -262,7 +263,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       val created = makePostRequest(
         (v5_1_0_Request / "banks" / bankId / "products" / productCode / "attribute").POST <@ (user1), write(attributeJson))
       created.code should equal(201)
-      val createdAttribute = created.body.extract[ProductAttributeResponseJsonV400]
+      val createdAttribute = created.body.extractAs[ProductAttributeResponseJsonV400]
       createdAttribute.bank_id should equal(bankId)
       createdAttribute.product_code should equal(productCode)
       createdAttribute.name should equal(attributeJson.name)
@@ -275,7 +276,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canGetProductAttribute.toString)
       val read = makeGetRequest(attributeRequest.GET <@ (user1))
       read.code should equal(200)
-      read.body.extract[ProductAttributeResponseJsonV400] should equal(createdAttribute)
+      read.body.extractAs[ProductAttributeResponseJsonV400] should equal(createdAttribute)
 
       val updatedJson = attributeJson.copy(value = updatedValue)
       val updateWithoutRole = makePutRequest(attributeRequest.PUT <@ (user1), write(updatedJson))
@@ -283,8 +284,8 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canUpdateProductAttribute.toString)
       val updated = makePutRequest(attributeRequest.PUT <@ (user1), write(updatedJson))
       updated.code should equal(200)
-      updated.body.extract[ProductAttributeResponseJsonV400].value should equal(updatedValue)
-      makeGetRequest(attributeRequest.GET <@ (user1)).body.extract[ProductAttributeResponseJsonV400].value should equal(updatedValue)
+      updated.body.extractAs[ProductAttributeResponseJsonV400].value should equal(updatedValue)
+      makeGetRequest(attributeRequest.GET <@ (user1)).body.extractAs[ProductAttributeResponseJsonV400].value should equal(updatedValue)
     }
   }
 
@@ -304,7 +305,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       holder.code should equal(200)
       val account = makeGetRequest((v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "owner" / "account").GET <@ (user1))
       account.code should equal(200)
-      (account.body \ "label").extract[String] should equal("Label set through v5.1.0")
+      (account.body \ "label").extractAs[String] should equal("Label set through v5.1.0")
     }
   }
 }

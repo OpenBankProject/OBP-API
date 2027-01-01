@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetWaitingForGodot
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, UserHasMissingRoles}
@@ -43,9 +44,9 @@ class WaitingForGodotTest extends V510ServerSetup {
 
   private def waitingForGodot(sleep: String) = (v5_1_0_Request / "waiting-for-godot").GET <<? List("sleep" -> sleep)
 
-  private def sleepReported(response: APIResponse): Long = (response.body \ "sleep_in_milliseconds").extract[Long]
+  private def sleepReported(response: APIResponse): Long = (response.body \ "sleep_in_milliseconds").extractAs[Long]
 
-  private def messageOf(response: APIResponse): String = (response.body \ "message").extractOpt[String].getOrElse("")
+  private def messageOf(response: APIResponse): String = (response.body \ "message").extractOptAs[String].getOrElse("")
 
   private def grantRoleToUser1(): Unit =
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetWaitingForGodot.toString)

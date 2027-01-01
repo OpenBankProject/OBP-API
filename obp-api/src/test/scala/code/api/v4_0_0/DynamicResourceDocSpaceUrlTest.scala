@@ -1,5 +1,6 @@
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.DynamicData.DynamicDataProvider
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.dynamic.endpoint.helper.DynamicEndpoints
@@ -87,13 +88,13 @@ class DynamicResourceDocSpaceUrlTest extends V400ServerSetup {
       And("the URL without a space no longer says which, so it is refused, naming both spaces")
       val ambiguous = makeGetRequest(withoutSpace <@ (user1))
       ambiguous.code should equal(409)
-      ambiguous.body.extract[ErrorMessage].message shouldBe s"$DynamicResourceDocUrlAmbiguous${List("SYS", bankA).sorted.mkString(", ")}."
+      ambiguous.body.extractAs[ErrorMessage].message shouldBe s"$DynamicResourceDocUrlAmbiguous${List("SYS", bankA).sorted.mkString(", ")}."
 
       When("bank B gets one too")
       queryDoc(Some(bankB))
       names(makeGetRequest(underSpace(bankB) <@ (user1))) shouldBe List(JString("bank B"))
       names(makeGetRequest(underSpace(bankA) <@ (user1))) shouldBe List(JString("bank A"))
-      makeGetRequest(withoutSpace <@ (user1)).body.extract[ErrorMessage].message shouldBe
+      makeGetRequest(withoutSpace <@ (user1)).body.extractAs[ErrorMessage].message shouldBe
         s"$DynamicResourceDocUrlAmbiguous${List("SYS", bankA, bankB).sorted.mkString(", ")}."
     }
 

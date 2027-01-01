@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
@@ -67,7 +68,7 @@ class GetUsersTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response.code should equal(401)
       And("The error message should say the user is not logged in")
-      response.body.extract[ErrorMessage].message should include("OBP-20001")
+      response.body.extractAs[ErrorMessage].message should include("OBP-20001")
     }
 
     Scenario("Authenticated user without CanGetAnyUser role should fail with 403", ApiEndpoint, VersionOfApi) {
@@ -78,7 +79,7 @@ class GetUsersTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403")
       response.code should equal(403)
       And("The error message should indicate missing role")
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetAnyUser)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetAnyUser)
     }
 
     Scenario("sort_by not in global whitelist returns 400 OBP-10042", ApiEndpoint, VersionOfApi) {
@@ -94,7 +95,7 @@ class GetUsersTest extends V600ServerSetup with DefaultUsers {
       response.code should equal(400)
       // The framework wraps the Failure in OBP-10016 (InvalidFilterParameterFormat);
       // assert the inner code is present rather than that it starts the string.
-      response.body.extract[ErrorMessage].message should include("OBP-10042")
+      response.body.extractAs[ErrorMessage].message should include("OBP-10042")
     }
 
     Scenario("sort_by in global whitelist but not allowed for /users returns 400 OBP-10043", ApiEndpoint, VersionOfApi) {
@@ -108,7 +109,7 @@ class GetUsersTest extends V600ServerSetup with DefaultUsers {
 
       Then("We should get a 400 with the per-endpoint error code")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith("OBP-10043")
+      response.body.extractAs[ErrorMessage].message should startWith("OBP-10043")
     }
 
     Scenario("invalid sort_direction returns 400 OBP-10023", ApiEndpoint, VersionOfApi) {
@@ -123,7 +124,7 @@ class GetUsersTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 400 with the sort-direction error code")
       response.code should equal(400)
       // Wrapped by OBP-10016 (InvalidFilterParameterFormat).
-      response.body.extract[ErrorMessage].message should include("OBP-10023")
+      response.body.extractAs[ErrorMessage].message should include("OBP-10023")
     }
 
     Scenario("each sort_by value in the per-endpoint whitelist is accepted by validation", ApiEndpoint, VersionOfApi) {
@@ -168,7 +169,7 @@ class GetUsersTest extends V600ServerSetup with DefaultUsers {
       response.code should equal(200)
       val users = (response.body \ "users").children
       users.size should equal(1)
-      (users.head \ "user_id").extract[String] should equal(resourceUser1.userId)
+      (users.head \ "user_id").extractAs[String] should equal(resourceUser1.userId)
     }
 
     Scenario("username + email narrowing (both match same user) returns 1 row", ApiEndpoint, VersionOfApi) {
@@ -189,7 +190,7 @@ class GetUsersTest extends V600ServerSetup with DefaultUsers {
       response.code should equal(200)
       val users = (response.body \ "users").children
       users.size should equal(1)
-      (users.head \ "user_id").extract[String] should equal(resourceUser1.userId)
+      (users.head \ "user_id").extractAs[String] should equal(resourceUser1.userId)
     }
 
     Scenario("email that matches no user returns 200 with empty list, not 404", ApiEndpoint, VersionOfApi) {
@@ -230,7 +231,7 @@ class GetUsersTest extends V600ServerSetup with DefaultUsers {
 
       Then("We should get a 200 and both users, in ascending user_id order")
       response.code should equal(200)
-      val returned = (response.body \ "users").children.map(u => (u \ "user_id").extract[String])
+      val returned = (response.body \ "users").children.map(u => (u \ "user_id").extractAs[String])
       returned should contain allOf (resourceUser1.userId, resourceUser2.userId)
       returned should equal(returned.sorted)
     }
@@ -255,7 +256,7 @@ class GetUsersTest extends V600ServerSetup with DefaultUsers {
       response.code should equal(200)
       val users = (response.body \ "users").children
       users.size should equal(1)
-      (users.head \ "user_id").extract[String] should equal(resourceUser1.userId)
+      (users.head \ "user_id").extractAs[String] should equal(resourceUser1.userId)
     }
 
     Scenario("sort_direction desc inverts the order compared to asc", ApiEndpoint, VersionOfApi) {
@@ -274,8 +275,8 @@ class GetUsersTest extends V600ServerSetup with DefaultUsers {
         Then("Both succeed and the two orderings are reverses of each other")
         asc.code should equal(200)
         desc.code should equal(200)
-        val ascIds = (asc.body \ "users").children.map(u => (u \ "user_id").extract[String])
-        val descIds = (desc.body \ "users").children.map(u => (u \ "user_id").extract[String])
+        val ascIds = (asc.body \ "users").children.map(u => (u \ "user_id").extractAs[String])
+        val descIds = (desc.body \ "users").children.map(u => (u \ "user_id").extractAs[String])
         ascIds should not be empty
         descIds should equal(ascIds.reverse)
       } finally {

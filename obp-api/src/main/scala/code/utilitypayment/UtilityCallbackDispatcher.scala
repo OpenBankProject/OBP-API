@@ -86,7 +86,7 @@ object UtilityCallbackDispatcher extends MdcLoggable {
     }
 
   private def post(callbackId: String, callbackUrl: String, payload: String): Unit = {
-    val body = RequestBody.create(jsonType, payload)
+    val body = RequestBody.create(payload, jsonType)
     val request = new Request.Builder().url(callbackUrl).post(body).build()
     try {
       client.newCall(request).enqueue(new Callback() {

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.SYSTEM_OWNER_VIEW_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.{AdapterUnknownError, BankAccountNotFound, BankNotFound, UserNoPermissionAccessView}
@@ -50,7 +51,7 @@ class PathLookupErrorsTest extends V510ServerSetup {
   private val bankId = testBankId1.value
   private val accountId = testAccountId1.value
 
-  private def messageOf(body: JValue): String = (body \ "message").extract[String]
+  private def messageOf(body: JValue): String = (body \ "message").extractAs[String]
 
   Feature("A bank, account or view in the path that cannot be found") {
 

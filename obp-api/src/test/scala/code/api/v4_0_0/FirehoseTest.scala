@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.{PARAM_LOCALE, PARAM_TIMESTAMP}
 import scala.concurrent.Await
 import org.json4s.jvalue2extractable
@@ -63,7 +64,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      response.body.extract[ModeratedFirehoseAccountsJsonV400]
+      response.body.extractAs[ModeratedFirehoseAccountsJsonV400]
     }
     Scenario("We will call the endpoint with user credentials, props alias", VersionOfApi, ApiEndpoint1) {
       setPropsValues("allow_firehose_views" -> "true")
@@ -73,7 +74,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      response.body.extract[ModeratedFirehoseAccountsJsonV400]
+      response.body.extractAs[ModeratedFirehoseAccountsJsonV400]
     }
 
     Scenario("We will call the endpoint missing role", VersionOfApi, ApiEndpoint1) {
@@ -104,7 +105,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      val accounts = response.body.extract[ModeratedFirehoseAccountsJsonV400]
+      val accounts = response.body.extractAs[ModeratedFirehoseAccountsJsonV400]
       accounts.accounts.length > (0) shouldBe(true)
       
       {
@@ -112,7 +113,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
         val response = makeGetRequest(request)
         Then("We should get a 200 and check the response body")
         response.code should equal(200)
-        val accounts = response.body.extract[ModeratedFirehoseAccountsJsonV400]
+        val accounts = response.body.extractAs[ModeratedFirehoseAccountsJsonV400]
         accounts.accounts.length shouldBe (0)
       }
 
@@ -121,7 +122,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
         val response = makeGetRequest(request)
         Then("We should get a 200 and check the response body")
         response.code should equal(200)
-        val accounts = response.body.extract[ModeratedFirehoseAccountsJsonV400]
+        val accounts = response.body.extractAs[ModeratedFirehoseAccountsJsonV400]
         accounts.accounts.length > (0) shouldBe (true)
       }
 
@@ -130,7 +131,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
         val response = makeGetRequest(request)
         Then("We should get a 200 and check the response body")
         response.code should equal(200)
-        val accounts = response.body.extract[ModeratedFirehoseAccountsJsonV400]
+        val accounts = response.body.extractAs[ModeratedFirehoseAccountsJsonV400]
         accounts.accounts.length > (0) shouldBe (true)
       }
     }
@@ -147,7 +148,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      val responseAccounts =response.body.extract[FastFirehoseAccountsJsonV400].accounts
+      val responseAccounts =response.body.extractAs[FastFirehoseAccountsJsonV400].accounts
 
       {
         val params = ("limit", "2") ::("offset", "0"):: Nil
@@ -155,7 +156,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
         val response = makeGetRequest(request, params)
         Then("We should get a 200 and check the response body")
         response.code should equal(200)
-        val accounts = response.body.extract[FastFirehoseAccountsJsonV400].accounts
+        val accounts = response.body.extractAs[FastFirehoseAccountsJsonV400].accounts
         accounts.length shouldBe (2)
       }
 
@@ -165,7 +166,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
         val response = makeGetRequest(request)
         Then("We should get a 200 and check the response body")
         response.code should equal(200)
-        val accounts = response.body.extract[FastFirehoseAccountsJsonV400].accounts
+        val accounts = response.body.extractAs[FastFirehoseAccountsJsonV400].accounts
         accounts.length shouldBe (1)
         accounts.head shouldBe(responseAccounts.head)
       }
@@ -176,7 +177,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
         val response = makeGetRequest(request)
         Then("We should get a 200 and check the response body")
         response.code should equal(200)
-        val accounts = response.body.extract[FastFirehoseAccountsJsonV400].accounts
+        val accounts = response.body.extractAs[FastFirehoseAccountsJsonV400].accounts
         accounts.length shouldBe (1)
         accounts.head shouldBe(responseAccounts(1))
       }
@@ -199,7 +200,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200 and only the first bank's attribute")
       response.code should equal(200)
-      val account = response.body.extract[FastFirehoseAccountsJsonV400].accounts
+      val account = response.body.extractAs[FastFirehoseAccountsJsonV400].accounts
         .find(_.id == testAccountId0.value).getOrElse(fail(s"Expected ${testAccountId0.value}"))
       account.account_attributes.map(_.value) should contain(ownValue)
       account.account_attributes.map(_.value) should not contain otherValue

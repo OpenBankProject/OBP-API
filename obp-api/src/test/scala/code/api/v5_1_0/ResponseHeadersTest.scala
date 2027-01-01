@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import java.util.Date
 
@@ -97,7 +98,7 @@ class ResponseHeadersTest extends V510ServerSetup with DefaultUsers {
         phone = "12345")))
       Then("We should get a 201")
       responseCreate.code should equal(201)
-      val atmId = responseCreate.body.extract[AtmJsonV510].id.getOrElse("")
+      val atmId = responseCreate.body.extractAs[AtmJsonV510].id.getOrElse("")
 
       val ETag2 = getETagHeader(getAtms())
 

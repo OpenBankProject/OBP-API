@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
@@ -64,7 +65,7 @@ class WebUiPropsTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(rightEntity))
       Then("We should get a 201")
       response510.code should equal(201)
-      val customerJson = response510.body.extract[WebUiPropsCommons]
+      val customerJson = response510.body.extractAs[WebUiPropsCommons]
       
       val requestGet510 = (v5_1_0_Request / "webui-props").GET
       val responseGet510 = makeGetRequest(requestGet510)

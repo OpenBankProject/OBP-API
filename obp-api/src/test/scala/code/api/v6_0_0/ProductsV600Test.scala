@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.AuthenticatedUserIsRequired
@@ -57,7 +58,7 @@ class ProductsV600Test extends V600ServerSetup with DefaultUsers {
         Then("We should get a 401")
         response.code should equal(401)
         And("error should be " + AuthenticatedUserIsRequired)
-        response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
       }
     }
 

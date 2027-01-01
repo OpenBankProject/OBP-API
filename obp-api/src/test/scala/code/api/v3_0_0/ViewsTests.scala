@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant._
 import _root_.org.json4s.native.Serialization.write
@@ -89,7 +90,7 @@ class ViewsTests extends V300ServerSetup {
   }
   //This is a helper method, used to prepare the test parameters
   def randomAccountPermission(bankId : String, accountId : String) : PermissionJSON = {
-    val persmissionsInfo = getAccountPermissions(bankId, accountId, user1).body.extract[PermissionsJSON]
+    val persmissionsInfo = getAccountPermissions(bankId, accountId, user1).body.extractAs[PermissionsJSON]
     val randomPermission = nextInt(persmissionsInfo.permissions.size)
     persmissionsInfo.permissions(randomPermission)
   }
@@ -170,7 +171,7 @@ class ViewsTests extends V300ServerSetup {
       val reply = postView(bankId, bankAccountId, postViewBody, loginedUser)
       Then("we should get a 201 code")
       reply.code should equal (201)
-      reply.body.extract[ViewJsonV300]
+      reply.body.extractAs[ViewJsonV300]
       And("we should get a new view")
       customViewCount should equal (viewsBefore + 1)
     }
@@ -184,7 +185,7 @@ class ViewsTests extends V300ServerSetup {
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("no views") {
@@ -196,7 +197,7 @@ class ViewsTests extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("no existing account") {
@@ -207,7 +208,7 @@ class ViewsTests extends V300ServerSetup {
       Then("we should get a 404 code")
       reply.code should equal (404)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("view already exists") {
@@ -220,7 +221,7 @@ class ViewsTests extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   
     Scenario("can not create the System View") {
@@ -232,7 +233,7 @@ class ViewsTests extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -271,7 +272,7 @@ class ViewsTests extends V300ServerSetup {
       val bankAccountId = randomPrivateAccountId(bankId)
       val creationReply = postView(bankId, bankAccountId, postBodyViewJson, user1)
       creationReply.code should equal (201)
-      val createdView : ViewJsonV300 = creationReply.body.extract[ViewJsonV300]
+      val createdView : ViewJsonV300 = creationReply.body.extractAs[ViewJsonV300]
       createdView.can_see_images should equal(true)
       createdView.can_delete_comment should equal(true)
       createdView.can_delete_physical_location should equal(true)
@@ -284,7 +285,7 @@ class ViewsTests extends V300ServerSetup {
       val reply = putView(bankId, bankAccountId, createdView.id, viewUpdateJson(createdView), user1)
       Then("We should get back the updated view")
       reply.code should equal (200)
-      val updatedView = reply.body.extract[ViewJsonV300]
+      val updatedView = reply.body.extractAs[ViewJsonV300]
       updatedView.can_see_images should equal(true)
       updatedView.can_delete_comment should equal(true)
       updatedView.can_delete_physical_location should equal(false)
@@ -314,7 +315,7 @@ class ViewsTests extends V300ServerSetup {
       val bankAccountId = randomPrivateAccountId(bankId)
       val creationReply = postView(bankId, bankAccountId, postBodyViewJson, user1)
       creationReply.code should equal (201)
-      val createdView : ViewJsonV300 = creationReply.body.extract[ViewJsonV300]
+      val createdView : ViewJsonV300 = creationReply.body.extractAs[ViewJsonV300]
 
       When("we don't use an access token")
       val reply = putView(bankId, bankAccountId, createdView.id, viewUpdateJson(createdView), None)
@@ -322,7 +323,7 @@ class ViewsTests extends V300ServerSetup {
       reply.code should equal(401)
 
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update a view on a bank account due to insufficient privileges") {
@@ -331,7 +332,7 @@ class ViewsTests extends V300ServerSetup {
       val bankAccountId = randomPrivateAccountId(bankId)
       val creationReply = postView(bankId, bankAccountId, postBodyViewJson, user1)
       creationReply.code should equal (201)
-      val createdView : ViewJsonV300 = creationReply.body.extract[ViewJsonV300]
+      val createdView : ViewJsonV300 = creationReply.body.extractAs[ViewJsonV300]
 
       When("we try to update a view without having sufficient privileges to do so")
       val reply = putView(bankId, bankAccountId, createdView.id, viewUpdateJson(createdView), user3)
@@ -339,7 +340,7 @@ class ViewsTests extends V300ServerSetup {
       reply.code should equal(400)
 
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     // the view may only get actions the caller already has on one of their views of the account
@@ -349,14 +350,14 @@ class ViewsTests extends V300ServerSetup {
       val bankAccountId = randomPrivateAccountId(bankId)
       val creationReply = postView(bankId, bankAccountId, postBodyViewJson, user1)
       creationReply.code should equal (201)
-      val createdView : ViewJsonV300 = creationReply.body.extract[ViewJsonV300]
+      val createdView : ViewJsonV300 = creationReply.body.extractAs[ViewJsonV300]
 
       When("we ask for an action that no view of the caller has")
       val reply = putView(bankId, bankAccountId, createdView.id,
         viewUpdateJson(createdView).copy(allowed_actions = allowedActions :+ "can_do_what_no_view_of_the_caller_can"), user1)
       Then("we should get a 403 and the SourceViewHasLessPermission message")
       reply.code should equal (403)
-      reply.body.extract[ErrorMessage].message should startWith (code.api.util.ErrorMessages.SourceViewHasLessPermission)
+      reply.body.extractAs[ErrorMessage].message should startWith (code.api.util.ErrorMessages.SourceViewHasLessPermission)
     }
 
     Scenario("we can not update a System view on a bank account") {
@@ -377,7 +378,7 @@ class ViewsTests extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
   
@@ -396,7 +397,7 @@ class ViewsTests extends V300ServerSetup {
       )
       Then("We should get back the updated view")
       reply.code should equal(200)
-      val response = reply.body.extract[ViewsJsonV300]
+      val response = reply.body.extractAs[ViewsJsonV300]
       response.views.length should not equal (0)
 
       //Note: as to new system view stuff, now the default account should both have some system view accesses and custom view accesses.

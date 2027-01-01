@@ -1,5 +1,6 @@
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
@@ -34,7 +35,7 @@ class GetBanksAttributesTest extends V600ServerSetup with DefaultUsers {
 
       Then("the bank carries the active attribute only")
       response.code should equal(200)
-      val bank = response.body.extract[BanksJsonV600].banks.find(_.bank_id == bankId).get
+      val bank = response.body.extractAs[BanksJsonV600].banks.find(_.bank_id == bankId).get
       val attributes = bank.attributes.getOrElse(Nil)
       attributes.exists(a => a.name == "OPEN_CORRIDOR_PARTICIPANT" && a.value == "true") shouldBe true
       attributes.exists(_.name == "INACTIVE_MARKER") shouldBe false

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -65,7 +66,7 @@ class UserInvitationApiTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postJson))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access") {
@@ -76,7 +77,7 @@ class UserInvitationApiTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postJson))
       Then("error should be " + UserHasMissingRoles + CanCreateUserInvitation)
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanCreateUserInvitation)
+      response400.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanCreateUserInvitation)
     }
   }
   Feature(s"test $ApiEndpoint1 and $ApiEndpoint4 version $VersionOfApi - Successful response") {
@@ -89,7 +90,7 @@ class UserInvitationApiTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postJson))
       Then("We get successful response")
       response400.code should equal(201)
-      val userInvitation = response400.body.extract[UserInvitationJsonV400]
+      val userInvitation = response400.body.extractAs[UserInvitationJsonV400]
 
       When("We add required entitlement for getting invitations")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.CanGetUserInvitation.toString)
@@ -98,7 +99,7 @@ class UserInvitationApiTest extends V400ServerSetup {
       val response = makeGetRequest(request)
       Then("We get successful response")
       response.code should equal(200)
-      val userInvitations = response.body.extract[UserInvitationsJsonV400]
+      val userInvitations = response.body.extractAs[UserInvitationsJsonV400]
       userInvitations.user_invitations.exists(i => i.email == userInvitation.email) should equal(true)
     }
   }
@@ -112,7 +113,7 @@ class UserInvitationApiTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postJson))
       Then("error should be " + CannotGetUserInvitation)
       response400.code should equal(404)
-      response400.body.extract[ErrorMessage].message should be(CannotGetUserInvitation)
+      response400.body.extractAs[ErrorMessage].message should be(CannotGetUserInvitation)
     }
   }
 
@@ -123,7 +124,7 @@ class UserInvitationApiTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint3 version $VersionOfApi - Authorized access") {
@@ -133,7 +134,7 @@ class UserInvitationApiTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("error should be " + UserHasMissingRoles + CanGetUserInvitation)
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetUserInvitation)
+      response400.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetUserInvitation)
     }
   }
 
@@ -144,7 +145,7 @@ class UserInvitationApiTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint4 version $VersionOfApi - Authorized access") {
@@ -154,7 +155,7 @@ class UserInvitationApiTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("error should be " + UserHasMissingRoles + CanGetUserInvitation)
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetUserInvitation)
+      response400.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetUserInvitation)
     }
   }
   

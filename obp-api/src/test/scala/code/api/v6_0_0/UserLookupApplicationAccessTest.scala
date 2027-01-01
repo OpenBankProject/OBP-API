@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetAnyUser
@@ -74,7 +75,7 @@ class UserLookupApplicationAccessTest extends V600ServerSetup {
         withClue(name) {
           val response = makeGetRequest(request() <@ (application2))
           response.code should equal(403)
-          response.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+          response.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
         }
       }
     }
@@ -91,7 +92,7 @@ class UserLookupApplicationAccessTest extends V600ServerSetup {
             withClue(name) {
               val response = makeGetRequest(request() <@ (notMarked))
               response.code should equal(403)
-              response.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+              response.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
             }
           }
         } finally ensurePlatformApp(testConsumer2)
@@ -104,7 +105,7 @@ class UserLookupApplicationAccessTest extends V600ServerSetup {
           withClue(name) {
             val response = makeGetRequest(request() <@ (user2))
             response.code should equal(403)
-            response.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+            response.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
           }
         }
       }

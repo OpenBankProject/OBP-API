@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.messageoutbox
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.actorsystem.ObpActorSystem
 import code.api.util.CommonsEmailWrapper
 import code.bankconnectors.opencorridor.OpenCorridorPublisher
@@ -131,10 +132,10 @@ object MessageOutboxRelay extends MdcLoggable {
 
   def start(intervalSeconds: Long): Unit = {
     implicit val executor = ObpActorSystem.localActorSystem.dispatcher
-    ObpActorSystem.localActorSystem.scheduler.schedule(
+    ObpActorSystem.localActorSystem.scheduler.scheduleAtFixedRate(
       initialDelay = scala.concurrent.duration.Duration(intervalSeconds, TimeUnit.SECONDS),
-      interval = scala.concurrent.duration.Duration(intervalSeconds, TimeUnit.SECONDS),
-      runnable = new Runnable {
+      interval = scala.concurrent.duration.Duration(intervalSeconds, TimeUnit.SECONDS)
+    )(new Runnable {
         def run(): Unit =
           if (passRunning.compareAndSet(false, true)) {
             try relayOnePass()
@@ -219,7 +220,7 @@ object MessageOutboxRelay extends MdcLoggable {
         if (errorCode.isEmpty) {
           val settlementStatus =
             if (row.operationName == "obp_settlement_instruction")
-              (reply.data \ "status").extractOpt[String].getOrElse("")
+              (reply.data \ "status").extractOptAs[String].getOrElse("")
             else ""
           if (row.operationName == "obp_settlement_instruction" && settlementStatus != "FINAL") {
             // Broadcast but not final — keep polling by redelivery (§4.4).

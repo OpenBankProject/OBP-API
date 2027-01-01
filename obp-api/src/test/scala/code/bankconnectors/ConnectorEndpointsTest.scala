@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.canGetConnectorEndpoint
 import code.api.util.ErrorMessages.{AdapterUnknownError, AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidUri, NotImplemented, UserHasMissingRoles}
@@ -69,7 +70,7 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
   private def callAsUser1(methodName: String, body: String): APIResponse =
     makePostRequest((baseRequest / "connector" / methodName).POST <@ user1, body)
 
-  private def message(response: APIResponse): String = response.body.extract[ErrorMessage].message
+  private def message(response: APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   Feature("POST /connector/METHOD_NAME") {
 

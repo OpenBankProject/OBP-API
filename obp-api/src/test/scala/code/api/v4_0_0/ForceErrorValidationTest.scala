@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
@@ -88,7 +89,7 @@ class ForceErrorValidationTest extends V400ServerSetup with PropsReset {
 
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("We will call the endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
@@ -99,7 +100,7 @@ class ForceErrorValidationTest extends V400ServerSetup with PropsReset {
       response310.code should equal(403)
       val errorMsg = UserHasMissingRoles + canCreateCustomer + " or " + canCreateCustomerAtAnyBank
       And("error should be " + errorMsg)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains(UserHasMissingRoles) should be (true)
       errorMessage contains(canCreateCustomer.toString()) should be (true)
       errorMessage contains(canCreateCustomerAtAnyBank.toString()) should be (true)
@@ -117,7 +118,7 @@ class ForceErrorValidationTest extends V400ServerSetup with PropsReset {
 
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario(s"We will call the dynamic entity endpoint without authentication", VersionOfApi) {
@@ -129,7 +130,7 @@ class ForceErrorValidationTest extends V400ServerSetup with PropsReset {
 
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("We will call the endpoint dynamic endpoints without authentication", VersionOfApi) {
@@ -141,7 +142,7 @@ class ForceErrorValidationTest extends V400ServerSetup with PropsReset {
 
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 

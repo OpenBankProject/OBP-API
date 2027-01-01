@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.{CanGetEntitlementRequestsAtAnyBank}
@@ -145,7 +146,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val response300 = makePostRequest(request300, postJson)
       Then("We should get a 201 and correct response json format")
       response300.code should equal(201)
-      val result = response300.body.extract[EntitlementRequestJSON]
+      val result = response300.body.extractAs[EntitlementRequestJSON]
       result.bank_id should be (testBankId1.value)
     }
 
@@ -172,14 +173,14 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val response300 = makePostRequest(request300, postJson)
       Then("We should get a 201 and correct response json format")
       response300.code should equal(201)
-      val result = response300.body.extract[EntitlementRequestJSON]
+      val result = response300.body.extractAs[EntitlementRequestJSON]
       result.bank_id should be (testBankId1.value)
       
       val postJson2 = s"""{"bank_id":"", "role_name":"CanGetSystemLevelEndpointTag"}"""
       val response2rd300 = makePostRequest(request300, postJson2)
       Then("We should get a 201 and correct response json format")
       response2rd300.code should equal(201)
-      val result2rd = response2rd300.body.extract[EntitlementRequestJSON]
+      val result2rd = response2rd300.body.extractAs[EntitlementRequestJSON]
       result2rd.bank_id should be ("")
 
 
@@ -199,7 +200,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val responseGetMyUserALl = makeGetRequest(getMyUserALl)
       Then("We should get a 200 and correct response json format")
       responseGetMyUserALl.code should equal(200)
-      val resultGetMyUserALl = responseGetMyUserALl.body.extract[EntitlementRequestsJSON]
+      val resultGetMyUserALl = responseGetMyUserALl.body.extractAs[EntitlementRequestsJSON]
       resultGetMyUserALl.entitlement_requests.length should be (2)
       
       {
@@ -208,21 +209,21 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
         val responseGetAll300 = makeGetRequest(getALl)
         Then("We should get a 200 and correct response json format")
         responseGetAll300.code should equal(200)
-        val resultGetAll = responseGetAll300.body.extract[EntitlementRequestsJSON]
+        val resultGetAll = responseGetAll300.body.extractAs[EntitlementRequestsJSON]
         resultGetAll.entitlement_requests.length should be (2)
 
         val getOneUserALl = (v3_0Request /"users"/resourceUser1.userId/ "entitlement-requests").GET <@(user1)
         val responseGetOneUserALl = makeGetRequest(getOneUserALl)
         Then("We should get a 200 and correct response json format")
         responseGetOneUserALl.code should equal(200)
-        val resultGetOneUserALl = responseGetOneUserALl.body.extract[EntitlementRequestsJSON]
+        val resultGetOneUserALl = responseGetOneUserALl.body.extractAs[EntitlementRequestsJSON]
         resultGetOneUserALl.entitlement_requests.length should be (2)
 
         val getMyUserALl = (v3_0Request /"my"/ "entitlement-requests").GET <@(user1)
         val responseGetMyUserALl = makeGetRequest(getMyUserALl)
         Then("We should get a 200 and correct response json format")
         responseGetMyUserALl.code should equal(200)
-        val resultGetMyUserALl = responseGetMyUserALl.body.extract[EntitlementRequestsJSON]
+        val resultGetMyUserALl = responseGetMyUserALl.body.extractAs[EntitlementRequestsJSON]
         resultGetMyUserALl.entitlement_requests.length should be (2)
       }
      
@@ -236,7 +237,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val response300 = makePostRequest(request300, postJson)
       Then("We should get a 201 and correct response json format")
       response300.code should equal(201)
-      val result = response300.body.extract[EntitlementRequestJSON]
+      val result = response300.body.extractAs[EntitlementRequestJSON]
       result.bank_id should be (testBankId1.value)
       
       val entitlementRequestId = result.entitlement_request_id
@@ -257,7 +258,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val response300 = makePostRequest(request300, postJson)
       Then("We should get a 201 and correct response json format")
       response300.code should equal(201)
-      val result = response300.body.extract[EntitlementRequestJSON]
+      val result = response300.body.extractAs[EntitlementRequestJSON]
       result.bank_id should be (testBankId1.value)
 
       {
@@ -265,7 +266,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
         val responseGetMyUserALl = makeGetRequest(getMyUserALl)
         Then("We should get a 200 and correct response json format")
         responseGetMyUserALl.code should equal(200)
-        val resultGetMyUserALl = responseGetMyUserALl.body.extract[EntitlementRequestsJSON]
+        val resultGetMyUserALl = responseGetMyUserALl.body.extractAs[EntitlementRequestsJSON]
         resultGetMyUserALl.entitlement_requests.length should be (1)
       }
 
@@ -279,7 +280,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val responseGetMyUserALl = makeGetRequest(getMyUserALl)
       Then("We should get a 200 and correct response json format")
       responseGetMyUserALl.code should equal(200)
-      val resultGetMyUserALl = responseGetMyUserALl.body.extract[EntitlementRequestsJSON]
+      val resultGetMyUserALl = responseGetMyUserALl.body.extractAs[EntitlementRequestsJSON]
       resultGetMyUserALl.entitlement_requests.length should be (0)
     }
 
@@ -292,13 +293,13 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val postJson = s"""{"bank_id":"${testBankId1.value}", "role_name":"CanCreateBankLevelEndpointTag"}"""
       val response300 = makePostRequest((v3_0Request / "entitlement-requests").POST <@(user1), postJson)
       response300.code should equal(201)
-      val entitlementRequestId = response300.body.extract[EntitlementRequestJSON].entitlement_request_id
+      val entitlementRequestId = response300.body.extractAs[EntitlementRequestJSON].entitlement_request_id
 
       When("they list every entitlement request")
       val responseGetAll = makeGetRequest((v3_0Request / "entitlement-requests").GET <@(user1))
       Then("the virtual CanGetEntitlementRequestsAtAnyBank lets them")
       responseGetAll.code should equal(200)
-      responseGetAll.body.extract[EntitlementRequestsJSON].entitlement_requests.map(_.entitlement_request_id) should contain (entitlementRequestId)
+      responseGetAll.body.extractAs[EntitlementRequestsJSON].entitlement_requests.map(_.entitlement_request_id) should contain (entitlementRequestId)
 
       When("they delete the request, as accepting one does")
       val deleteResponse = makeDeleteRequest((v3_0Request / "entitlement-requests" / entitlementRequestId).DELETE <@(user1))
@@ -405,7 +406,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val responseWithLimit = makeGetRequest(requestWithLimit)
       Then("We should get a 200 and at most 2 results")
       responseWithLimit.code should equal(200)
-      val resultWithLimit = responseWithLimit.body.extract[EntitlementRequestsJSON]
+      val resultWithLimit = responseWithLimit.body.extractAs[EntitlementRequestsJSON]
       resultWithLimit.entitlement_requests.length should be (2)
 
       When("We request with limit=1")
@@ -413,7 +414,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val responseWithLimit1 = makeGetRequest(requestWithLimit1)
       Then("We should get a 200 and at most 1 result")
       responseWithLimit1.code should equal(200)
-      val resultWithLimit1 = responseWithLimit1.body.extract[EntitlementRequestsJSON]
+      val resultWithLimit1 = responseWithLimit1.body.extractAs[EntitlementRequestsJSON]
       resultWithLimit1.entitlement_requests.length should be (1)
     }
 
@@ -433,7 +434,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val responseWithOffset = makeGetRequest(requestWithOffset)
       Then("We should get a 200 and 2 results (3 total minus 1 offset)")
       responseWithOffset.code should equal(200)
-      val resultWithOffset = responseWithOffset.body.extract[EntitlementRequestsJSON]
+      val resultWithOffset = responseWithOffset.body.extractAs[EntitlementRequestsJSON]
       resultWithOffset.entitlement_requests.length should be (2)
 
       When("We request with offset=2")
@@ -441,7 +442,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val responseWithOffset2 = makeGetRequest(requestWithOffset2)
       Then("We should get a 200 and 1 result")
       responseWithOffset2.code should equal(200)
-      val resultWithOffset2 = responseWithOffset2.body.extract[EntitlementRequestsJSON]
+      val resultWithOffset2 = responseWithOffset2.body.extractAs[EntitlementRequestsJSON]
       resultWithOffset2.entitlement_requests.length should be (1)
     }
 
@@ -451,19 +452,19 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val request1 = (v3_0Request / "entitlement-requests").POST <@(user1)
       val response1 = makePostRequest(request1, postJson1)
       response1.code should equal(201)
-      val result1 = response1.body.extract[EntitlementRequestJSON]
+      val result1 = response1.body.extractAs[EntitlementRequestJSON]
 
       val postJson2 = s"""{"bank_id":"", "role_name":"CanGetSystemLevelEndpointTag"}"""
       val response2 = makePostRequest(request1, postJson2)
       response2.code should equal(201)
-      val result2 = response2.body.extract[EntitlementRequestJSON]
+      val result2 = response2.body.extractAs[EntitlementRequestJSON]
 
       When("We request with sort_direction=ASC")
       val requestAsc = (v3_0Request / "my" / "entitlement-requests").GET <@(user1) <<? List(("sort_direction", "ASC"))
       val responseAsc = makeGetRequest(requestAsc)
       Then("We should get a 200")
       responseAsc.code should equal(200)
-      val resultAsc = responseAsc.body.extract[EntitlementRequestsJSON]
+      val resultAsc = responseAsc.body.extractAs[EntitlementRequestsJSON]
       resultAsc.entitlement_requests.length should be (2)
 
       When("We request with sort_direction=DESC")
@@ -471,7 +472,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val responseDesc = makeGetRequest(requestDesc)
       Then("We should get a 200")
       responseDesc.code should equal(200)
-      val resultDesc = responseDesc.body.extract[EntitlementRequestsJSON]
+      val resultDesc = responseDesc.body.extractAs[EntitlementRequestsJSON]
       resultDesc.entitlement_requests.length should be (2)
     }
 
@@ -491,7 +492,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val responseGetAll = makeGetRequest(getAll)
       Then("We should get a 200 and all results")
       responseGetAll.code should equal(200)
-      val resultGetAll = responseGetAll.body.extract[EntitlementRequestsJSON]
+      val resultGetAll = responseGetAll.body.extractAs[EntitlementRequestsJSON]
       resultGetAll.entitlement_requests.length should be (2)
 
       When("We request with limit=1")
@@ -499,7 +500,7 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       val responseGetAllWithLimit = makeGetRequest(getAllWithLimit)
       Then("We should get a 200 and 1 result")
       responseGetAllWithLimit.code should equal(200)
-      val resultGetAllWithLimit = responseGetAllWithLimit.body.extract[EntitlementRequestsJSON]
+      val resultGetAllWithLimit = responseGetAllWithLimit.body.extractAs[EntitlementRequestsJSON]
       resultGetAllWithLimit.entitlement_requests.length should be (1)
     }
 

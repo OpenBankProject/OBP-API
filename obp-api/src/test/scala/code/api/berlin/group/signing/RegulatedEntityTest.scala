@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.signing
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.berlin.group.v1_3.BerlinGroupServerSetupV1_3
 import org.json4s.jvalue2extractable
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG
@@ -82,7 +83,7 @@ class RegulatedEntityTest extends BerlinGroupServerSetupV1_3 with PSD2SigningTes
 
     // Since this is a test certificate, we expect authentication to fail but with proper structure
     response.code should equal(401)
-    response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("CERTIFICATE_BLOCKED")
+    response.body.extractAs[ErrorMessagesBG].tppMessages.head.code should equal("CERTIFICATE_BLOCKED")
   }
 
   Scenario("Test certificate validation and signing process") {

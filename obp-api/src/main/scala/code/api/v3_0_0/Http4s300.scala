@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.data.{Kleisli, OptionT}
 import cats.effect._
@@ -229,7 +230,7 @@ object Http4s300 {
     private def createViewImpl300(user: User, account: BankAccount, body: String, cc: CallContext): Future[ViewJsonV300] = {
       for {
         createBodyJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $CreateViewJsonV300", 400, Some(cc)) {
-          com.openbankproject.commons.util.JsonAliases.parse(body).extract[CreateViewJsonV300]
+          com.openbankproject.commons.util.JsonAliases.parse(body).extractAs[CreateViewJsonV300]
         }
         _ <- code.util.Helper.booleanToFuture(
           s"$InvalidCustomViewFormat Current view_name (${createBodyJson.name})", cc = Some(cc)) {
@@ -282,7 +283,7 @@ object Http4s300 {
     private def updateViewImpl300(user: User, account: BankAccount, viewId: ViewId, body: String, cc: CallContext): Future[ViewJsonV300] = {
       for {
         updateBodyJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $UpdateViewJsonV300", 400, Some(cc)) {
-          com.openbankproject.commons.util.JsonAliases.parse(body).extract[UpdateViewJsonV300]
+          com.openbankproject.commons.util.JsonAliases.parse(body).extractAs[UpdateViewJsonV300]
         }
         _ <- code.util.Helper.booleanToFuture(
           s"$InvalidCustomViewFormat Current view_name (${viewId.value})", cc = Some(cc)) {

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.cache.Caching
 import code.api.util.APIUtil.OAuth._
@@ -73,7 +74,7 @@ class LegacyCallLimitsPutTest extends V600ServerSetup {
       (v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits").POST <@ (user1),
       write(CallLimitPostJsonV600(from, to, None, None, None, "-1", "-1", perHour, "-1", "-1", "-1")))
     response.code should equal(201)
-    response.body.extract[CallLimitJsonV600].rate_limiting_id
+    response.body.extractAs[CallLimitJsonV600].rate_limiting_id
   }
 
   private def storedPerHourLimits: List[Long] =
@@ -83,7 +84,7 @@ class LegacyCallLimitsPutTest extends V600ServerSetup {
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetRateLimits.toString)
     val response = makeGetRequest((v6_0_0_Request / "management" / "consumers" / consumerId / "active-rate-limits").GET <@ (user1))
     response.code should equal(200)
-    response.body.extract[ActiveRateLimitsJsonV600].active_per_hour_rate_limit
+    response.body.extractAs[ActiveRateLimitsJsonV600].active_per_hour_rate_limit
   }
 
   private def startClean(): Unit = {
@@ -109,7 +110,7 @@ class LegacyCallLimitsPutTest extends V600ServerSetup {
       // v310.code should equal(400)
       // v310.body.extract[ErrorMessage].message should startWith("OBP-30625")
       v400.code should equal(400)
-      v400.body.extract[ErrorMessage].message should startWith("OBP-30625")
+      v400.body.extractAs[ErrorMessage].message should startWith("OBP-30625")
       storedPerHourLimits should equal(List(1000L, 5000L))
     }
 
@@ -149,7 +150,7 @@ class LegacyCallLimitsPutTest extends V600ServerSetup {
 
       val scoped = makePutRequest(callLimitsPath(v4_0_0_Request).PUT <@ (user1), write(v400Body("100").copy(bank_id = Some("some-bank"))))
       scoped.code should equal(400)
-      scoped.body.extract[ErrorMessage].message should startWith(RateLimitScopeNotSupported)
+      scoped.body.extractAs[ErrorMessage].message should startWith(RateLimitScopeNotSupported)
       storedPerHourLimits shouldBe empty
 
       val blank = makePutRequest(callLimitsPath(v4_0_0_Request).PUT <@ (user1), write(v400Body("100").copy(api_name = Some(" "))))

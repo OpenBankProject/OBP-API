@@ -98,7 +98,7 @@ object KeycloakAdmin extends MdcLoggable {
         |}""".stripMargin
 
     // Define the request with headers and JSON body
-    val requestBody = RequestBody.create(MediaType.get("application/json; charset=utf-8"), jsonBody)
+    val requestBody = RequestBody.create(jsonBody, MediaType.get("application/json; charset=utf-8"))
 
     val request = new Request.Builder()
       .url(url)

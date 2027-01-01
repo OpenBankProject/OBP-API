@@ -1,5 +1,6 @@
 package code.bankaccountbalance
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.bankconnectors.LocalMappedConnector
 import code.setup.ServerSetup
 import com.openbankproject.commons.model.{AccountId, BalanceId, BankAccountBalanceTraitCommons, BankId}
@@ -36,7 +37,7 @@ class BankAccountBalanceProxyRoundTripTest extends ServerSetup {
 
       // Same two steps the proxy performs: decompose, then extract as the commons type.
       val serialized = Extraction.decompose(row)
-      val commons = serialized.extract[BankAccountBalanceTraitCommons]
+      val commons = serialized.extractAs[BankAccountBalanceTraitCommons]
 
       commons.bankId.value should equal("bank-round-trip")
       commons.accountId.value should equal("account-round-trip")

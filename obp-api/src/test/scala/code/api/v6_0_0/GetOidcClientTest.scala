@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.CanGetOidcClient
@@ -56,7 +57,7 @@ class GetOidcClientTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response.code should equal(401)
       And("The error message should indicate authentication is required")
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("Authenticated user without role should fail with 403", ApiEndpoint, VersionOfApi) {
@@ -67,7 +68,7 @@ class GetOidcClientTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403")
       response.code should equal(403)
       And("The error message should indicate missing role")
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetOidcClient)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetOidcClient)
     }
 
     Scenario("Authenticated user with CanGetOidcClient role but invalid client should fail with 404", ApiEndpoint, VersionOfApi) {

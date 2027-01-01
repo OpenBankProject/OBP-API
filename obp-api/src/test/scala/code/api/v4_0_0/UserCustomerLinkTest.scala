@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -69,7 +70,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access") {
@@ -79,7 +80,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      val errorMessage = response400.body.extract[ErrorMessage].message
+      val errorMessage = response400.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanGetUserCustomerLink.toString()) should be (true)
     }
@@ -93,7 +94,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint3 version $VersionOfApi - Authorized access") {
@@ -104,7 +105,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      val errorMessage = response400.body.extract[ErrorMessage].message
+      val errorMessage = response400.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanGetUserCustomerLink.toString()) should be (true)
     }
@@ -118,7 +119,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Authorized access") {
@@ -128,7 +129,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      val errorMessage = response400.body.extract[ErrorMessage].message
+      val errorMessage = response400.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanDeleteUserCustomerLink.toString()) should be (true)
     }
@@ -145,7 +146,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val createResponse = makePostRequest(createRequest, write(postJson))
       Then("We should get a 401")
       createResponse.code should equal(401)
-      createResponse.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      createResponse.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint4 version $VersionOfApi - Authorized access") {
@@ -158,7 +159,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val createResponse = makePostRequest(createRequest, write(postJson))
       Then("We should get a 403")
       createResponse.code should equal(403)
-      val errorMessage = createResponse.body.extract[ErrorMessage].message
+      val errorMessage = createResponse.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
     }
   }
@@ -175,7 +176,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val getResponse = makeGetRequest(getRequest)
       Then("We should get a 200")
       getResponse.code should equal(200)
-      val initialSize = getResponse.body.extract[UserCustomerLinksJson]
+      val initialSize = getResponse.body.extractAs[UserCustomerLinksJson]
         .user_customer_links.size
 
       // Create User Customer Link
@@ -186,7 +187,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       createResponse.code should equal(201)
 
       // 2nd Get User Customer Link
-      val user_customer_link_id = makeGetRequest(getRequest).body.extract[UserCustomerLinksJson]
+      val user_customer_link_id = makeGetRequest(getRequest).body.extractAs[UserCustomerLinksJson]
         .user_customer_links.headOption.map(_.user_customer_link_id).getOrElse("")
 
       // Delete User Customer Link
@@ -200,7 +201,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       makeDeleteRequest(deleteRequest).code should equal(404)
 
       // 3rd Get User Customer Link
-      makeGetRequest(getRequest).body.extract[UserCustomerLinksJson]
+      makeGetRequest(getRequest).body.extractAs[UserCustomerLinksJson]
         .user_customer_links.size should equal(initialSize)
 
     }
@@ -220,7 +221,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 200 with only the link to bank 1's customer")
       response400.code should equal(200)
-      val customerIds = response400.body.extract[UserCustomerLinksJson].user_customer_links.map(_.customer_id)
+      val customerIds = response400.body.extractAs[UserCustomerLinksJson].user_customer_links.map(_.customer_id)
       customerIds should contain(customerAtBank1)
       customerIds should not contain customerAtBank2
     }
@@ -238,7 +239,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 404 and the link should still exist")
       response400.code should equal(404)
-      response400.body.extract[ErrorMessage].message should startWith(UserCustomerLinkNotFound)
+      response400.body.extractAs[ErrorMessage].message should startWith(UserCustomerLinkNotFound)
       UserCustomerLink.userCustomerLink.vend.getUserCustomerLinkByUserCustomerLinkId(link.userCustomerLinkId).isDefined should be (true)
     }
   }
@@ -254,7 +255,7 @@ class UserCustomerLinkTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 404 and no links")
       response400.code should equal(404)
-      response400.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+      response400.body.extractAs[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
     }
   }
 

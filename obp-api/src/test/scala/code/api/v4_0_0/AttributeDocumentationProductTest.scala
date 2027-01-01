@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -62,7 +63,7 @@ class AttributeDefinitionProductTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putJson))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Unauthorized access") {
@@ -72,7 +73,7 @@ class AttributeDefinitionProductTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint3 version $VersionOfApi - Unauthorized access") {
@@ -83,7 +84,7 @@ class AttributeDefinitionProductTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -94,7 +95,7 @@ class AttributeDefinitionProductTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putJson))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access- missing role") {
@@ -104,7 +105,7 @@ class AttributeDefinitionProductTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
   Feature(s"test $ApiEndpoint3 version $VersionOfApi - authorized access- missing role") {
@@ -115,7 +116,7 @@ class AttributeDefinitionProductTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
   

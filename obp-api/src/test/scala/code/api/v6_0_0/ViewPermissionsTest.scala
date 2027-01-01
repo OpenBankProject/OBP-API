@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
@@ -71,7 +72,7 @@ class ViewPermissionsTest extends V600ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("We should get a 401 - User Not Logged In")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("We try to get view permissions without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
@@ -81,7 +82,7 @@ class ViewPermissionsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403 - Missing Required Role")
       response.code should equal(403)
       And("Error message should indicate missing CanGetViewPermissionsAtAllBanks role")
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetViewPermissionsAtAllBanks)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetViewPermissionsAtAllBanks)
     }
 
     Scenario("We try to get view permissions with proper role - Authorized access", ApiEndpoint1, VersionOfApi) {

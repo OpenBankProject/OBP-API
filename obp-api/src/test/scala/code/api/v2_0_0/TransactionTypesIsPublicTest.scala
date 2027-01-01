@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v2_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.AuthenticatedUserIsRequired
 import code.setup.{APIResponse, DefaultUsers}
@@ -41,7 +42,7 @@ class TransactionTypesIsPublicTest extends V200ServerSetup with DefaultUsers {
 
   private def transactionTypesAt(bankId: String) = (v2_0Request / "banks" / bankId / "transaction-types").GET
 
-  private def messageOf(response: APIResponse): String = (response.body \ "message").extractOpt[String].getOrElse("")
+  private def messageOf(response: APIResponse): String = (response.body \ "message").extractOptAs[String].getOrElse("")
 
   Feature("getTransactionTypes honours apiOptions.getTransactionTypesIsPublic") {
 

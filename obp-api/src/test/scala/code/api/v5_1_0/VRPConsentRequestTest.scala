@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.RequestHeader
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -160,7 +161,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val response510 = makePostRequest(createVRPConsentRequestWithoutLoginUrl, write(postVRPConsentRequestMonthlyGuardJson))
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal (ApplicationNotIdentified)
+      response510.body.extractAs[ErrorMessage].message should equal (ApplicationNotIdentified)
     }
 
     Scenario("We will call the Create, Get and Delete endpoints with user credentials ", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
@@ -168,14 +169,14 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson))
       Then("We should get a 201")
       createConsentResponse.code should equal(201)
-      val createConsentRequestResponseJson = createConsentResponse.body.extract[ConsentRequestResponseJson]
+      val createConsentRequestResponseJson = createConsentResponse.body.extractAs[ConsentRequestResponseJson]
       val consentRequestId = createConsentRequestResponseJson.consent_request_id
 
       When("We try to make the GET request v5.1.0")
       val successGetRes = makeGetRequest(getConsentRequestUrl(consentRequestId))
       Then("We should get a 200")
       successGetRes.code should equal(200)
-      val getConsentRequestResponseJson = successGetRes.body.extract[ConsentRequestResponseJson]
+      val getConsentRequestResponseJson = successGetRes.body.extractAs[ConsentRequestResponseJson]
       getConsentRequestResponseJson.payload should not be("")
 
       When("We try to make the GET request v5.1.0")
@@ -184,9 +185,9 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val createConsentByRequestResponse = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
       Then("We should get a 200")
       createConsentByRequestResponse.code should equal(201)
-      val consentId = createConsentByRequestResponse.body.extract[ConsentJsonV500].consent_id
-      val consentJwt = createConsentByRequestResponse.body.extract[ConsentJsonV500].jwt
-      val accountAccess = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access
+      val consentId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].consent_id
+      val consentJwt = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].jwt
+      val accountAccess = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access
       accountAccess.isDefined should equal(true)
       accountAccess.get.bank_id should equal(fromAccountJson.bank_routing.address)
       accountAccess.get.account_id should equal(fromAccountJson.account_routing.address)
@@ -211,7 +212,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val getConsentByRequestResponse = makeGetRequest(getConsentByRequestIdUrl(consentRequestId))
       Then("We should get a 200")
       getConsentByRequestResponse.code should equal(200)
-      val getConsentByRequestResponseJson = getConsentByRequestResponse.body.extract[ConsentJsonV500]
+      val getConsentByRequestResponseJson = getConsentByRequestResponse.body.extractAs[ConsentJsonV500]
       getConsentByRequestResponseJson.consent_request_id.head should be(consentRequestId)
       getConsentByRequestResponseJson.status should be(ConsentStatus.ACCEPTED.toString)
 
@@ -220,14 +221,14 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val responseGetMyAccounts = makeGetRequest(requestGetMyAccounts, List((s"Consent-JWT", consentJwt)) ::: validHeaderConsumerKey)
       Then("We get 200 and proper response")
       responseGetMyAccounts.code should equal(200)
-      responseGetMyAccounts.body.extract[CoreAccountsJsonV300].accounts.length > 0 shouldBe(true)
+      responseGetMyAccounts.body.extractAs[CoreAccountsJsonV300].accounts.length > 0 shouldBe(true)
 
       Then("We can test the COUNTERPARTY payment limit")
 
-      val consentRequestBankId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.bank_id
-      val consentRequestAccountId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.account_id
-      val consentRequestViewId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.view_id
-      val consentRequestCounterpartyId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.helper_info.head.counterparty_ids
+      val consentRequestBankId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.bank_id
+      val consentRequestAccountId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.account_id
+      val consentRequestViewId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.view_id
+      val consentRequestCounterpartyId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.helper_info.head.counterparty_ids
       
       val createTransReqRequest = (v4_0_0_Request / "banks" / consentRequestBankId / "accounts" / consentRequestAccountId /
         consentRequestViewId / "transaction-request-types" / "COUNTERPARTY" / "transaction-requests").POST
@@ -241,7 +242,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       )
       val response = makePostRequest(createTransReqRequest, write(transactionRequestBodyCounterparty), List((s"Consent-JWT", consentJwt)) ::: validHeaderConsumerKey)
       response.code shouldBe(201)
-      response.body.extract[TransactionRequestWithChargeJSON400].status shouldBe("COMPLETED")
+      response.body.extractAs[TransactionRequestWithChargeJSON400].status shouldBe("COMPLETED")
     }
   
 
@@ -249,7 +250,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       When("the PSU converts a VRP consent request that names no email address with an EMAIL challenge")
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson.copy(email = None)))
       createConsentResponse.code should equal(201)
-      val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val consentRequestId = createConsentResponse.body.extractAs[ConsentRequestResponseJson].consent_request_id
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       def vrpViews = ViewDefinition.findAll().count(_.viewId.value.startsWith(Constant.VRP_VIEW_ID_PREFIX))
       def counterparties = { import doobie.implicits._; code.api.util.DoobieUtil.runQuery(sql"SELECT COUNT(*) FROM mappedcounterparty".query[Long].unique) }
@@ -258,7 +259,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
 
       Then("the request is refused before the view, its grant, the counterparty or its limit are written")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should include ("email")
+      response.body.extractAs[ErrorMessage].message should include ("email")
       vrpViews should equal(viewsBefore)
       counterparties should equal(counterpartiesBefore)
     }
@@ -268,7 +269,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       // Creating the request checks the same limit, so only a limit lowered in between reaches this check.
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson.copy(time_to_live = Some(1000L))))
       createConsentResponse.code should equal(201)
-      val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val consentRequestId = createConsentResponse.body.extractAs[ConsentRequestResponseJson].consent_request_id
       setPropsValues("consents.max_time_to_live" -> "999")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       def vrpViews = ViewDefinition.findAll().count(_.viewId.value.startsWith(Constant.VRP_VIEW_ID_PREFIX))
@@ -278,7 +279,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
 
       Then("the request is refused before the mandate is written")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should include (ConsentMaxTTL)
+      response.body.extractAs[ErrorMessage].message should include (ConsentMaxTTL)
       vrpViews should equal(viewsBefore)
       counterparties should equal(counterpartiesBefore)
     }
@@ -289,7 +290,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       When("the PSU converts a VRP consent request with an SMS challenge on an instance with no SMS provider")
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson))
       createConsentResponse.code should equal(201)
-      val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val consentRequestId = createConsentResponse.body.extractAs[ConsentRequestResponseJson].consent_request_id
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       def vrpViews = ViewDefinition.findAll().count(_.viewId.value.startsWith(Constant.VRP_VIEW_ID_PREFIX))
       def vrpGrants = AccountAccess.findAll().count(_.viewId.startsWith(Constant.VRP_VIEW_ID_PREFIX))
@@ -299,7 +300,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       Then("the send fails, the consent is rejected, and the view and the PSU's grant on it are released")
       response.code should equal(400)
       val getConsent = makeGetRequest(getConsentByRequestIdUrl(consentRequestId))
-      getConsent.body.extract[ConsentJsonV500].status should equal(ConsentStatus.REJECTED.toString)
+      getConsent.body.extractAs[ConsentJsonV500].status should equal(ConsentStatus.REJECTED.toString)
       vrpGrants should equal(grantsBefore)
       vrpViews should equal(viewsBefore)
     }
@@ -308,12 +309,12 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       When("the PSU creates a VRP consent request and converts it")
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson))
       createConsentResponse.code should equal(201)
-      val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val consentRequestId = createConsentResponse.body.extractAs[ConsentRequestResponseJson].consent_request_id
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       val createConsentByRequestResponse = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
       createConsentByRequestResponse.code should equal(201)
-      val consentJson = createConsentByRequestResponse.body.extract[ConsentJsonV500]
+      val consentJson = createConsentByRequestResponse.body.extractAs[ConsentJsonV500]
       val consentId = consentJson.consent_id
       val access = consentJson.account_access.getOrElse(fail("the converted consent named no account access"))
       val bankId = BankId(access.bank_id)
@@ -353,14 +354,14 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson))
       Then("We should get a 201")
       createConsentResponse.code should equal(201)
-      val createConsentRequestResponseJson = createConsentResponse.body.extract[ConsentRequestResponseJson]
+      val createConsentRequestResponseJson = createConsentResponse.body.extractAs[ConsentRequestResponseJson]
       val consentRequestId = createConsentRequestResponseJson.consent_request_id
 
       When("We try to make the GET request v5.1.0")
       val successGetRes = makeGetRequest(getConsentRequestUrl(consentRequestId))
       Then("We should get a 200")
       successGetRes.code should equal(200)
-      val getConsentRequestResponseJson = successGetRes.body.extract[ConsentRequestResponseJson]
+      val getConsentRequestResponseJson = successGetRes.body.extractAs[ConsentRequestResponseJson]
       getConsentRequestResponseJson.payload should not be("")
 
       When("We try to make the GET request v5.1.0")
@@ -369,9 +370,9 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val createConsentByRequestResponse = makePostRequest(createConsentByConsentRequestIdImplicit(consentRequestId), write(""))
       Then("We should get a 200")
       createConsentByRequestResponse.code should equal(201)
-      val consentId = createConsentByRequestResponse.body.extract[ConsentJsonV500].consent_id
-      val consentJwt = createConsentByRequestResponse.body.extract[ConsentJsonV500].jwt
-      val accountAccess = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access
+      val consentId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].consent_id
+      val consentJwt = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].jwt
+      val accountAccess = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access
       accountAccess.isDefined should equal(true)
       accountAccess.get.bank_id should equal(fromAccountJson.bank_routing.address)
       accountAccess.get.account_id should equal(fromAccountJson.account_routing.address)
@@ -396,7 +397,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val getConsentByRequestResponse = makeGetRequest(getConsentByRequestIdUrl(consentRequestId))
       Then("We should get a 200")
       getConsentByRequestResponse.code should equal(200)
-      val getConsentByRequestResponseJson = getConsentByRequestResponse.body.extract[ConsentJsonV500]
+      val getConsentByRequestResponseJson = getConsentByRequestResponse.body.extractAs[ConsentJsonV500]
       getConsentByRequestResponseJson.consent_request_id.head should be(consentRequestId)
       getConsentByRequestResponseJson.status should be(ConsentStatus.ACCEPTED.toString)
     }
@@ -406,14 +407,14 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson))
       Then("We should get a 201")
       createConsentResponse.code should equal(201)
-      val createConsentRequestResponseJson = createConsentResponse.body.extract[ConsentRequestResponseJson]
+      val createConsentRequestResponseJson = createConsentResponse.body.extractAs[ConsentRequestResponseJson]
       val consentRequestId = createConsentRequestResponseJson.consent_request_id
 
       When("We try to make the GET request v5.1.0")
       val successGetRes = makeGetRequest(getConsentRequestUrl(consentRequestId))
       Then("We should get a 200")
       successGetRes.code should equal(200)
-      val getConsentRequestResponseJson = successGetRes.body.extract[ConsentRequestResponseJson]
+      val getConsentRequestResponseJson = successGetRes.body.extractAs[ConsentRequestResponseJson]
       getConsentRequestResponseJson.payload should not be("")
 
       When("We try to make the GET request v5.1.0")
@@ -422,9 +423,9 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val createConsentByRequestResponse = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
       Then("We should get a 200")
       createConsentByRequestResponse.code should equal(201)
-      val consentId = createConsentByRequestResponse.body.extract[ConsentJsonV500].consent_id
-      val consentJwt = createConsentByRequestResponse.body.extract[ConsentJsonV500].jwt
-      val accountAccess = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access
+      val consentId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].consent_id
+      val consentJwt = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].jwt
+      val accountAccess = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access
       accountAccess.isDefined should equal(true)
       accountAccess.get.bank_id should equal(fromAccountJson.bank_routing.address)
       accountAccess.get.account_id should equal(fromAccountJson.account_routing.address)
@@ -439,10 +440,10 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       
       Then("We can test the COUNTERPARTY payment limit")
 
-      val consentRequestBankId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.bank_id
-      val consentRequestAccountId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.account_id
-      val consentRequestViewId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.view_id
-      val consentRequestCounterpartyId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.helper_info.head.counterparty_ids
+      val consentRequestBankId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.bank_id
+      val consentRequestAccountId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.account_id
+      val consentRequestViewId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.view_id
+      val consentRequestCounterpartyId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.helper_info.head.counterparty_ids
 
       val createTransReqRequest = (v4_0_0_Request / "banks" / consentRequestBankId / "accounts" / consentRequestAccountId /
         consentRequestViewId / "transaction-request-types" / "COUNTERPARTY" / "transaction-requests").POST
@@ -457,8 +458,8 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       setPropsValues("consumer_validation_method_for_consent"->"CONSUMER_KEY_VALUE")
       val response = makePostRequest(createTransReqRequest, write(transactionRequestBodyCounterparty), List((s"Consent-JWT", consentJwt)) ::: validHeaderConsumerKey)
       response.code shouldBe(400)
-      response.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response.body.extract[ErrorMessage].message contains("max_single_amount") shouldBe(true)
+      response.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response.body.extractAs[ErrorMessage].message contains("max_single_amount") shouldBe(true)
       
       //("we try the max_monthly_amount limit (11 euros) . now we transfer 9 euro first. then 9 euros, we will get the error")
       val response1 = makePostRequest(
@@ -473,8 +474,8 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
         List((s"Consent-JWT", consentJwt) ) ::: validHeaderConsumerKey
       )
 
-      response2.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response2.body.extract[ErrorMessage].message contains("max_monthly_amount") shouldBe(true)
+      response2.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response2.body.extractAs[ErrorMessage].message contains("max_monthly_amount") shouldBe(true)
       
       //("we try the max_number_of_monthly_transactions limit (2 times), we try the 3rd request, we will get the error. response2 failed, so does not count in database.")
       val response3 = makePostRequest(
@@ -491,19 +492,19 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       )
       response4.code shouldBe(400)
 
-      response4.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response4.body.extract[ErrorMessage].message contains("max_number_of_monthly_transactions") shouldBe(true)
+      response4.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response4.body.extractAs[ErrorMessage].message contains("max_number_of_monthly_transactions") shouldBe(true)
 
     }
 
     Scenario("A VRP consent pays only its beneficiary, within its limit, whatever the payment type", ApiEndpoint1, ApiEndpoint3, ApiEndpoint7, VersionOfApi) {
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson))
       createConsentResponse.code should equal(201)
-      val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val consentRequestId = createConsentResponse.body.extractAs[ConsentRequestResponseJson].consent_request_id
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       val createConsentByRequestResponse = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
       createConsentByRequestResponse.code should equal(201)
-      val consent = createConsentByRequestResponse.body.extract[ConsentJsonV500]
+      val consent = createConsentByRequestResponse.body.extractAs[ConsentJsonV500]
       val answerConsentChallengeRequest = (v5_1_0_Request / "banks" / testBankId1.value / "consents" / consent.consent_id / "challenge").POST <@ (user1)
       makePostRequest(answerConsentChallengeRequest, write(PostConsentChallengeJsonV310(answer = Consent.challengeAnswerAtTestEnvironment))).code should equal(201)
       setPropsValues("consumer_validation_method_for_consent"->"CONSUMER_KEY_VALUE")
@@ -520,14 +521,14 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val toOtherAccount = makePostRequest(transactionRequestUrl("ACCOUNT"), write(accountBody(testAccountId0.value, "1")), headers)
       Then("it is refused with 403")
       toOtherAccount.code should equal(403)
-      toOtherAccount.body.extract[ErrorMessage].message should startWith(InsufficientAuthorisationToCreateTransactionRequest)
+      toOtherAccount.body.extractAs[ErrorMessage].message should startWith(InsufficientAuthorisationToCreateTransactionRequest)
 
       When("the consent pays its beneficiary's account more than the limit allows")
       val overTheLimit = makePostRequest(transactionRequestUrl("ACCOUNT"), write(accountBody(testAccountId1.value, "11")), headers)
       Then("the beneficiary's limit refuses it")
       overTheLimit.code should equal(400)
-      overTheLimit.body.extract[ErrorMessage].message should include(CounterpartyLimitValidationError)
-      overTheLimit.body.extract[ErrorMessage].message should include("max_single_amount")
+      overTheLimit.body.extractAs[ErrorMessage].message should include(CounterpartyLimitValidationError)
+      overTheLimit.body.extractAs[ErrorMessage].message should include("max_single_amount")
 
       When("the consent pays its beneficiary's account within the limit")
       Then("it is created")
@@ -537,7 +538,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val refund = makePostRequest(transactionRequestUrl("REFUND"), write(accountBody(testAccountId1.value, "1")), headers)
       Then("it is refused with 403")
       refund.code should equal(403)
-      refund.body.extract[ErrorMessage].message should startWith(InsufficientAuthorisationToCreateTransactionRequest)
+      refund.body.extractAs[ErrorMessage].message should startWith(InsufficientAuthorisationToCreateTransactionRequest)
     }
 
     Scenario("We will create consent properly, and test the counterparty limit - yearly guard", ApiEndpoint1, ApiEndpoint3, ApiEndpoint7, VersionOfApi) {
@@ -545,14 +546,14 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestYearlyGuardJson))
       Then("We should get a 201")
       createConsentResponse.code should equal(201)
-      val createConsentRequestResponseJson = createConsentResponse.body.extract[ConsentRequestResponseJson]
+      val createConsentRequestResponseJson = createConsentResponse.body.extractAs[ConsentRequestResponseJson]
       val consentRequestId = createConsentRequestResponseJson.consent_request_id
 
       When("We try to make the GET request v5.1.0")
       val successGetRes = makeGetRequest(getConsentRequestUrl(consentRequestId))
       Then("We should get a 200")
       successGetRes.code should equal(200)
-      val getConsentRequestResponseJson = successGetRes.body.extract[ConsentRequestResponseJson]
+      val getConsentRequestResponseJson = successGetRes.body.extractAs[ConsentRequestResponseJson]
       getConsentRequestResponseJson.payload should not be("")
 
       When("We try to make the GET request v5.1.0")
@@ -561,9 +562,9 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val createConsentByRequestResponse = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
       Then("We should get a 200")
       createConsentByRequestResponse.code should equal(201)
-      val consentId = createConsentByRequestResponse.body.extract[ConsentJsonV500].consent_id
-      val consentJwt = createConsentByRequestResponse.body.extract[ConsentJsonV500].jwt
-      val accountAccess = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access
+      val consentId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].consent_id
+      val consentJwt = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].jwt
+      val accountAccess = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access
       accountAccess.isDefined should equal(true)
       accountAccess.get.bank_id should equal(fromAccountJson.bank_routing.address)
       accountAccess.get.account_id should equal(fromAccountJson.account_routing.address)
@@ -578,10 +579,10 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
 
       Then("We can test the COUNTERPARTY payment limit")
 
-      val consentRequestBankId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.bank_id
-      val consentRequestAccountId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.account_id
-      val consentRequestViewId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.view_id
-      val consentRequestCounterpartyId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.helper_info.head.counterparty_ids
+      val consentRequestBankId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.bank_id
+      val consentRequestAccountId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.account_id
+      val consentRequestViewId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.view_id
+      val consentRequestCounterpartyId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.helper_info.head.counterparty_ids
 
       val createTransReqRequest = (v4_0_0_Request / "banks" / consentRequestBankId / "accounts" / consentRequestAccountId /
         consentRequestViewId / "transaction-request-types" / "COUNTERPARTY" / "transaction-requests").POST
@@ -605,8 +606,8 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
         write(transactionRequestBodyCounterparty.copy(value=AmountOfMoneyJsonV121("EUR","9"))),
        List((s"Consent-JWT", consentJwt)) ::: validHeaderConsumerKey
       )
-      response2.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response2.body.extract[ErrorMessage].message contains("max_yearly_amount") shouldBe(true)
+      response2.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response2.body.extractAs[ErrorMessage].message contains("max_yearly_amount") shouldBe(true)
 
       //("we try the max_number_of_monthly_transactions limit (2 times), we try the 3rd request, we will get the error. response2 failed, so does not count in database.")
       val response3 = makePostRequest(
@@ -623,8 +624,8 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       )
       response4.code shouldBe(400)
 
-      response4.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response4.body.extract[ErrorMessage].message contains("max_number_of_yearly_transactions") shouldBe(true)
+      response4.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response4.body.extractAs[ErrorMessage].message contains("max_number_of_yearly_transactions") shouldBe(true)
 
     }
 
@@ -633,14 +634,14 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestTotalGuardJson))
       Then("We should get a 201")
       createConsentResponse.code should equal(201)
-      val createConsentRequestResponseJson = createConsentResponse.body.extract[ConsentRequestResponseJson]
+      val createConsentRequestResponseJson = createConsentResponse.body.extractAs[ConsentRequestResponseJson]
       val consentRequestId = createConsentRequestResponseJson.consent_request_id
 
       When("We try to make the GET request v5.1.0")
       val successGetRes = makeGetRequest(getConsentRequestUrl(consentRequestId))
       Then("We should get a 200")
       successGetRes.code should equal(200)
-      val getConsentRequestResponseJson = successGetRes.body.extract[ConsentRequestResponseJson]
+      val getConsentRequestResponseJson = successGetRes.body.extractAs[ConsentRequestResponseJson]
       getConsentRequestResponseJson.payload should not be("")
 
       When("We try to make the GET request v5.1.0")
@@ -649,9 +650,9 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val createConsentByRequestResponse = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
       Then("We should get a 200")
       createConsentByRequestResponse.code should equal(201)
-      val consentId = createConsentByRequestResponse.body.extract[ConsentJsonV500].consent_id
-      val consentJwt = createConsentByRequestResponse.body.extract[ConsentJsonV500].jwt
-      val accountAccess = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access
+      val consentId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].consent_id
+      val consentJwt = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].jwt
+      val accountAccess = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access
       accountAccess.isDefined should equal(true)
       accountAccess.get.bank_id should equal(fromAccountJson.bank_routing.address)
       accountAccess.get.account_id should equal(fromAccountJson.account_routing.address)
@@ -666,10 +667,10 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
 
       Then("We can test the COUNTERPARTY payment limit")
 
-      val consentRequestBankId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.bank_id
-      val consentRequestAccountId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.account_id
-      val consentRequestViewId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.view_id
-      val consentRequestCounterpartyId = createConsentByRequestResponse.body.extract[ConsentJsonV500].account_access.get.helper_info.head.counterparty_ids
+      val consentRequestBankId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.bank_id
+      val consentRequestAccountId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.account_id
+      val consentRequestViewId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.view_id
+      val consentRequestCounterpartyId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].account_access.get.helper_info.head.counterparty_ids
 
       val createTransReqRequest = (v4_0_0_Request / "banks" / consentRequestBankId / "accounts" / consentRequestAccountId /
         consentRequestViewId / "transaction-request-types" / "COUNTERPARTY" / "transaction-requests").POST
@@ -695,8 +696,8 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
         List((s"Consent-JWT", consentJwt)) ::: validHeaderConsumerKey
       )
 
-      response2.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response2.body.extract[ErrorMessage].message contains("max_total_amount") shouldBe(true)
+      response2.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response2.body.extractAs[ErrorMessage].message contains("max_total_amount") shouldBe(true)
 
       //("we try the max_number_of_monthly_transactions limit (2 times), we try the 3rd request, we will get the error. response2 failed, so does not count in database.")
       val response3 = makePostRequest(
@@ -713,8 +714,8 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       )
       response4.code shouldBe(400)
 
-      response4.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response4.body.extract[ErrorMessage].message contains("max_number_of_transactions") shouldBe(true)
+      response4.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response4.body.extractAs[ErrorMessage].message contains("max_number_of_transactions") shouldBe(true)
 
     }
 

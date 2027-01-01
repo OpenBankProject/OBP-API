@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.data.{Kleisli, OptionT}
 import cats.effect._
@@ -549,11 +550,11 @@ object Http4sBGv13PIS extends MdcLoggable {
       }
       sepaCreditTransfersBerlinGroupV13 <- if (paymentServiceType.equals(PaymentServiceTypes.payments)) {
         NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $SepaCreditTransfersBerlinGroupV13 ", 400, callContext) {
-          bodyJson.extract[SepaCreditTransfersBerlinGroupV13]
+          bodyJson.extractAs[SepaCreditTransfersBerlinGroupV13]
         }
       } else if (paymentServiceType.equals(PaymentServiceTypes.periodic_payments)) {
         NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $PeriodicSepaCreditTransfersBerlinGroupV13 ", 400, callContext) {
-          bodyJson.extract[PeriodicSepaCreditTransfersBerlinGroupV13]
+          bodyJson.extractAs[PeriodicSepaCreditTransfersBerlinGroupV13]
         }
       } else {
         Future { throw new RuntimeException(checkPaymentServerTypeError(paymentServiceType.toString)) }
@@ -1036,7 +1037,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- passesPsd2Pisp(callContext)
             failMsg = s"$InvalidJsonFormat The Json body should be the $UpdatePaymentPsuDataJson "
             transactionAuthorisation <- NewStyle.function.tryons(failMsg, 400, callContext) {
-              parsedJson.extract[TransactionAuthorisation]
+              parsedJson.extractAs[TransactionAuthorisation]
             }
             _ <- NewStyle.function.tryons(checkPaymentServerTypeError(paymentService), 404, callContext) {
               PaymentServiceTypes.withName(paymentService.replaceAll("-", "_"))
@@ -1156,7 +1157,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- passesPsd2Pisp(callContext)
             failMsg = s"$InvalidJsonFormat The Json body should be the $TransactionAuthorisation "
             transactionAuthorisationJson <- NewStyle.function.tryons(failMsg, 400, callContext) {
-              parsedJson.extract[TransactionAuthorisation]
+              parsedJson.extractAs[TransactionAuthorisation]
             }
             _ <- NewStyle.function.tryons(checkPaymentServerTypeError(paymentService), 404, callContext) {
               PaymentServiceTypes.withName(paymentService.replaceAll("-", "_"))

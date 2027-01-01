@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.dynamicchangerequest
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.net.URLDecoder
 import java.util.Date
 
@@ -349,8 +350,8 @@ object MakerChecker extends MdcLoggable {
     case _ => ()
   }
 
-  private def parseAs[T: Manifest](payload: String): Box[T] =
-    tryo(parse(payload).extract[T]) ?~! s"${ErrorMessages.InvalidJsonFormat} The stored payload is not a ${manifest[T].runtimeClass.getSimpleName}"
+  private def parseAs[T: scala.reflect.ClassTag](payload: String): Box[T] =
+    tryo(parse(payload).extractAs[T]) ?~! s"${ErrorMessages.InvalidJsonFormat} The stored payload is not a ${scala.reflect.classTag[T].runtimeClass.getSimpleName}"
 
   private def compileBox(description: String)(block: => Box[_]): Box[Unit] = {
     val compiled: Box[Any] = tryo(block) match {

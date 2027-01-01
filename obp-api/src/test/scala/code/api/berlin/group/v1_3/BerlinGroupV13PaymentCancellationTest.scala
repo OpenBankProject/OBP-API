@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.InitiatePaymentResponseJson
 import code.api.util.APIUtil.OAuth._
@@ -77,7 +78,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
   private def payment(paymentId: String) = V1_3_BG / payments / sepa / paymentId
 
   private def statusOf(paymentId: String): String =
-    (makeGetRequest((payment(paymentId) / "status").GET <@ (user1)).body \ "transactionStatus").extract[String]
+    (makeGetRequest((payment(paymentId) / "status").GET <@ (user1)).body \ "transactionStatus").extractAs[String]
 
   /** Initiates a payment of `amount` euros that is then in `status`; returns its id. */
   private def paymentOf(amount: String, status: String): String = {
@@ -85,7 +86,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     mayPayFrom(from)
     val lodged = makePostRequest((V1_3_BG / payments / sepa).POST <@ (user1), paymentBody(from, ibanAccounts.last, amount))
     lodged.code should equal(201)
-    val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+    val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
     statusOf(paymentId) should equal(status)
     paymentId
   }
@@ -101,7 +102,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     makeDeleteRequest(payment(paymentId).DELETE <@ (user1)).code should equal(202)
     val started = makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1), StartAuthorisationBody)
     started.code should equal(201)
-    (started.body \ "authorisationId").extract[String]
+    (started.body \ "authorisationId").extractAs[String]
   }
 
   private def answerCancellation(paymentId: String, authorisationId: String): APIResponse =
@@ -197,7 +198,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       }(answerCancellation(paymentId, authorisationId))
 
       answered.code should equal(200)
-      (answered.body \ "scaStatus").extract[String] should equal("finalised")
+      (answered.body \ "scaStatus").extractAs[String] should equal("finalised")
       withClue("the payment was reported cancelled while the core banking system was never told: ") {
         confirmations.toList.map(_.take(3)) should equal(List(List(TransactionRequestId(paymentId),
           TransactionId(transactionIdsOf(paymentId)), authorisationId)))
@@ -319,7 +320,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       val paymentId = bookedPayment()
       val first = cancellationAuthorisationOf(paymentId)
       val second = (makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1),
-        StartAuthorisationBody).body \ "authorisationId").extract[String]
+        StartAuthorisationBody).body \ "authorisationId").extractAs[String]
 
       withConnectorAnswering {
         case ("confirmPaymentCancellation", args) => scala.concurrent.Future.successful((Full(false), args(3)))
@@ -370,7 +371,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       val paymentId = bookedPayment()
       val first = cancellationAuthorisationOf(paymentId)
       val second = (makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1),
-        StartAuthorisationBody).body \ "authorisationId").extract[String]
+        StartAuthorisationBody).body \ "authorisationId").extractAs[String]
       withConnectorAnswering {
         case ("confirmPaymentCancellation", args) => scala.concurrent.Future.successful((Full(false), args(3)))
       }(answerCancellation(paymentId, first)).code should equal(400)
@@ -413,7 +414,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       val first = cancellationAuthorisationOf(paymentId)
       val startedSecond = makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1), StartAuthorisationBody)
       startedSecond.code should equal(201)
-      val second = (startedSecond.body \ "authorisationId").extract[String]
+      val second = (startedSecond.body \ "authorisationId").extractAs[String]
       val confirmations = new java.util.concurrent.atomic.AtomicInteger(0)
 
       val answers = withConnectorAnswering {
@@ -440,7 +441,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       val right = cancellationAuthorisationOf(paymentId)
       val startedWrong = makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1), StartAuthorisationBody)
       startedWrong.code should equal(201)
-      val wrong = (startedWrong.body \ "authorisationId").extract[String]
+      val wrong = (startedWrong.body \ "authorisationId").extractAs[String]
 
       val answers = withConnectorAnswering {
         case ("confirmPaymentCancellation", args) =>
@@ -500,7 +501,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       val paymentId = receivedPayment()
       val started = makePostRequest((payment(paymentId) / "authorisations").POST <@ (user1), StartAuthorisationBody)
       started.code should equal(201)
-      val authorisationId = (started.body \ "authorisationId").extract[String]
+      val authorisationId = (started.body \ "authorisationId").extractAs[String]
 
       val answered = withConnectorAnswering {
         case ("validateChallengeAnswerC4", args) =>
@@ -512,7 +513,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       }(makePutRequest((payment(paymentId) / "authorisations" / authorisationId).PUT <@ (user1), CorrectAnswerBody))
 
       answered.code should equal(200)
-      (answered.body \ "scaStatus").extract[String] should equal("failed")
+      (answered.body \ "scaStatus").extractAs[String] should equal("failed")
       withClue("the payment was booked, yet it was reported rejected: ") {
         statusOf(paymentId) should equal("ACCP")
       }
@@ -528,7 +529,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       val answered = withConnectorFailingChallenges(answerCancellation(paymentId, authorisationId))
 
       answered.code should equal(200)
-      (answered.body \ "scaStatus").extract[String] should equal("failed")
+      (answered.body \ "scaStatus").extractAs[String] should equal("failed")
       withClue("the money had moved and was not given back, yet the payment was reported as rejected: ") {
         statusOf(paymentId) should equal("ACCP")
       }
@@ -557,7 +558,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
 
       withClue("CANCELLATION_PENDING is not a Berlin Group transaction status: ") {
         statusOf(paymentId) should equal("ACCP")
-        (makeGetRequest(payment(paymentId).GET <@ (user1)).body \ "transactionStatus").extract[String] should equal("ACCP")
+        (makeGetRequest(payment(paymentId).GET <@ (user1)).body \ "transactionStatus").extractAs[String] should equal("ACCP")
       }
     }
   }

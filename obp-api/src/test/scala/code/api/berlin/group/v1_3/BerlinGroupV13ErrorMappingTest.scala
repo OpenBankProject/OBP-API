@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ErrorMessageBG, ErrorMessagesBG}
@@ -81,7 +82,7 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
   }
 
   private def tppMessage(response: APIResponse): ErrorMessageBG =
-    response.body.extract[ErrorMessagesBG].tppMessages.head
+    response.body.extractAs[ErrorMessagesBG].tppMessages.head
 
   /** Runs `body` with a connector whose answers to `methodName` are `answer`, and every other call as before. */
   private def withConnectorAnswering[A](methodName: String, answer: Array[AnyRef] => AnyRef)(body: => A): A = {

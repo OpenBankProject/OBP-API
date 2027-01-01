@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util.http4s
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.data.{EitherT, Kleisli, OptionT}
 import cats.effect._
@@ -390,7 +391,7 @@ object ResourceDocMiddleware extends MdcLoggable {
           // New Style endpoints (v2.1.0+) use the original failCode from the exception.
           val (failMsg, parsedCode, failureCallContext) = scala.util.Try {
             implicit val formats = org.json4s.DefaultFormats
-            val parsed = com.openbankproject.commons.util.JsonAliases.parse(e.getMessage).extract[APIFailureNewStyle]
+            val parsed = com.openbankproject.commons.util.JsonAliases.parse(e.getMessage).extractAs[APIFailureNewStyle]
             (parsed.failMsg, parsed.failCode, parsed.callContextLight)
           }.getOrElse(($AuthenticatedUserIsRequired, 401, None: Option[CallContextLight]))
           val oldStyleShortVersions = Set("v1.2.1", "v1.3.0", "v1.4.0", "v2.0.0")

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -113,7 +114,7 @@ class FirehoseTest extends V300ServerSetup with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      response.body.extract[ModeratedCoreAccountsJsonV300]
+      response.body.extractAs[ModeratedCoreAccountsJsonV300]
     }
 
     Scenario("We will call the endpoint with user credentials - bank level role", VersionOfApi, ApiEndpoint4) {
@@ -125,7 +126,7 @@ class FirehoseTest extends V300ServerSetup with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      response.body.extract[ModeratedCoreAccountsJsonV300]
+      response.body.extractAs[ModeratedCoreAccountsJsonV300]
     }
     
     Scenario("We will call the endpoint with user credentials, props alias", VersionOfApi, ApiEndpoint4) {
@@ -136,7 +137,7 @@ class FirehoseTest extends V300ServerSetup with PropsReset{
       val response = makeGetRequest(request)
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      response.body.extract[ModeratedCoreAccountsJsonV300]
+      response.body.extractAs[ModeratedCoreAccountsJsonV300]
     }
 
 

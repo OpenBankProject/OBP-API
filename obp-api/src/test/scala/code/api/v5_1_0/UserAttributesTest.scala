@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -69,7 +70,7 @@ class UserAttributesTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postUserAttributeJsonV510))
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     
     Scenario(s"We will call the  $ApiEndpoint2 without user credentials", ApiEndpoint2, VersionOfApi) {
@@ -78,7 +79,7 @@ class UserAttributesTest extends V510ServerSetup {
       val response510 = makeDeleteRequest(request510)
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     
     Scenario(s"We will call the  $ApiEndpoint3 without user credentials", ApiEndpoint3, VersionOfApi) {
@@ -87,7 +88,7 @@ class UserAttributesTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -102,14 +103,14 @@ class UserAttributesTest extends V510ServerSetup {
       
       val requestGetUsers = (v5_1_0_Request / "users").GET <@ (user1)
       val responseGetUsers = makeGetRequest(requestGetUsers)
-      val userIds = responseGetUsers.body.extract[UsersJsonV400].users.map(_.user_id)
+      val userIds = responseGetUsers.body.extractAs[UsersJsonV400].users.map(_.user_id)
       val userId = userIds(scala.util.Random.nextInt(userIds.size))
       
       val request510 = (v5_1_0_Request / "users"/ userId / "non-personal" /"attributes").POST <@ (user1)
       val response510 = makePostRequest(request510, write(postUserAttributeJsonV510))
       Then("We should get a 201")
       response510.code should equal(201)
-      val jsonResponse = response510.body.extract[UserAttributeResponseJsonV510]
+      val jsonResponse = response510.body.extractAs[UserAttributeResponseJsonV510]
       jsonResponse.is_personal shouldBe(false)
       jsonResponse.name shouldBe(batteryLevel)
       val userAttributeId = jsonResponse.user_attribute_id
@@ -119,7 +120,7 @@ class UserAttributesTest extends V510ServerSetup {
         val response510 = makeGetRequest(request510)
         Then("We should get a 200")
         response510.code should equal(200)
-        val jsonResponse = response510.body.extract[UserAttributesResponseJsonV510]
+        val jsonResponse = response510.body.extractAs[UserAttributesResponseJsonV510]
         jsonResponse.user_attributes.length shouldBe (1)
         jsonResponse.user_attributes.head.name shouldBe (batteryLevel)
         jsonResponse.user_attributes.head.user_attribute_id shouldBe (userAttributeId)
@@ -133,7 +134,7 @@ class UserAttributesTest extends V510ServerSetup {
       val responseDeleteUserAttributeAgain = makeDeleteRequest(requestDeleteUserAttribute)
       Then("We should get a 404")
       responseDeleteUserAttributeAgain.code should equal(404)
-      responseDeleteUserAttributeAgain.body.extract[ErrorMessage].message contains (UserAttributeNotFound) shouldBe( true)
+      responseDeleteUserAttributeAgain.body.extractAs[ErrorMessage].message contains (UserAttributeNotFound) shouldBe( true)
 
 
       {
@@ -141,7 +142,7 @@ class UserAttributesTest extends V510ServerSetup {
         val response510 = makeGetRequest(request510)
         Then("We should get a 200")
         response510.code should equal(200)
-        val jsonResponse = response510.body.extract[UserAttributesResponseJsonV510]
+        val jsonResponse = response510.body.extractAs[UserAttributesResponseJsonV510]
         jsonResponse.user_attributes.length shouldBe (0)
       }
       
@@ -153,15 +154,15 @@ class UserAttributesTest extends V510ServerSetup {
 
       val requestGetUsers = (v5_1_0_Request / "users").GET <@ (user1)
       val responseGetUsers = makeGetRequest(requestGetUsers)
-      val userIds = responseGetUsers.body.extract[UsersJsonV400].users.map(_.user_id)
+      val userIds = responseGetUsers.body.extractAs[UsersJsonV400].users.map(_.user_id)
       val userId = userIds(scala.util.Random.nextInt(userIds.size))
 
       val request510 = (v5_1_0_Request / "users" / userId / "non-personal" /"attributes").POST <@ (user1)
       val response510 = makePostRequest(request510, write(postUserAttributeJsonV510))
       Then("We should get a 403")
       response510.code should equal(403)
-      response510.body.extract[ErrorMessage].message contains (UserHasMissingRoles) shouldBe (true)
-      response510.body.extract[ErrorMessage].message contains (ApiRole.CanCreateNonPersonalUserAttribute.toString()) shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains (ApiRole.CanCreateNonPersonalUserAttribute.toString()) shouldBe (true)
     }
     
     Scenario(s"We will call the $ApiEndpoint2 with user credentials, but missing roles", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
@@ -170,15 +171,15 @@ class UserAttributesTest extends V510ServerSetup {
 
       val requestGetUsers = (v5_1_0_Request / "users").GET <@ (user1)
       val responseGetUsers = makeGetRequest(requestGetUsers)
-      val userIds = responseGetUsers.body.extract[UsersJsonV400].users.map(_.user_id)
+      val userIds = responseGetUsers.body.extractAs[UsersJsonV400].users.map(_.user_id)
       val userId = userIds(scala.util.Random.nextInt(userIds.size))
 
       val request510 = (v5_1_0_Request / "users" / userId / "non-personal" /"attributes" / "attributeId").DELETE <@ (user1)
       val response510 = makeDeleteRequest(request510)
       Then("We should get a 403")
       response510.code should equal(403)
-      response510.body.extract[ErrorMessage].message contains (UserHasMissingRoles) shouldBe (true)
-      response510.body.extract[ErrorMessage].message contains (ApiRole.CanDeleteNonPersonalUserAttribute.toString()) shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains (ApiRole.CanDeleteNonPersonalUserAttribute.toString()) shouldBe (true)
     }
   
     Scenario(s"We will call the $ApiEndpoint3 with user credentials, but missing roles", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
@@ -187,15 +188,15 @@ class UserAttributesTest extends V510ServerSetup {
 
       val requestGetUsers = (v5_1_0_Request / "users").GET <@ (user1)
       val responseGetUsers = makeGetRequest(requestGetUsers)
-      val userIds = responseGetUsers.body.extract[UsersJsonV400].users.map(_.user_id)
+      val userIds = responseGetUsers.body.extractAs[UsersJsonV400].users.map(_.user_id)
       val userId = userIds(scala.util.Random.nextInt(userIds.size))
 
       val request510 = (v5_1_0_Request / "users" / userId / "non-personal" /"attributes" ).GET <@ (user1)
       val response510 = makeGetRequest(request510)
       Then("We should get a 403")
       response510.code should equal(403)
-      response510.body.extract[ErrorMessage].message contains (UserHasMissingRoles) shouldBe (true)
-      response510.body.extract[ErrorMessage].message contains (ApiRole.CanGetNonPersonalUserAttributes.toString()) shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains (ApiRole.CanGetNonPersonalUserAttributes.toString()) shouldBe (true)
     }
 
     Scenario(s"We will call the $ApiEndpoint2 with an attribute of another user or a personal attribute", ApiEndpoint2, VersionOfApi) {
@@ -206,14 +207,14 @@ class UserAttributesTest extends V510ServerSetup {
       val requestCreate = (v5_1_0_Request / "users" / resourceUser2.userId / "non-personal" / "attributes").POST <@ (user1)
       val responseCreate = makePostRequest(requestCreate, write(postUserAttributeJsonV510))
       responseCreate.code should equal(201)
-      val otherUsersAttributeId = responseCreate.body.extract[UserAttributeResponseJsonV510].user_attribute_id
+      val otherUsersAttributeId = responseCreate.body.extractAs[UserAttributeResponseJsonV510].user_attribute_id
 
       When("We delete it through user1's USER_ID")
       val requestDeleteOther = (v5_1_0_Request / "users" / resourceUser1.userId / "non-personal" / "attributes" / otherUsersAttributeId).DELETE <@ (user1)
       val responseDeleteOther = makeDeleteRequest(requestDeleteOther)
       Then("We should get a 404")
       responseDeleteOther.code should equal(404)
-      responseDeleteOther.body.extract[ErrorMessage].message contains (UserAttributeNotFound) shouldBe (true)
+      responseDeleteOther.body.extractAs[ErrorMessage].message contains (UserAttributeNotFound) shouldBe (true)
 
       Given("A personal attribute of user1")
       val personalAttributeId = scala.concurrent.Await.result(
@@ -227,7 +228,7 @@ class UserAttributesTest extends V510ServerSetup {
       val responseDeletePersonal = makeDeleteRequest(requestDeletePersonal)
       Then("We should get a 404")
       responseDeletePersonal.code should equal(404)
-      responseDeletePersonal.body.extract[ErrorMessage].message contains (UserAttributeNotFound) shouldBe (true)
+      responseDeletePersonal.body.extractAs[ErrorMessage].message contains (UserAttributeNotFound) shouldBe (true)
 
       Then("Both attributes are still there")
       code.users.UserAttribute.findById(otherUsersAttributeId).isDefined shouldBe (true)

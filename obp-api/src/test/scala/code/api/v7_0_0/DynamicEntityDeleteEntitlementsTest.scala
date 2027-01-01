@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
@@ -79,7 +80,7 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
     grant(bankId, resourceUser1.userId, canCreateDynamicEntityDefinition.toString)
     val response = makePostRequest(definitionsAt(bankId).POST <@ (user1), write(definition(entityName)))
     response.code should equal(201)
-    (response.body \ "dynamic_entity_id").extract[String]
+    (response.body \ "dynamic_entity_id").extractAs[String]
   }
 
   private def cascadeDelete(bankId: String, dynamicEntityId: String): Unit = {
@@ -197,7 +198,7 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
         grant(bank, resourceUser1.userId, canCreateDynamicEntityDefinition.toString)
         val response = makePostRequest(definitionsAt(bank).POST <@ (user1), write(withFieldRoles))
         response.code should equal(201)
-        (response.body \ "dynamic_entity_id").extract[String]
+        (response.body \ "dynamic_entity_id").extractAs[String]
       }
 
       Given(s"$entityName at $bank with restricted fields, and user2 granted their field Roles")

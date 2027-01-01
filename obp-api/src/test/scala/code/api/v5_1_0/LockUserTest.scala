@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.localIdentityProvider
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth
@@ -65,7 +66,7 @@ class LockUserTest extends V510ServerSetup {
       val response = makePostRequest(request, "")
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     Scenario(s"We will call the $ApiEndpoint2 without user credentials", ApiEndpoint2, VersionOfApi) {
       When("We make a request v5.1.0")
@@ -73,7 +74,7 @@ class LockUserTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     Scenario(s"We will call the $ApiEndpoint3 without user credentials", ApiEndpoint3, VersionOfApi) {
       When("We make a request v5.1.0")
@@ -81,7 +82,7 @@ class LockUserTest extends V510ServerSetup {
       val response = makePutRequest(request, "")
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -92,7 +93,7 @@ class LockUserTest extends V510ServerSetup {
       val response = makePostRequest(request, "")
       Then("error should be " + UserHasMissingRoles + CanLockUser)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanLockUser)
+      response.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanLockUser)
     }
     Scenario(s"We will call the $ApiEndpoint2 without user credentials", ApiEndpoint2, VersionOfApi) {
       When("We make a request v5.1.0")
@@ -100,7 +101,7 @@ class LockUserTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("error should be " + UserHasMissingRoles + CanReadUserLockedStatus)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanReadUserLockedStatus)
+      response.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanReadUserLockedStatus)
     }
     Scenario(s"We will call the $ApiEndpoint3 without user credentials", ApiEndpoint3, VersionOfApi) {
       When("We make a request v5.1.0")
@@ -108,7 +109,7 @@ class LockUserTest extends V510ServerSetup {
       val response = makePutRequest(request, "")
       Then("error should be " + UserHasMissingRoles + CanUnlockUser)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanUnlockUser)
+      response.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanUnlockUser)
     }
   }
 
@@ -121,7 +122,7 @@ class LockUserTest extends V510ServerSetup {
       val response = makePostRequest(request, "")
       Then("We should get a 404")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message contains s"$UserNotFoundByProviderAndUsername" shouldBe(true)
+      response.body.extractAs[ErrorMessage].message contains s"$UserNotFoundByProviderAndUsername" shouldBe(true)
     }
     Scenario(s"We will call the $ApiEndpoint2 without user credentials", ApiEndpoint2, VersionOfApi) {
       val username = "USERNAME"
@@ -131,7 +132,7 @@ class LockUserTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 404")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message contains s"$UserNotFoundByProviderAndUsername" shouldBe(true)
+      response.body.extractAs[ErrorMessage].message contains s"$UserNotFoundByProviderAndUsername" shouldBe(true)
     }
     Scenario(s"We will call the $ApiEndpoint3 without user credentials", ApiEndpoint3, VersionOfApi) {
       val username = "USERNAME"
@@ -141,7 +142,7 @@ class LockUserTest extends V510ServerSetup {
       val response = makePutRequest(request, "")
       Then("We should get a 404")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message contains s"$UserNotFoundByProviderAndUsername" shouldBe(true)
+      response.body.extractAs[ErrorMessage].message contains s"$UserNotFoundByProviderAndUsername" shouldBe(true)
     }
   }
   
@@ -162,7 +163,7 @@ class LockUserTest extends V510ServerSetup {
         val request = (v5_1_0_Request / "users" / "current").GET <@ (user2)
         val response = makeGetRequest(request)
         Then("We should get a 401")
-        response.body.extract[ErrorMessage].message contains s"$UsernameHasBeenLocked" shouldBe (true)
+        response.body.extractAs[ErrorMessage].message contains s"$UsernameHasBeenLocked" shouldBe (true)
         response.code should equal (401)
         response
       }
@@ -180,7 +181,7 @@ class LockUserTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message contains s"$UsernameHasBeenLocked" shouldBe(true)
+      response.body.extractAs[ErrorMessage].message contains s"$UsernameHasBeenLocked" shouldBe(true)
       
       {
         Then("We make check the lock status")
@@ -188,7 +189,7 @@ class LockUserTest extends V510ServerSetup {
         val response = makeGetRequest(request)
         Then("We should get a 200")
         response.code should equal(200)
-        response.body.extract[BadLoginStatusJson].bad_attempts_since_last_success_or_reset shouldBe (10)
+        response.body.extractAs[BadLoginStatusJson].bad_attempts_since_last_success_or_reset shouldBe (10)
       }
 
       {
@@ -205,7 +206,7 @@ class LockUserTest extends V510ServerSetup {
         val response = makeGetRequest(request)
         Then("We should get a 200")
         response.code should equal(200)
-        response.body.extract[UserJsonV300].username shouldBe(resource2Username)
+        response.body.extractAs[UserJsonV300].username shouldBe(resource2Username)
       }
       
     }

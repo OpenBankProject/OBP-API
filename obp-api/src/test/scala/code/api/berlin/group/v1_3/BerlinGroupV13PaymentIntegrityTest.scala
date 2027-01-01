@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{InitiatePaymentResponseJson, StartPaymentAuthorisationJson}
 import code.api.util.APIUtil.OAuth._
@@ -103,7 +104,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       val lodge = makePostRequest((V1_3_BG / payments / sepa).POST <@ (application1), paymentBody(from, to, "2001"),
         List("TPP-Redirect-URI" -> "https://tpp.example.com/ok", "TPP-Nok-Redirect-URI" -> "https://tpp.example.com/nok"))
       lodge.code should equal(201)
-      val paymentId = lodge.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = lodge.body.extractAs[InitiatePaymentResponseJson].paymentId
 
       val status = statusAs(paymentId, application1)
 
@@ -145,12 +146,12 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val lodged = initiateAsPsu("10")
       lodged.code should equal(201)
-      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
-      val executedStatus = (statusAs(paymentId, user1).body \ "transactionStatus").extract[String]
+      val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
+      val executedStatus = (statusAs(paymentId, user1).body \ "transactionStatus").extractAs[String]
       val from = ibanAccounts.head
       MappedBankAccount.setBalance(from.bankId.value, from.accountId.value, 0L).openOrThrowException("account must exist")
 
-      val after = (statusAs(paymentId, user1).body \ "transactionStatus").extract[String]
+      val after = (statusAs(paymentId, user1).body \ "transactionStatus").extractAs[String]
 
       withClue(s"status before draining was $executedStatus: ") {
         after should equal(executedStatus)
@@ -164,11 +165,11 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val lodged = initiateAsPsu("2001")
       lodged.code should equal(201)
-      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
       val started = makePostRequest((V1_3_BG / payments / sepa / paymentId / "authorisations").POST <@ (user1),
         StartAuthorisationBody)
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartPaymentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartPaymentAuthorisationJson].authorisationId
       val debited = ibanAccounts.head
       val balanceBefore = balanceOf(debited)
       val request = (V1_3_BG / payments / sepa / paymentId / "authorisations" / authorisationId)
@@ -187,14 +188,14 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       (1 to 5).foreach { round =>
         val lodged = initiateAsPsu("2001")
         lodged.code should equal(201)
-        val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+        val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
         // Two open initiation authorisations on one payment is a normal state: a PSU may start a second
         // one when the first code did not arrive. Each is answered with its own, correct, code.
         val authorisationIds = (1 to 2).map { _ =>
           val started = makePostRequest((V1_3_BG / payments / sepa / paymentId / "authorisations").POST <@ (user1),
             StartAuthorisationBody)
           started.code should equal(201)
-          started.body.extract[StartPaymentAuthorisationJson].authorisationId
+          started.body.extractAs[StartPaymentAuthorisationJson].authorisationId
         }
         val balanceBefore = balanceOf(debited)
 
@@ -218,7 +219,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       import Http4sBGv13PIS.BookingClaim
       val lodged = initiateAsPsu("2001")
       lodged.code should equal(201)
-      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
 
       Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.Claimed))
       Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.TakenAlready))
@@ -238,7 +239,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       import Http4sBGv13PIS.BookingClaim
       val lodged = initiateAsPsu("2003")
       lodged.code should equal(201)
-      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
       val payment = code.bankconnectors.Connector.connector.vend
         .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
         .openOrThrowException("the payment must be stored")
@@ -284,7 +285,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       import Http4sBGv13PIS.BookingClaim
       val lodged = initiateAsPsu("2001")
       lodged.code should equal(201)
-      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
       val payment = code.bankconnectors.Connector.connector.vend
         .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
         .openOrThrowException("the payment must be stored")
@@ -331,7 +332,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       import Http4sBGv13PIS.BookingClaim
       val lodged = initiateAsPsu("2002")
       lodged.code should equal(201)
-      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
       val payment = code.bankconnectors.Connector.connector.vend
         .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
         .openOrThrowException("the payment must be stored")
@@ -412,7 +413,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       import org.http4s.{Response, Status}
       val lodged = initiateAsPsu("2003")
       lodged.code should equal(201)
-      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
       val payment = code.bankconnectors.Connector.connector.vend
         .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
         .openOrThrowException("the payment must be stored")
@@ -455,11 +456,11 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val lodged = initiateAsPsu("2004")
       lodged.code should equal(201)
-      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
       val authorisations = V1_3_BG / payments / sepa / paymentId / "authorisations"
       val started = makePostRequest(authorisations.POST <@ (user1), StartAuthorisationBody)
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartPaymentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartPaymentAuthorisationJson].authorisationId
       val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
       val transactionId = java.util.UUID.randomUUID().toString
 
@@ -488,7 +489,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       import org.http4s.{Response, Status}
       val lodged = initiateAsPsu(amount)
       lodged.code should equal(201)
-      val paymentId = TransactionRequestId(lodged.body.extract[InitiatePaymentResponseJson].paymentId)
+      val paymentId = TransactionRequestId(lodged.body.extractAs[InitiatePaymentResponseJson].paymentId)
       def stored: TransactionRequest = code.bankconnectors.Connector.connector.vend
         .getTransactionRequestImpl(paymentId, None).map(_._1).openOrThrowException("the payment must be stored")
       val payment = stored
@@ -712,7 +713,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     val lodged = initiateAsPsu("2001")
     lodged.code should equal(201)
     val stored = code.bankconnectors.Connector.connector.vend
-      .getTransactionRequestImpl(TransactionRequestId(lodged.body.extract[InitiatePaymentResponseJson].paymentId), None)
+      .getTransactionRequestImpl(TransactionRequestId(lodged.body.extractAs[InitiatePaymentResponseJson].paymentId), None)
       .map(_._1).openOrThrowException("the payment must be stored")
     new PaymentHeldElsewhere(stored.copy(id = TransactionRequestId(java.util.UUID.randomUUID().toString)), failBooking, failStatusChange)
   }
@@ -782,7 +783,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       val debited = ibanAccounts.head
       val lodged = initiateAsPsu("2001")
       lodged.code should equal(201)
-      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = lodged.body.extractAs[InitiatePaymentResponseJson].paymentId
       val authorisations = V1_3_BG / payments / sepa / paymentId / "authorisations"
       def refused(response: APIResponse, what: String): Unit = withClue(s"$what: ${response.body}: ") {
         response.code should equal(400)
@@ -793,7 +794,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
         refused(makePostRequest(authorisations.POST <@ (user1), body), s"starting an authorisation with $body")
       }
       val authorisationId = makePostRequest(authorisations.POST <@ (user1), StartAuthorisationBody)
-        .body.extract[StartPaymentAuthorisationJson].authorisationId
+        .body.extractAs[StartPaymentAuthorisationJson].authorisationId
       val balanceBefore = balanceOf(debited)
       List("""{"psuData":{"password":"start12"}}""", """{"authenticationMethodId":"sms"}""", """{"confirmationCode":"123"}""").foreach { body =>
         refused(makePutRequest((authorisations / authorisationId).PUT <@ (user1), body), s"answering the authorisation with $body")
@@ -801,7 +802,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
 
       withClue("nothing was booked and the payment still waits for its authorisation: ") {
         balanceOf(debited) should equal(balanceBefore)
-        (statusAs(paymentId, user1).body \ "transactionStatus").extract[String] should equal("RCVD")
+        (statusAs(paymentId, user1).body \ "transactionStatus").extractAs[String] should equal("RCVD")
       }
       And("the authorisation can still be answered")
       makePutRequest((authorisations / authorisationId).PUT <@ (user1), CorrectAnswerBody).code should equal(200)

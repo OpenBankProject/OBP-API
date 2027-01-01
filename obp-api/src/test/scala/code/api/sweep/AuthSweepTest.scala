@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.sweep
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.effect.IO
 import cats.effect.unsafe.IORuntime
@@ -120,7 +121,7 @@ class AuthSweepTest extends ServerSetupWithTestData with DefaultUsers with Sweep
   // correctly-401'd Berlin Group endpoint as broken.
   private def messageOf(json: JValue): String = {
     implicit val formats = code.api.util.CustomJsonFormats.formats
-    (json \ "message").extractOpt[String]
+    (json \ "message").extractOptAs[String]
       .orElse((json \ "tppMessages" \ "text").extractOpt[List[String]].flatMap(_.headOption))
       .getOrElse("")
   }

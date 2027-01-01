@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -60,7 +61,7 @@ class MeetingsTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     
     Scenario("We will Create Meetings  - Wrong Json format", ApiEndpoint1, VersionOfApi) {
@@ -72,7 +73,7 @@ class MeetingsTest extends V310ServerSetup {
       Then("We should get a 400")
       response310.code should equal(400)
       And("error should be " + s"$InvalidJsonFormat The Json body should be the $CreateMeetingJson ")
-      response310.body.extract[ErrorMessage].message should startWith (s"$InvalidJsonFormat The Json body should be the $CreateMeetingJson ")
+      response310.body.extractAs[ErrorMessage].message should startWith (s"$InvalidJsonFormat The Json body should be the $CreateMeetingJson ")
     }
     
     Scenario("We will Create Meetings and Get meetings back", ApiEndpoint1, VersionOfApi) {
@@ -84,7 +85,7 @@ class MeetingsTest extends V310ServerSetup {
       val response310 = makePostRequest(request310, write(createMeetingJson))
       Then("We should get a 201")
       response310.code should equal(201)
-      val meetingJsonV310: MeetingJsonV310 = response310.body.extract[MeetingJsonV310]
+      val meetingJsonV310: MeetingJsonV310 = response310.body.extractAs[MeetingJsonV310]
       meetingJsonV310.creator shouldBe createMeetingJson.creator
       meetingJsonV310.invitees shouldBe createMeetingJson.invitees
       
@@ -93,7 +94,7 @@ class MeetingsTest extends V310ServerSetup {
       val responseGetAll310 = makeGetRequest(requestGetAll310)
       Then("We should get a 200")
       responseGetAll310.code should equal(200)
-      val meetingsJsonV310: MeetingsJsonV310 = responseGetAll310.body.extract[MeetingsJsonV310]
+      val meetingsJsonV310: MeetingsJsonV310 = responseGetAll310.body.extractAs[MeetingsJsonV310]
       meetingsJsonV310.meetings.head shouldBe meetingJsonV310
       
       Then("We can test getMeetings")
@@ -102,7 +103,7 @@ class MeetingsTest extends V310ServerSetup {
       val responseGetOne310 = makeGetRequest(requestGetOne310)
       Then("We should get a 200")
       responseGetOne310.code should equal(200)
-      val meetingGetJsonV310: MeetingJsonV310 = responseGetOne310.body.extract[MeetingJsonV310]
+      val meetingGetJsonV310: MeetingJsonV310 = responseGetOne310.body.extractAs[MeetingJsonV310]
       meetingGetJsonV310 shouldBe meetingJsonV310
     }
 
@@ -112,19 +113,19 @@ class MeetingsTest extends V310ServerSetup {
       val request310 = (v3_1_0_Request / "banks" / bankId / "meetings" ).POST<@(user1)
       val response310 = makePostRequest(request310, write(SwaggerDefinitionsJSON.createMeetingJsonV310))
       response310.code should equal(201)
-      val meetingId = response310.body.extract[MeetingJsonV310].meeting_id
+      val meetingId = response310.body.extractAs[MeetingJsonV310].meeting_id
 
       Then("user2 does not see the meeting of user1 in getMeetings")
       val requestGetAll310 = (v3_1_0_Request / "banks" / bankId / "meetings" ).GET<@(user2)
       val responseGetAll310 = makeGetRequest(requestGetAll310)
       responseGetAll310.code should equal(200)
-      responseGetAll310.body.extract[MeetingsJsonV310].meetings.map(_.meeting_id) should not contain (meetingId)
+      responseGetAll310.body.extractAs[MeetingsJsonV310].meetings.map(_.meeting_id) should not contain (meetingId)
 
       Then("user2 gets a 400 MeetingNotFound for the meeting of user1")
       val requestGetOne310 = (v3_1_0_Request / "banks" / bankId / "meetings" / meetingId ).GET<@(user2)
       val responseGetOne310 = makeGetRequest(requestGetOne310)
       responseGetOne310.code should equal(400)
-      responseGetOne310.body.extract[ErrorMessage].message should startWith (MeetingNotFound)
+      responseGetOne310.body.extractAs[ErrorMessage].message should startWith (MeetingNotFound)
     }
   }
 

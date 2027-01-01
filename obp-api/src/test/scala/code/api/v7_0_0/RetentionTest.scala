@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import java.util.{Base64, Date}
@@ -94,9 +95,9 @@ class RetentionTest extends V600ServerSetup {
   private def holds(bankId: String) = space(bankId) / "retention-holds"
   private def archive(bankId: String) = space(bankId) / "retention-archive"
 
-  private def message(response: code.setup.APIResponse) = response.body.extract[ErrorMessage].message
-  private def str(json: JValue, field: String): String = (json \ field).extract[String]
-  private def int(json: JValue, field: String): Int = (json \ field).extract[Int]
+  private def message(response: code.setup.APIResponse) = response.body.extractAs[ErrorMessage].message
+  private def str(json: JValue, field: String): String = (json \ field).extractAs[String]
+  private def int(json: JValue, field: String): Int = (json \ field).extractAs[Int]
 
   private val allRoles: List[ApiRole] = List(canManageRetentionPolicy, canGetRetentionPolicies, canRunRetentionPolicy,
     canApproveRetentionRun, canGetRetentionRuns, canManageRetentionHold, canGetRetentionArchive)
@@ -235,9 +236,9 @@ class RetentionTest extends V600ServerSetup {
       int(created.body, "retain_days") should equal(730)
       int(created.body, "archive_days") should equal(1825)
       str(created.body, "action") should equal("archive")
-      (created.body \ "cascade").extract[Boolean] should equal(true)
-      (created.body \ "requires_approval").extract[Boolean] should equal(true)
-      (created.body \ "enabled").extract[Boolean] should equal(true)
+      (created.body \ "cascade").extractAs[Boolean] should equal(true)
+      (created.body \ "requires_approval").extractAs[Boolean] should equal(true)
+      (created.body \ "enabled").extractAs[Boolean] should equal(true)
       str(created.body, "created_by_user_id") should equal(resourceUser1.userId)
 
       Then("it is read and listed")
@@ -298,7 +299,7 @@ class RetentionTest extends V600ServerSetup {
       int(preview.body, "due_count") should equal(1)
       (preview.body \ "sample_resource_ids").extract[List[String]] should equal(List(closed1))
       str(preview.body, "oldest_trigger_date") should startWith("2020-01-31")
-      (preview.body \ "can_execute").extract[Boolean] should equal(false)
+      (preview.body \ "can_execute").extractAs[Boolean] should equal(false)
 
       And("a preview run records the counts and changes nothing")
       val previewRun = runNow(SYS, policyId, "preview")
@@ -607,7 +608,7 @@ class RetentionTest extends V600ServerSetup {
       entity(entityName)
       val id = record(entityName, "CLOSED")
       val policyId = createPolicy(SYS, policyBody("dynamic_entity_record", "delete", Some(entityName)))
-      (makeGetRequest((policies(SYS) / policyId / "preview").GET <@ (user1)).body \ "can_execute").extract[Boolean] should equal(false)
+      (makeGetRequest((policies(SYS) / policyId / "preview").GET <@ (user1)).body \ "can_execute").extractAs[Boolean] should equal(false)
       runNow(SYS, policyId).code should equal(400)
       recordExists(entityName, id) should equal(true)
     }
@@ -621,7 +622,7 @@ class RetentionTest extends V600ServerSetup {
       val deletePolicy = createPolicy(SYS, policyBody("dynamic_entity_record", "delete", Some(entityName)))
       val anonymisePolicy = createPolicy(bankId, policyBody("customer", "anonymise"))
       def canExecute(space: String, policyId: String) =
-        (makeGetRequest((policies(space) / policyId / "preview").GET <@ (user1)).body \ "can_execute").extract[Boolean]
+        (makeGetRequest((policies(space) / policyId / "preview").GET <@ (user1)).body \ "can_execute").extractAs[Boolean]
 
       When("only archiving is switched on")
       allowArchiveAndDelete(archive = true, delete = false)

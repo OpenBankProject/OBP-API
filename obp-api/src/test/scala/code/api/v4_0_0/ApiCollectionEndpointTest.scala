@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
  */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.berlin.group.v1_3.Http4sBGv13Alias
@@ -69,7 +70,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
       Then("We should get a 201")
       response.code should equal(201)
 
-      val apiCollectionJson400 = response.body.extract[ApiCollectionJson400]
+      val apiCollectionJson400 = response.body.extractAs[ApiCollectionJson400]
 
       val apiCollectionName = apiCollectionJson400.api_collection_name
       val apiCollectionId = apiCollectionJson400.api_collection_id
@@ -82,7 +83,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
       val responseApiCollectionEndpointJson = makePostRequest(requestApiCollectionEndpoint, write(postApiCollectionEndpointJson))
       Then("We should get a 201")
       responseApiCollectionEndpointJson.code should equal(201)
-      val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extract[ApiCollectionEndpointJson400]
+      val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extractAs[ApiCollectionEndpointJson400]
 
       apiCollectionEndpoint.operation_id should be (postApiCollectionEndpointJson.operation_id)
       apiCollectionEndpoint.api_collection_endpoint_id shouldNot be (null)
@@ -95,7 +96,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGet.code should equal(200)
 
-      val apiCollectionsJsonGet400 = responseGet.body.extract[ApiCollectionEndpointsJson400]
+      val apiCollectionsJsonGet400 = responseGet.body.extractAs[ApiCollectionEndpointsJson400]
 
       apiCollectionsJsonGet400.api_collection_endpoints.length should be (1)
       apiCollectionsJsonGet400.api_collection_endpoints.head should be (apiCollectionEndpoint)
@@ -109,7 +110,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGetSingle.code should equal(200)
 
-      val apiCollectionsJsonGetSingle400 = responseGetSingle.body.extract[ApiCollectionEndpointJson400]
+      val apiCollectionsJsonGetSingle400 = responseGetSingle.body.extractAs[ApiCollectionEndpointJson400]
 
       apiCollectionsJsonGetSingle400 should be (apiCollectionEndpoint)
 
@@ -122,7 +123,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
       Then("We should get a 200")
       response5.code should equal(200)
 
-      val apiCollectionsJson5 = response5.body.extract[ApiCollectionEndpointsJson400]
+      val apiCollectionsJson5 = response5.body.extractAs[ApiCollectionEndpointsJson400]
 
       apiCollectionsJson5.api_collection_endpoints.head should be (apiCollectionEndpoint)
 
@@ -137,7 +138,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGetAfterDelete.code should equal(200)
 
-      val apiCollectionEndpointsJsonGetAfterDelete = responseGetAfterDelete.body.extract[ApiCollectionEndpointsJson400]
+      val apiCollectionEndpointsJsonGetAfterDelete = responseGetAfterDelete.body.extractAs[ApiCollectionEndpointsJson400]
 
       apiCollectionEndpointsJsonGetAfterDelete.api_collection_endpoints.length should be (0)
 
@@ -150,7 +151,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
         val responseApiCollectionEndpointJson = makePostRequest(requestApiCollectionEndpoint, write(postApiCollectionEndpointJson))
         Then("We should get a 201")
         responseApiCollectionEndpointJson.code should equal(201)
-        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extract[ApiCollectionEndpointJson400]
+        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extractAs[ApiCollectionEndpointJson400]
   
         apiCollectionEndpoint.operation_id should be (postApiCollectionEndpointJson.operation_id)
         apiCollectionEndpoint.api_collection_endpoint_id shouldNot be (null)
@@ -167,7 +168,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
         val responseApiCollectionEndpointJson = makePostRequest(requestApiCollectionEndpoint, write(postApiCollectionEndpointJson))
         Then("We should get a 201")
         responseApiCollectionEndpointJson.code should equal(201)
-        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extract[ApiCollectionEndpointJson400]
+        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extractAs[ApiCollectionEndpointJson400]
 
         apiCollectionEndpoint.operation_id should be (postApiCollectionEndpointJson.operation_id)
         apiCollectionEndpoint.api_collection_endpoint_id shouldNot be (null)
@@ -184,7 +185,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
         val responseApiCollectionEndpointJson = makePostRequest(requestApiCollectionEndpoint, write(postApiCollectionEndpointJson))
         Then("We should get a 201")
         responseApiCollectionEndpointJson.code should equal(201)
-        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extract[ApiCollectionEndpointJson400]
+        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extractAs[ApiCollectionEndpointJson400]
 
         apiCollectionEndpoint.operation_id should be (postApiCollectionEndpointJson.operation_id)
         apiCollectionEndpoint.api_collection_endpoint_id shouldNot be (null)
@@ -200,7 +201,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
         val responseApiCollectionEndpointJson = makePostRequest(requestApiCollectionEndpoint, write(postApiCollectionEndpointJson))
         Then("We should get a 201")
         responseApiCollectionEndpointJson.code should equal(201)
-        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extract[ApiCollectionEndpointJson400]
+        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extractAs[ApiCollectionEndpointJson400]
 
         apiCollectionEndpoint.operation_id should be (postApiCollectionEndpointJson.operation_id)
         apiCollectionEndpoint.api_collection_endpoint_id shouldNot be (null)
@@ -221,7 +222,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
         val responseApiCollectionEndpointJson = makePostRequest(requestApiCollectionEndpoint, write(postApiCollectionEndpointJson))
         Then("We should get a 201")
         responseApiCollectionEndpointJson.code should equal(201)
-        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extract[ApiCollectionEndpointJson400]
+        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extractAs[ApiCollectionEndpointJson400]
 
         apiCollectionEndpoint.operation_id should be (postApiCollectionEndpointJson.operation_id)
         apiCollectionEndpoint.api_collection_endpoint_id shouldNot be (null)
@@ -251,7 +252,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
         val responseApiCollectionEndpointJson = makePostRequest(requestApiCollectionEndpoint, write(postApiCollectionEndpointJson))
         Then("We should get a 201")
         responseApiCollectionEndpointJson.code should equal(201)
-        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extract[ApiCollectionEndpointJson400]
+        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extractAs[ApiCollectionEndpointJson400]
 
         apiCollectionEndpoint.operation_id should be (postApiCollectionEndpointJson.operation_id)
         apiCollectionEndpoint.api_collection_endpoint_id shouldNot be (null)
@@ -272,7 +273,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
         val responseApiCollectionEndpointJson = makePostRequest(requestApiCollectionEndpoint, write(postApiCollectionEndpointJson))
         Then("We should get a 201")
         responseApiCollectionEndpointJson.code should equal(201)
-        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extract[ApiCollectionEndpointJson400]
+        val apiCollectionEndpoint = responseApiCollectionEndpointJson.body.extractAs[ApiCollectionEndpointJson400]
 
         apiCollectionEndpoint.operation_id should be (postApiCollectionEndpointJson.operation_id)
         apiCollectionEndpoint.api_collection_endpoint_id shouldNot be (null)
@@ -288,7 +289,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
         Then("We should get a 200")
         responseGet.code should equal(200)
 
-        val apiCollectionsJsonGet400 = responseGet.body.extract[ApiCollectionEndpointsJson400]
+        val apiCollectionsJsonGet400 = responseGet.body.extractAs[ApiCollectionEndpointsJson400]
 
         // Six unconditional cases above, plus the Berlin Group v1.3 alias one when that alias is
         // configured for this run.
@@ -303,14 +304,14 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
       val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
       val response = makePostRequest(request, write(SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "collection-of-user1")))
       response.code should equal(201)
-      val apiCollectionId = response.body.extract[ApiCollectionJson400].api_collection_id
+      val apiCollectionId = response.body.extractAs[ApiCollectionJson400].api_collection_id
 
       Then("user2 adds an endpoint to it by id")
       val requestApiCollectionEndpoint = (v4_0_0_Request / "my" / "api-collection-ids" / apiCollectionId / "api-collection-endpoints").POST <@ (user2)
       val responseApiCollectionEndpoint = makePostRequest(requestApiCollectionEndpoint, write(SwaggerDefinitionsJSON.postApiCollectionEndpointJson400))
       Then("We should get a 404")
       responseApiCollectionEndpoint.code should equal(404)
-      responseApiCollectionEndpoint.body.extract[ErrorMessage].message should startWith(ApiCollectionNotFound)
+      responseApiCollectionEndpoint.body.extractAs[ErrorMessage].message should startWith(ApiCollectionNotFound)
     }
 
     // another user must not remove endpoints from user1's collection by its id and the operation id
@@ -319,22 +320,22 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
       val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
       val response = makePostRequest(request, write(SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "collection-of-user1-to-delete-from")))
       response.code should equal(201)
-      val apiCollectionId = response.body.extract[ApiCollectionJson400].api_collection_id
+      val apiCollectionId = response.body.extractAs[ApiCollectionJson400].api_collection_id
       val requestAdd = (v4_0_0_Request / "my" / "api-collection-ids" / apiCollectionId / "api-collection-endpoints").POST <@ (user1)
       val responseAdd = makePostRequest(requestAdd, write(SwaggerDefinitionsJSON.postApiCollectionEndpointJson400))
       responseAdd.code should equal(201)
-      val operationId = responseAdd.body.extract[ApiCollectionEndpointJson400].operation_id
+      val operationId = responseAdd.body.extractAs[ApiCollectionEndpointJson400].operation_id
 
       Then("user2 deletes that endpoint from it")
       val requestDelete = (v4_0_0_Request / "my" / "api-collection-ids" / apiCollectionId / "api-collection-endpoints" / operationId).DELETE <@ (user2)
       val responseDelete = makeDeleteRequest(requestDelete)
       Then("We should get a 404")
       responseDelete.code should equal(404)
-      responseDelete.body.extract[ErrorMessage].message should startWith(ApiCollectionNotFound)
+      responseDelete.body.extractAs[ErrorMessage].message should startWith(ApiCollectionNotFound)
 
       And("the endpoint is still in user1's collection")
       val requestGet = (v4_0_0_Request / "my" / "api-collection-ids" / apiCollectionId / "api-collection-endpoints").GET <@ (user1)
-      makeGetRequest(requestGet).body.extract[ApiCollectionEndpointsJson400].api_collection_endpoints.length should be (1)
+      makeGetRequest(requestGet).body.extractAs[ApiCollectionEndpointsJson400].api_collection_endpoints.length should be (1)
     }
 
     // another user must not remove endpoints from user1's collection by the collection endpoint id
@@ -343,22 +344,22 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
       val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
       val response = makePostRequest(request, write(SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "collection-of-user1-to-delete-from-by-id")))
       response.code should equal(201)
-      val apiCollectionId = response.body.extract[ApiCollectionJson400].api_collection_id
+      val apiCollectionId = response.body.extractAs[ApiCollectionJson400].api_collection_id
       val requestAdd = (v4_0_0_Request / "my" / "api-collection-ids" / apiCollectionId / "api-collection-endpoints").POST <@ (user1)
       val responseAdd = makePostRequest(requestAdd, write(SwaggerDefinitionsJSON.postApiCollectionEndpointJson400))
       responseAdd.code should equal(201)
-      val apiCollectionEndpointId = responseAdd.body.extract[ApiCollectionEndpointJson400].api_collection_endpoint_id
+      val apiCollectionEndpointId = responseAdd.body.extractAs[ApiCollectionEndpointJson400].api_collection_endpoint_id
 
       Then("user2 deletes that endpoint from it")
       val requestDelete = (v4_0_0_Request / "my" / "api-collection-ids" / apiCollectionId / "api-collection-endpoint-ids" / apiCollectionEndpointId).DELETE <@ (user2)
       val responseDelete = makeDeleteRequest(requestDelete)
       Then("We should get a 404")
       responseDelete.code should equal(404)
-      responseDelete.body.extract[ErrorMessage].message should startWith(ApiCollectionNotFound)
+      responseDelete.body.extractAs[ErrorMessage].message should startWith(ApiCollectionNotFound)
 
       And("the endpoint is still in user1's collection")
       val requestGet = (v4_0_0_Request / "my" / "api-collection-ids" / apiCollectionId / "api-collection-endpoints").GET <@ (user1)
-      makeGetRequest(requestGet).body.extract[ApiCollectionEndpointsJson400].api_collection_endpoints.length should be (1)
+      makeGetRequest(requestGet).body.extractAs[ApiCollectionEndpointsJson400].api_collection_endpoints.length should be (1)
     }
 
     // a user must not remove an endpoint of user1's collection by naming their own collection in the path
@@ -367,28 +368,28 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
       val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
       val response = makePostRequest(request, write(SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "collection-of-user1-endpoint-elsewhere")))
       response.code should equal(201)
-      val apiCollectionId = response.body.extract[ApiCollectionJson400].api_collection_id
+      val apiCollectionId = response.body.extractAs[ApiCollectionJson400].api_collection_id
       val requestAdd = (v4_0_0_Request / "my" / "api-collection-ids" / apiCollectionId / "api-collection-endpoints").POST <@ (user1)
       val responseAdd = makePostRequest(requestAdd, write(SwaggerDefinitionsJSON.postApiCollectionEndpointJson400))
       responseAdd.code should equal(201)
-      val apiCollectionEndpointId = responseAdd.body.extract[ApiCollectionEndpointJson400].api_collection_endpoint_id
+      val apiCollectionEndpointId = responseAdd.body.extractAs[ApiCollectionEndpointJson400].api_collection_endpoint_id
 
       And("user2 creates a collection of their own")
       val request2 = (v4_0_0_Request / "my" / "api-collections").POST <@ (user2)
       val response2 = makePostRequest(request2, write(SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "collection-of-user2")))
       response2.code should equal(201)
-      val otherApiCollectionId = response2.body.extract[ApiCollectionJson400].api_collection_id
+      val otherApiCollectionId = response2.body.extractAs[ApiCollectionJson400].api_collection_id
 
       Then("user2 deletes user1's endpoint through their own collection")
       val requestDelete = (v4_0_0_Request / "my" / "api-collection-ids" / otherApiCollectionId / "api-collection-endpoint-ids" / apiCollectionEndpointId).DELETE <@ (user2)
       val responseDelete = makeDeleteRequest(requestDelete)
       Then("We should get a 404")
       responseDelete.code should equal(404)
-      responseDelete.body.extract[ErrorMessage].message should startWith(ApiCollectionEndpointNotFound)
+      responseDelete.body.extractAs[ErrorMessage].message should startWith(ApiCollectionEndpointNotFound)
 
       And("the endpoint is still in user1's collection")
       val requestGet = (v4_0_0_Request / "my" / "api-collection-ids" / apiCollectionId / "api-collection-endpoints").GET <@ (user1)
-      makeGetRequest(requestGet).body.extract[ApiCollectionEndpointsJson400].api_collection_endpoints.length should be (1)
+      makeGetRequest(requestGet).body.extractAs[ApiCollectionEndpointsJson400].api_collection_endpoints.length should be (1)
     }
   }
 

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.signing
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.berlin.group.v1_3.BerlinGroupServerSetupV1_3
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG
 import code.api.util.BerlinGroupSigning
@@ -108,7 +109,7 @@ class BerlinGroupSignatureFormatTest extends BerlinGroupServerSetupV1_3 with PSD
 
         Then("it is refused as a signature that does not verify")
         response.code should equal(401)
-        val message = response.body.extract[ErrorMessagesBG].tppMessages.head
+        val message = response.body.extractAs[ErrorMessagesBG].tppMessages.head
         message.code should equal("SIGNATURE_INVALID")
         message.text should include(X509PublicKeyCannotVerify)
       }

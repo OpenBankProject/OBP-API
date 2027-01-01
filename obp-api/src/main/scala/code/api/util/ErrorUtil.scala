@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.APIFailureNewStyle
 import code.api.util.APIUtil.fullBoxOrException
 import code.api.util.ErrorMessages.AdapterUnknownError
@@ -80,7 +81,7 @@ object ErrorUtil extends MdcLoggable {
   implicit val formats: Formats = DefaultFormats
   def extractFailureMessage(e: Throwable): String = {
     parse(e.getMessage)
-      .extractOpt[APIFailureNewStyle] // Extract message from APIFailureNewStyle
+      .extractOptAs[APIFailureNewStyle] // Extract message from APIFailureNewStyle
       .map(_.failMsg) // or provide a original one
       .getOrElse(e.getMessage)
   }

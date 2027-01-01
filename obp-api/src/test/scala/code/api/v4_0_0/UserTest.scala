@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.UUID
 import org.json4s.jvalue2extractable
 
@@ -66,7 +67,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access") {
@@ -76,7 +77,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We get successful response")
       response400.code should equal(200)
-      response400.body.extract[UserIdJsonV400].user_id should equal(resourceUser1.userId) 
+      response400.body.extractAs[UserIdJsonV400].user_id should equal(resourceUser1.userId) 
     }
   }
 
@@ -88,7 +89,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Authorized access") {
@@ -98,7 +99,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("error should be " + UserHasMissingRoles + CanGetAnyUser)
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
+      response400.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Authorized access") {
@@ -109,7 +110,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We get successful response")
       response400.code should equal(200)
-      response400.body.extract[UserJsonV400].user_id should equal(resourceUser3.userId)
+      response400.body.extractAs[UserJsonV400].user_id should equal(resourceUser3.userId)
     }
   }
 
@@ -120,7 +121,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint3 version $VersionOfApi - Authorized access") {
@@ -130,7 +131,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("error should be " + UserHasMissingRoles + CanGetAnyUser)
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
+      response400.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
     }
   }
   Feature(s"test $ApiEndpoint3 version $VersionOfApi - Authorized access") {
@@ -141,7 +142,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We get successful response")
       response400.code should equal(200)
-      response400.body.extract[UsersJsonV400]
+      response400.body.extractAs[UsersJsonV400]
     }
   }
   
@@ -152,7 +153,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint4 version $VersionOfApi - Authorized access") {
@@ -162,7 +163,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("error should be " + UserHasMissingRoles + CanGetAnyUser)
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
+      response400.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
     }
   }
   Feature(s"test $ApiEndpoint4 version $VersionOfApi - Authorized access") {
@@ -174,7 +175,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We get successful response")
       response400.code should equal(200)
-      response400.body.extract[UserJsonV400]
+      response400.body.extractAs[UserJsonV400]
       Users.users.vend.deleteResourceUser(user.id)
     }
   }
@@ -186,7 +187,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint5 version $VersionOfApi - Authorized access") {
@@ -196,7 +197,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("error should be " + UserHasMissingRoles + CanGetAnyUser)
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
+      response400.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
     }
   }
   Feature(s"test $ApiEndpoint5 version $VersionOfApi - Authorized access") {
@@ -208,7 +209,7 @@ class UserTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We get successful response")
       response400.code should equal(200)
-      response400.body.extract[UsersJsonV400]
+      response400.body.extractAs[UsersJsonV400]
       Users.users.vend.deleteResourceUser(user.id)
     }
   }

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanReadMetrics
@@ -75,16 +76,16 @@ class MetricAuthTypeTest extends V600ServerSetup {
       val metrics = (response.body \ "metrics").children
       metrics should not be empty
       metrics.foreach { m =>
-        val authType = (m \ "auth_type").extractOpt[String]
+        val authType = (m \ "auth_type").extractOptAs[String]
         withClue(s"row: $m ") {
           authType.isDefined shouldBe true
           KnownAuthTypes should contain(authType.get)
           // Scheme/reference consistency: "Consent" implies a consent reference and vice versa.
-          val consentRef = (m \ "consent_reference_id").extractOpt[String]
+          val consentRef = (m \ "consent_reference_id").extractOptAs[String]
           (authType.get == "Consent") shouldBe consentRef.isDefined
         }
       }
-      metrics.map(m => (m \ "auth_type").extractOpt[String]).flatten.toSet shouldBe Set("DirectLogin")
+      metrics.map(m => (m \ "auth_type").extractOptAs[String]).flatten.toSet shouldBe Set("DirectLogin")
     }
   }
 }

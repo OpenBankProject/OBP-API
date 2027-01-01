@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v1_4_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.berlin.group.v1_3.JvalueCaseClass
 import code.api.util.CustomJsonFormats
 import org.json4s._
@@ -59,9 +60,9 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
 
       Then("the top-level properties are the body's own fields")
       (schema \ "properties" \ "jvalueToCaseclass") shouldBe JNothing
-      (schema \ "properties" \ "Data" \ "properties" \ "AccountId" \ "type").extract[String] shouldBe "string"
-      (schema \ "properties" \ "Data" \ "properties" \ "Amount" \ "type").extract[String] shouldBe "number"
-      (schema \ "properties" \ "Links" \ "properties" \ "Self" \ "type").extract[String] shouldBe "string"
+      (schema \ "properties" \ "Data" \ "properties" \ "AccountId" \ "type").extractAs[String] shouldBe "string"
+      (schema \ "properties" \ "Data" \ "properties" \ "Amount" \ "type").extractAs[String] shouldBe "number"
+      (schema \ "properties" \ "Links" \ "properties" \ "Self" \ "type").extractAs[String] shouldBe "string"
     }
 
     Scenario("A wrapped body inside another body is described by its JSON too") {
@@ -70,7 +71,7 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
 
       Then("the field's schema describes the JSON inside the wrapper")
       (schema \ "properties" \ "inner" \ "properties" \ "jvalueToCaseclass") shouldBe JNothing
-      (schema \ "properties" \ "inner" \ "properties" \ "Data" \ "type").extract[String] shouldBe "object"
+      (schema \ "properties" \ "inner" \ "properties" \ "Data" \ "type").extractAs[String] shouldBe "object"
     }
   }
 
@@ -105,7 +106,7 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
       Then("those fields have an empty schema, which accepts any value")
       (schema \ "properties" \ "Meta" \ "properties" \ "FirstAvailableDateTime") shouldBe JObject(Nil)
       (schema \ "properties" \ "Meta" \ "properties" \ "LastAvailableDateTime") shouldBe JObject(Nil)
-      (schema \ "properties" \ "Meta" \ "properties" \ "TotalPages" \ "type").extract[String] shouldBe "integer"
+      (schema \ "properties" \ "Meta" \ "properties" \ "TotalPages" \ "type").extractAs[String] shouldBe "integer"
     }
   }
 
@@ -118,7 +119,7 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
 
       Then("the plain fields are required and the optional ones are not")
       (schema \ "required").extract[List[String]] shouldBe List("bank_id", "items")
-      (schema \ "properties" \ "full_name" \ "type").extract[String] shouldBe "string"
+      (schema \ "properties" \ "full_name" \ "type").extractAs[String] shouldBe "string"
 
       And("the same rule applies to the items of a list")
       (schema \ "properties" \ "items" \ "items" \ "required").extract[List[String]] shouldBe List("id")

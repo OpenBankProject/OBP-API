@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -66,7 +67,7 @@ class WebhooksTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -79,7 +80,7 @@ class WebhooksTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateWebhook)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanCreateWebhook.toString()) should be (true)
     }
@@ -94,7 +95,7 @@ class WebhooksTest extends V310ServerSetup {
       response310.code should equal(400)
       val failMsg = IncorrectTriggerName + postJsonIncorrectTriggerName.trigger_name + ". Possible values are " + ApiTrigger.availableTriggers.sorted.mkString(", ")
       And("error should be " + failMsg)
-      response310.body.extract[ErrorMessage].message should include (failMsg)
+      response310.body.extractAs[ErrorMessage].message should include (failMsg)
     }
 
     Scenario("We will try to create the web hook with a proper Role " + canCreateWebhook, ApiEndpoint2, VersionOfApi) {
@@ -105,7 +106,7 @@ class WebhooksTest extends V310ServerSetup {
       val response310 = makePostRequest(request310, write(postJson))
       Then("We should get a 201")
       response310.code should equal(201)
-      response310.body.extract[AccountWebhookJson]
+      response310.body.extractAs[AccountWebhookJson]
     }
 
     scenario("We will try to create the web hook with a url on the cloud metadata address", ApiEndpoint2, VersionOfApi) {
@@ -117,7 +118,7 @@ class WebhooksTest extends V310ServerSetup {
       Then("We should get a 400")
       response310.code should equal(400)
       And("error should be " + InvalidDynamicEntityWebhookUrl)
-      response310.body.extract[ErrorMessage].message should startWith (InvalidDynamicEntityWebhookUrl)
+      response310.body.extractAs[ErrorMessage].message should startWith (InvalidDynamicEntityWebhookUrl)
     }
 
   }
@@ -131,7 +132,7 @@ class WebhooksTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -144,7 +145,7 @@ class WebhooksTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetWebhooks)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanGetWebhooks.toString()) should be (true)
     }
@@ -156,7 +157,7 @@ class WebhooksTest extends V310ServerSetup {
       val response310 = makeGetRequest(request310)
       Then("We should get a 200")
       response310.code should equal(200)
-      response310.body.extract[AccountWebhooksJson]
+      response310.body.extractAs[AccountWebhooksJson]
     }
   }
 
@@ -170,7 +171,7 @@ class WebhooksTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanUpdateWebhook)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanUpdateWebhook.toString()) should be (true)
     }
@@ -182,14 +183,14 @@ class WebhooksTest extends V310ServerSetup {
       val createResponse310 = makePostRequest(createRequest310, write(postJson))
       Then("We should get a 201")
       createResponse310.code should equal(201)
-      val id = createResponse310.body.extract[AccountWebhookJson].account_webhook_id
+      val id = createResponse310.body.extractAs[AccountWebhookJson].account_webhook_id
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateWebhook.toString)
       When("We update the web hook")
       val request310 = (v3_1_0_Request / "banks" / bankId / "account-web-hooks").PUT <@(user1)
       val response310 = makePutRequest(request310, write(accountWebhookPutJson.copy(account_webhook_id = id)))
       Then("We should get a 200")
       response310.code should equal(200)
-      response310.body.extract[AccountWebhooksJson]
+      response310.body.extractAs[AccountWebhooksJson]
     }
     Scenario("We will try to Update an Account Web Hook of another bank with a Role " + canUpdateWebhook, ApiEndpoint3, VersionOfApi) {
       val otherBankId = testBankId2.value
@@ -198,7 +199,7 @@ class WebhooksTest extends V310ServerSetup {
       val createRequest310 = (v3_1_0_Request / "banks" / otherBankId / "account-web-hooks").POST <@(user1)
       val createResponse310 = makePostRequest(createRequest310, write(postJson))
       createResponse310.code should equal(201)
-      val id = createResponse310.body.extract[AccountWebhookJson].account_webhook_id
+      val id = createResponse310.body.extractAs[AccountWebhookJson].account_webhook_id
       val bankId = testBankId1.value
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateWebhook.toString)
       When("We update it through a bank where we hold the Role")
@@ -206,7 +207,7 @@ class WebhooksTest extends V310ServerSetup {
       val response310 = makePutRequest(request310, write(accountWebhookPutJson.copy(account_webhook_id = id)))
       Then("We should get a 404")
       response310.code should equal(404)
-      response310.body.extract[ErrorMessage].message should startWith (WebhookNotFound)
+      response310.body.extractAs[ErrorMessage].message should startWith (WebhookNotFound)
     }
   }
 

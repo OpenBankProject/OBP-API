@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.BerlinGroup.ScaStatus
 import code.api.Constant.{SYSTEM_AUDITOR_VIEW_ID, SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID}
@@ -111,7 +112,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       response.code should equal(400)
       val error = s"$InvalidJsonFormat The Json body should be the $SepaCreditTransfersBerlinGroupV13 "
       And("error should be " + error)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith (error)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith (error)
     }
     Scenario("Failed Case - wrong amount", BerlinGroupV1_3, PIS, initiatePayment) {
       val wrongAmountInitiatePaymentJson =
@@ -135,7 +136,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       response.code should equal(400)
       val error = s"${NotPositiveAmount} Current input is: '-1234'"
       And("error should be " + error)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text contains extractErrorMessageCode(NotPositiveAmount) should be (true)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text contains extractErrorMessageCode(NotPositiveAmount) should be (true)
     }
     Scenario("Successful case - small amount -- change the balance", BerlinGroupV1_3, PIS, initiatePayment) {
       val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
@@ -168,7 +169,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val response: APIResponse = makePostRequest(requestPost, initiatePaymentJson)
       Then("We should get a 201 ")
       response.code should equal(201)
-      val payment = response.body.extract[InitiatePaymentResponseJson]
+      val payment = response.body.extractAs[InitiatePaymentResponseJson]
       payment.transactionStatus should be (TransactionStatus.ACCP.code)
       payment.paymentId should not be null
       And("The Location header names the initiated payment")
@@ -214,7 +215,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val response: APIResponse = makePostRequest(requestPost, initiatePaymentJson)
       Then("We should get a 201 ")
       response.code should equal(201)
-      val payment = response.body.extract[InitiatePaymentResponseJson]
+      val payment = response.body.extractAs[InitiatePaymentResponseJson]
       payment.transactionStatus should be (TransactionStatus.RCVD.code)
       payment.paymentId should not be null
 
@@ -267,7 +268,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val response: APIResponse = makePostRequest(requestPost, initiatePaymentJson)
       Then("We should get a 201 ")
       response.code should equal(201)
-      val payment = response.body.extract[InitiatePaymentResponseJson]
+      val payment = response.body.extractAs[InitiatePaymentResponseJson]
       payment.transactionStatus should be (TransactionStatus.ACCP.code)
       payment.paymentId should not be null
 
@@ -276,10 +277,10 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestGet = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId).GET <@ (user1)
       val responseGet: APIResponse = makeGetRequest(requestGet)
       responseGet.code should be (200)
-      responseGet.body.extract[SepaCreditTransfers].instructedAmount.currency should be ("EUR")
-      responseGet.body.extract[SepaCreditTransfers].instructedAmount.amount should be ("123")
-      responseGet.body.extract[SepaCreditTransfers].debtorAccount.iban should be (ibanFrom)
-      responseGet.body.extract[SepaCreditTransfers].creditorAccount.iban should be (ibanTo)
+      responseGet.body.extractAs[SepaCreditTransfers].instructedAmount.currency should be ("EUR")
+      responseGet.body.extractAs[SepaCreditTransfers].instructedAmount.amount should be ("123")
+      responseGet.body.extractAs[SepaCreditTransfers].debtorAccount.iban should be (ibanFrom)
+      responseGet.body.extractAs[SepaCreditTransfers].creditorAccount.iban should be (ibanTo)
 
 
     }
@@ -311,7 +312,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val response: APIResponse = makePostRequest(requestPost, initiatePaymentJson)
       Then("We should get a 201 ")
       response.code should equal(201)
-      val payment = response.body.extract[InitiatePaymentResponseJson]
+      val payment = response.body.extractAs[InitiatePaymentResponseJson]
       payment.transactionStatus should be (TransactionStatus.RCVD.code)
       payment.paymentId should not be null
 
@@ -320,8 +321,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestGet = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId / "status").GET <@ (user1)
       val responseGet: APIResponse = makeGetRequest(requestGet)
       responseGet.code should be (200)
-      (responseGet.body \ "transactionStatus").extract[String] should be (TransactionStatus.RCVD.code)
-      (responseGet.body \ "fundsAvailable").extract[Boolean] should be (true)
+      (responseGet.body \ "transactionStatus").extractAs[String] should be (TransactionStatus.RCVD.code)
+      (responseGet.body \ "fundsAvailable").extractAs[Boolean] should be (true)
     }
   }
   Feature(s"test the BG v1.3 ${startPaymentAuthorisationTransactionAuthorisation.name} and ${getPaymentInitiationAuthorisation.name} and ${getPaymentInitiationScaStatus.name} and ${updatePaymentPsuDataTransactionAuthorisation.name}") {
@@ -364,7 +365,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val responseInitiatePaymentJson: APIResponse = makePostRequest(requestInitiatePaymentJson, initiatePaymentJson)
       Then("We should get a 201 ")
       responseInitiatePaymentJson.code should equal(201)
-      val paymentResponseInitiatePaymentJson = responseInitiatePaymentJson.body.extract[InitiatePaymentResponseJson]
+      val paymentResponseInitiatePaymentJson = responseInitiatePaymentJson.body.extractAs[InitiatePaymentResponseJson]
       paymentResponseInitiatePaymentJson.transactionStatus should be (TransactionStatus.RCVD.code)
       paymentResponseInitiatePaymentJson.paymentId should not be null
 
@@ -375,7 +376,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val response: APIResponse = makePostRequest(requestPost, """{"scaAuthenticationData":"123"}""".stripMargin)
       Then("We should get a 201 ")
       response.code should equal(201)
-      val startPaymentAuthorisationResponse = response.body.extract[StartPaymentAuthorisationJson]
+      val startPaymentAuthorisationResponse = response.body.extractAs[StartPaymentAuthorisationJson]
       startPaymentAuthorisationResponse.authorisationId should not be null
       startPaymentAuthorisationResponse.psuMessage should be ("Please check your SMS at a mobile device.")
       startPaymentAuthorisationResponse.scaStatus should be (ScaStatus.received.toString)
@@ -385,7 +386,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestGetPaymentInitiationAuthorisation = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId / "authorisations").GET <@ (user1)
       val responseGetPaymentInitiationAuthorisation: APIResponse = makeGetRequest(requestGetPaymentInitiationAuthorisation)
       responseGetPaymentInitiationAuthorisation.code should be (200)
-      val authorisationIds = responseGetPaymentInitiationAuthorisation.body.extract[AuthorisationJsonV13].authorisationIds
+      val authorisationIds = responseGetPaymentInitiationAuthorisation.body.extractAs[AuthorisationJsonV13].authorisationIds
       authorisationIds should contain (startPaymentAuthorisationResponse.authorisationId)
       val authorisationId = startPaymentAuthorisationResponse.authorisationId
 
@@ -393,7 +394,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestGetPaymentInitiationScaStatus = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId / "authorisations" /authorisationId).GET <@ (user1)
       val responseGetPaymentInitiationScaStatus: APIResponse = makeGetRequest(requestGetPaymentInitiationScaStatus)
       responseGetPaymentInitiationScaStatus.code should be (200)
-      val paymentInitiationScaStatus = (responseGetPaymentInitiationScaStatus.body \ "scaStatus").extract[String]
+      val paymentInitiationScaStatus = (responseGetPaymentInitiationScaStatus.body \ "scaStatus").extractAs[String]
       paymentInitiationScaStatus should be (ScaStatus.received.toString)
 
       Then(s"We can test the ${updatePaymentPsuDataTransactionAuthorisation.name}")
@@ -407,7 +408,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestUpdatePaymentPsuData = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId / "authorisations"/authorisationId).PUT <@ (user1)
       val responseUpdatePaymentPsuData: APIResponse = makePutRequest(requestUpdatePaymentPsuData, write(updatePaymentPsuDataJsonBody))
       responseUpdatePaymentPsuData.code should be (200)
-      responseUpdatePaymentPsuData.body.extract[ScaStatusResponse].scaStatus should be("finalised")
+      responseUpdatePaymentPsuData.body.extractAs[ScaStatusResponse].scaStatus should be("finalised")
 
       Thread.sleep(100) // wait for 100 milliseconds
       
@@ -507,7 +508,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestInitiate = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString).POST <@ (user1)
       val responseInitiate = makePostRequest(requestInitiate, initiatePaymentJson)
       responseInitiate.code should equal(201)
-      val paymentId = responseInitiate.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = responseInitiate.body.extractAs[InitiatePaymentResponseJson].paymentId
 
       When("Try to cancel that SEPA payment through the instant SEPA product")
       val requestDelete = (V1_3_BG / PaymentServiceTypes.payments.toString / "instant-sepa-credit-transfers" / paymentId).DELETE <@ (user1)
@@ -515,7 +516,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       Then("We should get a 404 naming the payment product")
       responseDelete.code should equal(404)
-      val errorMessages = responseDelete.body.extract[ErrorMessagesBG]
+      val errorMessages = responseDelete.body.extractAs[ErrorMessagesBG]
       errorMessages.tppMessages.head.text should include("PAYMENT_PRODUCT in the URL.")
       errorMessages.tppMessages.head.code should equal("PRODUCT_UNKNOWN")
       errorMessages.tppMessages.head.text should include("instant-sepa-credit-transfers")
@@ -548,7 +549,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestInitiatePaymentJson = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString).POST <@ (user1)
       val responseInitiatePaymentJson: APIResponse = makePostRequest(requestInitiatePaymentJson, initiatePaymentJson)
       responseInitiatePaymentJson.code should equal(201)
-      val paymentResponseInitiatePaymentJson = responseInitiatePaymentJson.body.extract[InitiatePaymentResponseJson]
+      val paymentResponseInitiatePaymentJson = responseInitiatePaymentJson.body.extractAs[InitiatePaymentResponseJson]
       val paymentId = paymentResponseInitiatePaymentJson.paymentId
       
       // Note: In real scenario, payment would be completed by backend process
@@ -565,7 +566,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       
       And("If error, message should indicate payment cannot be cancelled")
       if (responseDelete.code == 405) {
-        val errorMessages = responseDelete.body.extract[ErrorMessagesBG]
+        val errorMessages = responseDelete.body.extractAs[ErrorMessagesBG]
         errorMessages.tppMessages.head.text should (
           include("cannot be cancelled") or 
           include("CANCELLATION_INVALID") or
@@ -607,7 +608,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val responseInitiatePaymentJson: APIResponse = makePostRequest(requestInitiatePaymentJson, initiatePaymentJson)
       Then("We should get a 201 ")
       responseInitiatePaymentJson.code should equal(201)
-      val paymentResponseInitiatePaymentJson = responseInitiatePaymentJson.body.extract[InitiatePaymentResponseJson]
+      val paymentResponseInitiatePaymentJson = responseInitiatePaymentJson.body.extractAs[InitiatePaymentResponseJson]
       paymentResponseInitiatePaymentJson.transactionStatus should be (TransactionStatus.ACCP.code)
 
       val paymentId = paymentResponseInitiatePaymentJson.paymentId
@@ -618,7 +619,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       Then("We should get a 202 Accepted (SCA required)")
       responseDelete.code should equal(202)
       And("Response should contain transactionStatus ACTC")
-      val cancelResponse = responseDelete.body.extract[CancelPaymentResponseJson]
+      val cancelResponse = responseDelete.body.extractAs[CancelPaymentResponseJson]
       cancelResponse.transactionStatus should be (TransactionStatus.ACTC.code)
       And("Response should contain startAuthorisation link")
       
@@ -627,7 +628,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val response: APIResponse = makePostRequest(requestPost, """{"scaAuthenticationData":""}""")
       Then("We should get a 201 ")
       response.code should equal(201)
-      val startPaymentAuthorisationResponse = response.body.extract[UpdatePsuAuthenticationResponse]
+      val startPaymentAuthorisationResponse = response.body.extractAs[UpdatePsuAuthenticationResponse]
       startPaymentAuthorisationResponse.authorisationId should not be null
       startPaymentAuthorisationResponse.psuMessage should be (Some("Please check your SMS at a mobile device."))
       startPaymentAuthorisationResponse.scaStatus should be (ScaStatus.received.toString)
@@ -636,15 +637,15 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestGetPaymentInitiationCancellationAuthorisationInformation = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId / "cancellation-authorisations").GET <@ (user1)
       val responseGetPaymentInitiationCancellationAuthorisationInformation: APIResponse = makeGetRequest(requestGetPaymentInitiationCancellationAuthorisationInformation)
       responseGetPaymentInitiationCancellationAuthorisationInformation.code should be (200)
-      responseGetPaymentInitiationCancellationAuthorisationInformation.body.extract[CancellationJsonV13].cancellationIds.length > 0 should be (true)
-      val cancellationJsonV13 = responseGetPaymentInitiationCancellationAuthorisationInformation.body.extract[CancellationJsonV13].cancellationIds
+      responseGetPaymentInitiationCancellationAuthorisationInformation.body.extractAs[CancellationJsonV13].cancellationIds.length > 0 should be (true)
+      val cancellationJsonV13 = responseGetPaymentInitiationCancellationAuthorisationInformation.body.extractAs[CancellationJsonV13].cancellationIds
       val cancelationId = cancellationJsonV13.head
 
       Then(s"We can test the ${getPaymentCancellationScaStatus.name}")
       val requestGetPaymentCancellationScaStatus = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId / "cancellation-authorisations" /cancelationId).GET <@ (user1)
       val responseGetPaymentCancellationScaStatus: APIResponse = makeGetRequest(requestGetPaymentCancellationScaStatus)
       responseGetPaymentCancellationScaStatus.code should be (200)
-      val cancellationScaStatus = (responseGetPaymentCancellationScaStatus.body \ "scaStatus").extract[String]
+      val cancellationScaStatus = (responseGetPaymentCancellationScaStatus.body \ "scaStatus").extractAs[String]
       cancellationScaStatus should be (ScaStatus.received.toString)
 
       Then(s"We can test the ${updatePaymentCancellationPsuDataTransactionAuthorisation.name}")
@@ -652,7 +653,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestUpdatePaymentCancellationPsuData = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId / "cancellation-authorisations"/cancelationId).PUT <@ (user1)
       val responseUpdatePaymentCancellationPsuData: APIResponse = makePutRequest(requestUpdatePaymentCancellationPsuData, """{"scaAuthenticationData":"123"}""")
       responseUpdatePaymentCancellationPsuData.code should be (200)
-      responseUpdatePaymentCancellationPsuData.body.extract[ScaStatusResponse].scaStatus should be("finalised")
+      responseUpdatePaymentCancellationPsuData.body.extractAs[ScaStatusResponse].scaStatus should be("finalised")
 
     }
     
@@ -684,7 +685,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val responseInitiatePaymentJson: APIResponse = makePostRequest(requestInitiatePaymentJson, initiatePaymentJson)
       Then("We should get a 201")
       responseInitiatePaymentJson.code should equal(201)
-      val paymentResponseInitiatePaymentJson = responseInitiatePaymentJson.body.extract[InitiatePaymentResponseJson]
+      val paymentResponseInitiatePaymentJson = responseInitiatePaymentJson.body.extractAs[InitiatePaymentResponseJson]
       
       val paymentId = paymentResponseInitiatePaymentJson.paymentId
 
@@ -700,7 +701,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestGetStatus = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId / "status").GET <@ (user1)
       val responseGetStatus: APIResponse = makeGetRequest(requestGetStatus)
       responseGetStatus.code should equal(200)
-      val statusResponse = (responseGetStatus.body \ "transactionStatus").extract[String]
+      val statusResponse = (responseGetStatus.body \ "transactionStatus").extractAs[String]
       statusResponse should be (TransactionStatus.CANC.code)
     }
   }
@@ -939,7 +940,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
    */
   private def expectUnknownPayment(response: APIResponse, paymentId: String): Unit = {
     response.code should equal(404)
-    val message = response.body.extract[ErrorMessagesBG].tppMessages.head
+    val message = response.body.extractAs[ErrorMessagesBG].tppMessages.head
     message.code should equal("RESOURCE_UNKNOWN")
     message.text should equal(s"$InvalidTransactionRequestId Payment id: $paymentId.")
   }
@@ -965,7 +966,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString).POST <@ (user1),
       initiatePaymentJson)
     responseInitiate.code should equal(201)
-    (responseInitiate.body.extract[InitiatePaymentResponseJson].paymentId, ibanFrom, ibanTo)
+    (responseInitiate.body.extractAs[InitiatePaymentResponseJson].paymentId, ibanFrom, ibanTo)
   }
 
   Feature("test the BG v1.3 - a payment is only addressable by the party that initiated it") {

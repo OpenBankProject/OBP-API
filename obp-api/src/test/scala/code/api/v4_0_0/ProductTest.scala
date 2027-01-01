@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.ErrorMessages._
@@ -247,7 +248,7 @@ class ProductTest extends V400ServerSetup {
       val responseOtherBank = makePutRequest(requestOtherBank, write(putJson))
       Then("We should get a 404")
       responseOtherBank.code should equal(404)
-      responseOtherBank.body.extract[ErrorMessage].message should equal (ProductAttributeNotFound)
+      responseOtherBank.body.extractAs[ErrorMessage].message should equal (ProductAttributeNotFound)
       And("The attribute stays at its own bank, unchanged")
       val stored = Await.result(
         ProductAttributeX.productAttributeProvider.vend.getProductAttributeById(otherBankAttribute.productAttributeId),
@@ -259,7 +260,7 @@ class ProductTest extends V400ServerSetup {
       val responseOtherProduct = makePutRequest(requestOtherProduct, write(putJson))
       Then("We should get a 404")
       responseOtherProduct.code should equal(404)
-      responseOtherProduct.body.extract[ErrorMessage].message should equal (ProductAttributeNotFound)
+      responseOtherProduct.body.extractAs[ErrorMessage].message should equal (ProductAttributeNotFound)
     }
   }
 

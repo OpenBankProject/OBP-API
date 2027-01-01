@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v2_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
@@ -46,7 +47,7 @@ class ElasticSearchTest extends V200ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("We should get a 400 with the invalid esType message")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(InvalidElasticSearchType)
+      response.body.extractAs[ErrorMessage].message should equal(InvalidElasticSearchType)
     }
 
     Scenario("We search the warehouse with an esType that leaves the allowed indices") {
@@ -56,7 +57,7 @@ class ElasticSearchTest extends V200ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("We should get a 400 with the invalid esType message")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(InvalidElasticSearchType)
+      response.body.extractAs[ErrorMessage].message should equal(InvalidElasticSearchType)
     }
   }
 }

@@ -1,5 +1,6 @@
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetTrafficSources
@@ -36,10 +37,10 @@ class TrafficSourcesEndpointTest extends V600ServerSetup {
     Scenario("anonymous access is 401, and a user without the Role gets 403", ApiEndpoint, VersionOfApi) {
       val anonymous = makeGetRequest(topCallers.GET)
       anonymous.code should equal(401)
-      anonymous.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      anonymous.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
       val noRole = makeGetRequest(topCallers.GET <@ (user1))
       noRole.code should equal(403)
-      noRole.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetTrafficSources)
+      noRole.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetTrafficSources)
     }
 
     Scenario("requests appear under their Consumer, their address, and their endpoint", ApiEndpoint, VersionOfApi) {
@@ -53,7 +54,7 @@ class TrafficSourcesEndpointTest extends V600ServerSetup {
 
       val response = withRole(makeGetRequest(topCallers.GET <@ (user1) <<? List("window" -> "1")))
       response.code should equal(200)
-      val traffic = response.body.extract[TrafficSourcesJsonV700]
+      val traffic = response.body.extractAs[TrafficSourcesJsonV700]
       traffic.window_minutes should equal(1)
 
       Then("the authenticated request is under the test Consumer")

@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
@@ -73,7 +74,7 @@ class AppDirectoryTest extends V600ServerSetup {
       And("Every returned key should match public_*_url pattern")
       val props = (response.body \ "app_directory").children
       props.foreach { prop =>
-        val name = (prop \ "name").extract[String]
+        val name = (prop \ "name").extractAs[String]
         withClue(s"Key '$name' should match public_*_url: ") {
           name should startWith("public_")
           name should endWith("_url")
@@ -92,7 +93,7 @@ class AppDirectoryTest extends V600ServerSetup {
       And("No key should contain any sensitive keyword")
       val props = (response.body \ "app_directory").children
       props.foreach { prop =>
-        val name = (prop \ "name").extract[String].toLowerCase
+        val name = (prop \ "name").extractAs[String].toLowerCase
         APIUtil.sensitiveKeywords.foreach { keyword =>
           name should not include(keyword)
         }
@@ -110,7 +111,7 @@ class AppDirectoryTest extends V600ServerSetup {
       And("No value should contain any sensitive keyword (must be masked or excluded)")
       val props = (response.body \ "app_directory").children
       props.foreach { prop =>
-        val value = (prop \ "value").extract[String].toLowerCase
+        val value = (prop \ "value").extractAs[String].toLowerCase
         if (value != "****") {
           APIUtil.sensitiveKeywords.foreach { keyword =>
             value should not include(keyword)
@@ -129,7 +130,7 @@ class AppDirectoryTest extends V600ServerSetup {
 
       And("Internal infrastructure keys should not be present")
       val props = (response.body \ "app_directory").children
-      val names = props.map(p => (p \ "name").extract[String])
+      val names = props.map(p => (p \ "name").extractAs[String])
       names should not contain("connector")
       names should not contain("write_metrics")
       names should not contain("db.driver")

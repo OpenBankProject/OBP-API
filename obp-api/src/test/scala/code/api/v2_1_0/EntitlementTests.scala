@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v2_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.v2_1_0.Http4s210
 import org.json4s.jvalue2extractable
 import com.openbankproject.commons.model.ErrorMessage
@@ -64,7 +65,7 @@ class EntitlementTests extends V210ServerSetup with DefaultUsers {
       Then("We should get a 401")
       responseGet.code should equal(401)
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
-      responseGet.body.extract[ErrorMessage].message should equal (ErrorMessages.AuthenticatedUserIsRequired)
+      responseGet.body.extractAs[ErrorMessage].message should equal (ErrorMessages.AuthenticatedUserIsRequired)
 
     }
 
@@ -86,7 +87,7 @@ class EntitlementTests extends V210ServerSetup with DefaultUsers {
       Then("We should get a 401")
       responseGet.code should equal(401)
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
-      responseGet.body.extract[ErrorMessage].message should equal (ErrorMessages.AuthenticatedUserIsRequired)
+      responseGet.body.extractAs[ErrorMessage].message should equal (ErrorMessages.AuthenticatedUserIsRequired)
 
     }
 
@@ -101,7 +102,7 @@ class EntitlementTests extends V210ServerSetup with DefaultUsers {
         Nil
       val requiredEntitlementsTxt = requiredEntitlements.mkString(" or ")
       And("We should get a message: " + s"$requiredEntitlementsTxt entitlements required")
-      responseGet.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + requiredEntitlementsTxt)
+      responseGet.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + requiredEntitlementsTxt)
     }
 
     Scenario("We try to get entitlements with credentials - getEntitlementsByBankAndUser", VersionOfApi, ApiEndpoint1) {

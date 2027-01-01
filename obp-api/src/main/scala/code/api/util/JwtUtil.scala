@@ -61,7 +61,7 @@ object JwtUtil extends MdcLoggable {
   private def getOrCreateRemoteJWKSet(remoteJWKSetUrl: String): JWKSource[SecurityContext] = {
     remoteJWKSetCache.computeIfAbsent(remoteJWKSetUrl, url => {
       logger.debug(s"Creating new RemoteJWKSet for URL: $url")
-      new RemoteJWKSet[SecurityContext](new URL(url), sharedResourceRetriever)
+      new RemoteJWKSet[SecurityContext](java.net.URI.create(url).toURL, sharedResourceRetriever)
     })
   }
   

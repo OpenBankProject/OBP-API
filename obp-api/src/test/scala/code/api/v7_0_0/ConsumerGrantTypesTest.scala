@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -60,7 +61,7 @@ class ConsumerGrantTypesTest extends V600ServerSetup {
   def v7 = baseRequest / "obp" / "v7.0.0"
   private def grantTypesPath(consumerId: String) = v7 / "management" / "consumers" / consumerId / "grant-types"
   private def body(grantTypes: String*) = compact(render("grant_types" -> grantTypes.toList))
-  private def message(r: code.setup.APIResponse) = r.body.extract[ErrorMessage].message
+  private def message(r: code.setup.APIResponse) = r.body.extractAs[ErrorMessage].message
 
   /** Sets testConsumer2's grant types for the block, then clears them. */
   private def withGrantTypes(grantTypes: String*)(f: => Unit): Unit = {

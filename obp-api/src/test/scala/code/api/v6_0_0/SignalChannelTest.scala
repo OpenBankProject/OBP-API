@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanDeleteSignalChannel
@@ -70,7 +71,7 @@ class SignalChannelTest extends V600ServerSetup {
     Scenario("Anonymous access should fail with 401", ApiEndpointPublish, VersionOfApi) {
       val response = makePostRequest(publishRequest, """{"payload":{"hello":"world"}}""")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("Body over the size cap should fail with 400 OBP-39019", ApiEndpointPublish, VersionOfApi) {
@@ -78,7 +79,7 @@ class SignalChannelTest extends V600ServerSetup {
       val body = s"""{"payload":{"data":"$oversized"}}"""
       val response = makePostRequest(publishRequest <@ (user1), body)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(SignalMessageTooLong)
+      response.body.extractAs[ErrorMessage].message should startWith(SignalMessageTooLong)
     }
 
     Scenario("Payload containing a bidi override character should fail with 400 OBP-39020", ApiEndpointPublish, VersionOfApi) {
@@ -86,21 +87,21 @@ class SignalChannelTest extends V600ServerSetup {
       val body = "{\"payload\":{\"note\":\"click\\u202ehere\"}}"
       val response = makePostRequest(publishRequest <@ (user1), body)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(SignalMessageContainsDangerousCharacters)
+      response.body.extractAs[ErrorMessage].message should equal(SignalMessageContainsDangerousCharacters)
     }
 
     Scenario("Payload containing a control character should fail with 400 OBP-39020", ApiEndpointPublish, VersionOfApi) {
       val body = "{\"payload\":{\"note\":\"abc\\u0000def\"}}"
       val response = makePostRequest(publishRequest <@ (user1), body)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(SignalMessageContainsDangerousCharacters)
+      response.body.extractAs[ErrorMessage].message should equal(SignalMessageContainsDangerousCharacters)
     }
 
     Scenario("message_type containing a dangerous character should fail with 400 OBP-39020", ApiEndpointPublish, VersionOfApi) {
       val body = "{\"payload\":{\"note\":\"fine\"},\"message_type\":\"te\\u202ext\"}"
       val response = makePostRequest(publishRequest <@ (user1), body)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(SignalMessageContainsDangerousCharacters)
+      response.body.extractAs[ErrorMessage].message should equal(SignalMessageContainsDangerousCharacters)
     }
 
     Scenario("Clean unicode passes the character check (fails later on channel name, not OBP-39020)", ApiEndpointPublish, VersionOfApi) {
@@ -112,7 +113,7 @@ class SignalChannelTest extends V600ServerSetup {
       val body = """{"payload":{"note":"Grüße aus Berlin, 東京"}}"""
       val response = makePostRequest(request, body)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.InvalidSignalChannelName)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.InvalidSignalChannelName)
     }
   }
 
@@ -122,7 +123,7 @@ class SignalChannelTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "signal-channels" / "test-channel" / "messages").GET <@ (user1) <<? List(("after_sequence", "later"))
       val response = makeGetRequest(request)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.InvalidNumber)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.InvalidNumber)
     }
 
     Scenario("after_sequence returns only newer messages and next_after_sequence continues the cursor", ApiEndpointGetMessages, VersionOfApi) {
@@ -131,7 +132,7 @@ class SignalChannelTest extends V600ServerSetup {
       val publish = (v6_0_0_Request / "signal-channels" / channelName / "messages").POST <@ (user1)
       val first = makePostRequest(publish, """{"payload":{"n":1}}""")
       first.code should equal(201)
-      val firstSeq = (first.body \ "sequence").extract[Long]
+      val firstSeq = (first.body \ "sequence").extractAs[Long]
       firstSeq should be > 0L
       makePostRequest(publish, """{"payload":{"n":2}}""").code should equal(201)
       makePostRequest(publish, """{"payload":{"n":3}}""").code should equal(201)
@@ -143,16 +144,16 @@ class SignalChannelTest extends V600ServerSetup {
       (messages \ "payload" \ "n").extract[List[Int]] should equal(List(2, 3))
       val sequences = (messages \ "sequence").extract[List[Long]]
       sequences.forall(_ > firstSeq) should equal(true)
-      (newer.body \ "has_more").extract[Boolean] should equal(false)
+      (newer.body \ "has_more").extractAs[Boolean] should equal(false)
       // Counts describe the whole channel, not the page: three messages, all broadcasts.
-      (newer.body \ "total_count").extract[Long] should equal(3L)
-      (newer.body \ "visible_count").extract[Long] should equal(3L)
-      val nextAfter = (newer.body \ "next_after_sequence").extract[Long]
-      nextAfter should equal((newer.body \ "latest_sequence").extract[Long])
+      (newer.body \ "total_count").extractAs[Long] should equal(3L)
+      (newer.body \ "visible_count").extractAs[Long] should equal(3L)
+      val nextAfter = (newer.body \ "next_after_sequence").extractAs[Long]
+      nextAfter should equal((newer.body \ "latest_sequence").extractAs[Long])
 
       val nothingNew = makeGetRequest(read <<? List(("after_sequence", nextAfter.toString)))
       (nothingNew.body \ "messages").extract[List[JValue]] shouldBe empty
-      (nothingNew.body \ "next_after_sequence").extract[Long] should equal(nextAfter)
+      (nothingNew.body \ "next_after_sequence").extractAs[Long] should equal(nextAfter)
 
       code.api.cache.RedisMessaging.deleteChannel(channelName)
     }
@@ -174,7 +175,7 @@ class SignalChannelTest extends V600ServerSetup {
 
       val response = makeGetRequest((v6_0_0_Request / "signal-channels").GET <@ (user1))
       response.code should equal(200)
-      val namesIn = (body: JValue) => (body \ "channels").extract[List[JValue]].map(c => (c \ "channel_name").extract[String])
+      val namesIn = (body: JValue) => (body \ "channels").extract[List[JValue]].map(c => (c \ "channel_name").extractAs[String])
       val names = namesIn(response.body)
       names should contain(broadcastChannel)
       names should not contain(privateChannel)
@@ -191,13 +192,13 @@ class SignalChannelTest extends V600ServerSetup {
     Scenario("Anonymous access should fail with 401", ApiEndpointDelete, VersionOfApi) {
       val response = makeDeleteRequest(deleteRequest)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("Authenticated user without CanDeleteSignalChannel role should fail with 403", ApiEndpointDelete, VersionOfApi) {
       val response = makeDeleteRequest(deleteRequest <@ (user1))
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanDeleteSignalChannel)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanDeleteSignalChannel)
     }
   }
 }

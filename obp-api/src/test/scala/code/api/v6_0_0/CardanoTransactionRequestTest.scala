@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.util.APIUtil.OAuth._
@@ -106,7 +107,7 @@ class CardanoTransactionRequestTest extends V600ServerSetup {
     Then("We should get a 400")
     response.code should equal(400)
     And("error should include " + expectedMessage)
-    response.body.extract[ErrorMessage].message should include(expectedMessage)
+    response.body.extractAs[ErrorMessage].message should include(expectedMessage)
   }
 
   Feature("Create Cardano Transaction Request - v6.0.0") {
@@ -117,7 +118,7 @@ class CardanoTransactionRequestTest extends V600ServerSetup {
       Then("We should get a 401")
       response600.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response600.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response600.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("We will try to create Cardano transaction request for someone else account - user is logged in", CreateTransactionRequestCardano, VersionOfApi) {
@@ -127,7 +128,7 @@ class CardanoTransactionRequestTest extends V600ServerSetup {
       Then("We should get a 403")
       response600.code should equal(403)
       And("error should be " + UserNoPermissionAccessView)
-      response600.body.extract[ErrorMessage].message should include(UserNoPermissionAccessView)
+      response600.body.extractAs[ErrorMessage].message should include(UserNoPermissionAccessView)
     }
 
     Scenario("We will try to create Cardano transaction request with invalid address format", CreateTransactionRequestCardano, VersionOfApi) {
@@ -204,7 +205,7 @@ class CardanoTransactionRequestTest extends V600ServerSetup {
       Then("We should get a 201")
       response600.code should equal(201)
       And("response should contain transaction request")
-      response600.body.extract[TransactionRequestWithChargeJSON400].status should not be empty
+      response600.body.extractAs[TransactionRequestWithChargeJSON400].status should not be empty
     }
 
     Scenario("We will create Cardano transaction request with metadata - user is logged in", CreateTransactionRequestCardano, VersionOfApi, RequiresCardanoWallet) {
@@ -218,7 +219,7 @@ class CardanoTransactionRequestTest extends V600ServerSetup {
       Then("We should get a 201")
       response600.code should equal(201)
       And("response should contain transaction request")
-      response600.body.extract[TransactionRequestWithChargeJSON400].status should not be empty
+      response600.body.extractAs[TransactionRequestWithChargeJSON400].status should not be empty
     }
 
     Scenario("We will create Cardano transaction request with token - user is logged in", CreateTransactionRequestCardano, VersionOfApi, RequiresCardanoWallet) {
@@ -236,7 +237,7 @@ class CardanoTransactionRequestTest extends V600ServerSetup {
       Then("We should get a 201")
       response600.code should equal(201)
       And("response should contain transaction request")
-      response600.body.extract[TransactionRequestWithChargeJSON400].status should not be empty
+      response600.body.extractAs[TransactionRequestWithChargeJSON400].status should not be empty
     }
 
     Scenario("We will create Cardano transaction request with token and metadata - user is logged in", CreateTransactionRequestCardano, VersionOfApi, RequiresCardanoWallet) {
@@ -259,7 +260,7 @@ class CardanoTransactionRequestTest extends V600ServerSetup {
       Then("We should get a 201")
       response600.code should equal(201)
       And("response should contain transaction request")
-      response600.body.extract[TransactionRequestWithChargeJSON400].status should not be empty
+      response600.body.extractAs[TransactionRequestWithChargeJSON400].status should not be empty
     }
   }
 }

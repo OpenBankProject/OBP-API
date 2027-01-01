@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
@@ -80,7 +81,7 @@ class SignatoryPanelTest extends V600ServerSetup {
 
       val response = updatePanel(testBankId1.value, otherMandateId, panelId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(SignatoryPanelNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(SignatoryPanelNotFound)
       panelName(panelId) should equal("Original")
     }
 
@@ -92,7 +93,7 @@ class SignatoryPanelTest extends V600ServerSetup {
 
       val response = updatePanel(testBankId1.value, mandate2, panelId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(SignatoryPanelNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(SignatoryPanelNotFound)
       panelName(panelId) should equal("Original")
     }
 
@@ -103,7 +104,7 @@ class SignatoryPanelTest extends V600ServerSetup {
 
       val response = updatePanel(testBankId1.value, mandateId, panelId)
       response.code should equal(200)
-      response.body.extract[SignatoryPanelJsonV600].user_ids should equal(List("user-x"))
+      response.body.extractAs[SignatoryPanelJsonV600].user_ids should equal(List("user-x"))
       panelName(panelId) should equal("Changed")
     }
   }
@@ -128,7 +129,7 @@ class SignatoryPanelTest extends V600ServerSetup {
 
       val response = createPanelByApi(testBankId1.value, otherMandateId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateNotFound)
       panelCount(otherMandateId) should equal(0)
     }
 
@@ -138,7 +139,7 @@ class SignatoryPanelTest extends V600ServerSetup {
 
       val response = createPanelByApi(testBankId1.value, missingMandateId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateNotFound)
       panelCount(missingMandateId) should equal(0)
     }
 
@@ -148,7 +149,7 @@ class SignatoryPanelTest extends V600ServerSetup {
 
       val response = createPanelByApi(testBankId1.value, mandateId)
       response.code should equal(201)
-      response.body.extract[SignatoryPanelJsonV600].mandate_id should equal(mandateId)
+      response.body.extractAs[SignatoryPanelJsonV600].mandate_id should equal(mandateId)
       panelCount(mandateId) should equal(1)
     }
   }
@@ -167,7 +168,7 @@ class SignatoryPanelTest extends V600ServerSetup {
 
       val response = getPanels(testBankId1.value, otherMandateId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateNotFound)
     }
 
     Scenario("The panels of a mandate of the bank in the path are shown", VersionOfApi, ApiEndpoint3) {
@@ -177,7 +178,7 @@ class SignatoryPanelTest extends V600ServerSetup {
 
       val response = getPanels(testBankId1.value, mandateId)
       response.code should equal(200)
-      response.body.extract[SignatoryPanelsJsonV600].signatory_panels.map(_.mandate_id) should equal(List(mandateId))
+      response.body.extractAs[SignatoryPanelsJsonV600].signatory_panels.map(_.mandate_id) should equal(List(mandateId))
     }
   }
 }

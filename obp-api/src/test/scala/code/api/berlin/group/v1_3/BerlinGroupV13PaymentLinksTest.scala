@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{AuthorisationJsonV13, InitiatePaymentResponseJson}
 import code.api.util.APIUtil.OAuth._
@@ -77,7 +78,7 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
   }
 
   /** Initiates a payment of `amount` euros; returns its id. */
-  private def paymentOf(amount: String): String = lodgePayment(amount).body.extract[InitiatePaymentResponseJson].paymentId
+  private def paymentOf(amount: String): String = lodgePayment(amount).body.extractAs[InitiatePaymentResponseJson].paymentId
 
   /** A payment that waits for the PSU's authorisation (RCVD). */
   private def receivedPayment(): String = paymentOf("2001")
@@ -91,13 +92,13 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
     started
   }
 
-  private def hrefOf(link: JValue): String = (link \ "href").extract[String]
+  private def hrefOf(link: JValue): String = (link \ "href").extractAs[String]
 
   Feature("the links of an initiated payment") {
 
     Scenario("the status link is where the payment's status is read", BerlinGroupV13PaymentLinks) {
       val lodged = lodgePayment("2001")
-      val paymentId = (lodged.body \ "paymentId").extract[String]
+      val paymentId = (lodged.body \ "paymentId").extractAs[String]
 
       hrefOf(lodged.body \ "_links" \ "self") should equal(s"$Prefix/$paymentId")
       hrefOf(lodged.body \ "_links" \ "status") should equal(s"$Prefix/$paymentId/status")
@@ -109,7 +110,7 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
 
     Scenario("the links name the payment service and the product the TPP has used", BerlinGroupV13PaymentLinks) {
       val lodged = lodgePayment("2001", "periodic-payments", """, "startDate": "2030-01-01", "frequency": "Monthly"""")
-      val paymentId = (lodged.body \ "paymentId").extract[String]
+      val paymentId = (lodged.body \ "paymentId").extractAs[String]
 
       hrefOf(lodged.body \ "_links" \ "self") should equal(s"/v1.3/periodic-payments/sepa-credit-transfers/$paymentId")
       hrefOf(lodged.body \ "_links" \ "status") should equal(s"/v1.3/periodic-payments/sepa-credit-transfers/$paymentId/status")
@@ -121,14 +122,14 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
     Scenario("starting an authorisation links to its SCA status under the payment", BerlinGroupV13PaymentLinks) {
       val paymentId = receivedPayment()
       val started = startAuthorisation(paymentId)
-      val authorisationId = (started.body \ "authorisationId").extract[String]
+      val authorisationId = (started.body \ "authorisationId").extractAs[String]
 
       hrefOf(started.body \ "_links" \ "scaStatus") should equal(s"$Prefix/$paymentId/authorisations/$authorisationId")
     }
 
     Scenario("answering an authorisation links to its SCA status under the payment", BerlinGroupV13PaymentLinks) {
       val paymentId = receivedPayment()
-      val authorisationId = (startAuthorisation(paymentId).body \ "authorisationId").extract[String]
+      val authorisationId = (startAuthorisation(paymentId).body \ "authorisationId").extractAs[String]
 
       val answered = makePutRequest((payment(paymentId) / "authorisations" / authorisationId).PUT <@ (user1),
         """{"scaAuthenticationData":"123"}""")
@@ -155,7 +156,7 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
       def started(paymentId: String, kind: String) = {
         val response = makePostRequest((periodicPayment(paymentId) / kind).POST <@ (user1), """{"scaAuthenticationData":""}""")
         withClue(s"$kind, body ${response.body}: ")(response.code should equal(201))
-        ((response.body \ "authorisationId").extract[String], hrefOf(response.body \ "_links" \ "scaStatus"))
+        ((response.body \ "authorisationId").extractAs[String], hrefOf(response.body \ "_links" \ "scaStatus"))
       }
 
       val received = receivedPayment()
@@ -175,13 +176,13 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
 
     Scenario("the list of its authorisations holds their ids", BerlinGroupV13PaymentLinks) {
       val paymentId = receivedPayment()
-      val first = (startAuthorisation(paymentId).body \ "authorisationId").extract[String]
-      val second = (startAuthorisation(paymentId).body \ "authorisationId").extract[String]
+      val first = (startAuthorisation(paymentId).body \ "authorisationId").extractAs[String]
+      val second = (startAuthorisation(paymentId).body \ "authorisationId").extractAs[String]
 
       val listed = makeGetRequest((payment(paymentId) / "authorisations").GET <@ (user1))
 
       listed.code should equal(200)
-      listed.body.extract[AuthorisationJsonV13].authorisationIds should contain theSameElementsAs List(first, second)
+      listed.body.extractAs[AuthorisationJsonV13].authorisationIds should contain theSameElementsAs List(first, second)
     }
 
     Scenario("the payment carries its transaction status", BerlinGroupV13PaymentLinks) {
@@ -190,8 +191,8 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
       val read = makeGetRequest(payment(paymentId).GET <@ (user1))
 
       read.code should equal(200)
-      (read.body \ "transactionStatus").extract[String] should equal("RCVD")
-      (read.body \ "instructedAmount" \ "amount").extract[String] should equal("2001")
+      (read.body \ "transactionStatus").extractAs[String] should equal("RCVD")
+      (read.body \ "instructedAmount" \ "amount").extractAs[String] should equal("2001")
     }
   }
 }

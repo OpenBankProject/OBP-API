@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import com.openbankproject.commons.model.ErrorMessage
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -79,7 +80,7 @@ class TransactionsTest extends V300ServerSetup {
 
       Then("We should get a 200 and check the response body")
       httpResponse.code should equal(200)
-      httpResponse.body.extract[CoreTransactionsJsonV300]
+      httpResponse.body.extractAs[CoreTransactionsJsonV300]
     }
   }
 
@@ -104,7 +105,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("error should be " + ErrorMessages.FilterSortDirectionError)
-      reply.body.extract[ErrorMessage].message contains  (ErrorMessages.FilterSortDirectionError)
+      reply.body.extractAs[ErrorMessage].message contains  (ErrorMessages.FilterSortDirectionError)
     }
     Scenario("we get all the transactions sorted by ASC", API300, GetTransactions, GetTransactionsWithParams) {
       Given("We will use an access token")
@@ -116,7 +117,7 @@ class TransactionsTest extends V300ServerSetup {
       val reply = getTransactions(bankId,bankAccount.id,view, user1, params)
       Then("we should get a 200 ok code")
       reply.code should equal (200)
-      val transactions = (reply.body).extract[TransactionsJsonV300]
+      val transactions = (reply.body).extractAs[TransactionsJsonV300]
       And("transactions array should not be empty")
       transactions.transactions.size should not equal (0)
       val transaction1 = transactions.transactions(0)
@@ -133,7 +134,7 @@ class TransactionsTest extends V300ServerSetup {
       val reply = getTransactions(bankId,bankAccount.id,view, user1, params)
       Then("we should get a 200 ok code")
       reply.code should equal (200)
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       And("transactions array should not be empty")
       transactions.transactions.size should not equal (0)
       val transaction1 = transactions.transactions(0)
@@ -150,7 +151,7 @@ class TransactionsTest extends V300ServerSetup {
       val reply = getTransactions(bankId,bankAccount.id,view, user1, params)
       Then("we should get a 200 ok code")
       reply.code should equal (200)
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       And("transactions array should not be empty")
       transactions.transactions.size should not equal (0)
       val transaction1 = transactions.transactions(0)
@@ -167,7 +168,7 @@ class TransactionsTest extends V300ServerSetup {
       val reply = getTransactions(bankId,bankAccount.id,view, user1, params)
       Then("we should get a 200 ok code")
       reply.code should equal (200)
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       And("transactions array should not be empty")
       transactions.transactions.size should not equal (0)
       val transaction1 = transactions.transactions(0)
@@ -186,7 +187,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("error should be " + ErrorMessages.FilterLimitError)
-      reply.body.extract[ErrorMessage].message contains (ErrorMessages.FilterLimitError)
+      reply.body.extractAs[ErrorMessage].message contains (ErrorMessages.FilterLimitError)
     }
     Scenario("we don't get transactions due to wrong value (0) for limit parameter", API300, GetTransactions, GetTransactionsWithParams) {
       Given("We will use an access token")
@@ -199,7 +200,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("error should be " + ErrorMessages.FilterLimitError)
-      reply.body.extract[ErrorMessage].message contains (ErrorMessages.FilterLimitError)
+      reply.body.extractAs[ErrorMessage].message contains (ErrorMessages.FilterLimitError)
     }
     Scenario("we don't get transactions due to wrong value (-100) for limit parameter", API300, GetTransactions, GetTransactionsWithParams) {
       Given("We will use an access token")
@@ -212,7 +213,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("error should be " + ErrorMessages.FilterLimitError)
-      reply.body.extract[ErrorMessage].message contains (ErrorMessages.FilterLimitError)
+      reply.body.extractAs[ErrorMessage].message contains (ErrorMessages.FilterLimitError)
     }
     Scenario("we get only 5 transactions due to the limit parameter value", API300, GetTransactions, GetTransactionsWithParams) {
       Given("We will use an access token")
@@ -224,7 +225,7 @@ class TransactionsTest extends V300ServerSetup {
       val reply = getTransactions(bankId,bankAccount.id,view, user1, params)
       Then("we should get a 200 ok code")
       reply.code should equal (200)
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       And("transactions size should be equal to 5")
       transactions.transactions.size should equal (5)
     }
@@ -239,7 +240,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("error should be " + ErrorMessages.FilterDateFormatError)
-      reply.body.extract[ErrorMessage].message contains (ErrorMessages.FilterDateFormatError)
+      reply.body.extractAs[ErrorMessage].message contains (ErrorMessages.FilterDateFormatError)
     }
     Scenario("we get transactions from a previous date with the right format", API300, GetTransactions, GetTransactionsWithParams) {
       Given("We will use an access token")
@@ -258,7 +259,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 200 code")
       reply.code should equal (200)
       And("transactions size should not be empty")
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       transactions.transactions.size should not equal (0)
     }
     Scenario("we get transactions from a previous date (from_date) with the fallback format", API300, GetTransactions, GetTransactionsWithParams) {
@@ -278,7 +279,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 200 code")
       reply.code should equal (200)
       And("transactions size should not be empty")
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       transactions.transactions.size should not equal (0)
     }
     Scenario("we don't get transactions from a date in the future", API300, GetTransactions, GetTransactionsWithParams) {
@@ -298,7 +299,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 200 code")
       reply.code should equal (200)
       And("transactions size should not be empty")
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       transactions.transactions.size should equal (0)
     }
     Scenario("we don't get transactions due to wrong value for to_date parameter", API300, GetTransactions, GetTransactionsWithParams) {
@@ -312,7 +313,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("error should be " + ErrorMessages.FilterDateFormatError)
-      reply.body.extract[ErrorMessage].message contains (ErrorMessages.FilterDateFormatError)
+      reply.body.extractAs[ErrorMessage].message contains (ErrorMessages.FilterDateFormatError)
     }
     Scenario("we get transactions from a previous (to_date) date with the right format", API300, GetTransactions, GetTransactionsWithParams) {
       Given("We will use an access token")
@@ -327,7 +328,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 200 code")
       reply.code should equal (200)
       And("transactions size should not be empty")
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       transactions.transactions.size should not equal (0)
     }
     Scenario("we get transactions from a previous date with the fallback format", API300, GetTransactions, GetTransactionsWithParams) {
@@ -343,7 +344,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 200 code")
       reply.code should equal (200)
       And("transactions size should not be empty")
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       transactions.transactions.size should not equal (0)
     }
     Scenario("we don't get transactions from a date in the past", API300, GetTransactions, GetTransactionsWithParams) {
@@ -363,7 +364,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 200 code")
       reply.code should equal (200)
       And("transactions size should be empty")
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       transactions.transactions.size should equal (0)
     }
     Scenario("we don't get transactions due to wrong value (not a number) for offset parameter", API300, GetTransactions, GetTransactionsWithParams) {
@@ -377,7 +378,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("error should be " + ErrorMessages.FilterOffersetError)
-      reply.body.extract[ErrorMessage].message contains (ErrorMessages.FilterOffersetError)
+      reply.body.extractAs[ErrorMessage].message contains (ErrorMessages.FilterOffersetError)
     }
     Scenario("we don't get transactions due to the (2000) for offset parameter", API300, GetTransactions, GetTransactionsWithParams) {
       Given("We will use an access token")
@@ -390,7 +391,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 200 code")
       reply.code should equal (200)
       And("transactions size should be empty")
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       transactions.transactions.size should equal (0)
     }
     Scenario("we don't get transactions due to wrong value (-100) for offset parameter", API300, GetTransactions, GetTransactionsWithParams) {
@@ -404,7 +405,7 @@ class TransactionsTest extends V300ServerSetup {
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("error should be " + ErrorMessages.FilterOffersetError)
-      reply.body.extract[ErrorMessage].message contains (ErrorMessages.FilterOffersetError)
+      reply.body.extractAs[ErrorMessage].message contains (ErrorMessages.FilterOffersetError)
     }
     Scenario("we get only 5 transactions due to the offset parameter value", API300, GetTransactions, GetTransactionsWithParams) {
       Given("We will use an access token")
@@ -416,7 +417,7 @@ class TransactionsTest extends V300ServerSetup {
       val reply = getTransactions(bankId,bankAccount.id,view, user1, params)
       Then("we should get a 200 ok code")
       reply.code should equal (200)
-      val transactions = reply.body.extract[TransactionsJsonV300]
+      val transactions = reply.body.extractAs[TransactionsJsonV300]
       And("transactions size should be equal to 5")
       transactions.transactions.size should equal (5)
     }
@@ -432,7 +433,7 @@ class TransactionsTest extends V300ServerSetup {
 
       And("We should get a 400")
       responseGet.code should equal(400)
-      responseGet.body.extract[ErrorMessage].message contains AccountFirehoseNotAllowedOnThisInstance should be (true)
+      responseGet.body.extractAs[ErrorMessage].message contains AccountFirehoseNotAllowedOnThisInstance should be (true)
     }}
 
 

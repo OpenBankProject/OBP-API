@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, InvalidAccountRoutingAddressRegex}
@@ -49,7 +50,7 @@ class MyAccountsByRoutingRegexTest extends V600ServerSetup {
   private val query = v7 / "my" / "accounts" / "account-routing-regex-query"
   private def body(address: String) =
     s"""{"bank_id": null, "account_routing": {"scheme": "AccountNumber", "address": "$address"}}"""
-  private def message(r: code.setup.APIResponse) = r.body.extract[ErrorMessage].message
+  private def message(r: code.setup.APIResponse) = r.body.extractAs[ErrorMessage].message
 
   /** A routing address on a test account user1 holds the owner view of, unique to this test run. */
   private def routedAccount(): String = {
@@ -78,20 +79,20 @@ class MyAccountsByRoutingRegexTest extends V600ServerSetup {
       val mine = makePostRequest(query.POST <@ user1, body("^" + prefix))
       Then("the account is returned")
       mine.code should equal(200)
-      mine.body.extract[ModeratedAccountsJSON400].accounts.map(_.id) should equal(List(testAccountId0.value))
+      mine.body.extractAs[ModeratedAccountsJSON400].accounts.map(_.id) should equal(List(testAccountId0.value))
 
       When("user2, who has no view of it, searches with the same pattern")
       val theirs = makePostRequest(query.POST <@ user2, body("^" + prefix))
       Then("nothing is returned, and nothing about user1's account")
       theirs.code should equal(200)
-      theirs.body.extract[ModeratedAccountsJSON400].accounts should be(List.empty)
+      theirs.body.extractAs[ModeratedAccountsJSON400].accounts should be(List.empty)
       theirs.body.toString.contains(testAccountId0.value) should be(false)
 
       When("user1 searches with a pattern that matches none of their accounts")
       val none = makePostRequest(query.POST <@ user1, body("^" + prefix + "-[A-Z]{4}$"))
       Then("the list is empty")
       none.code should equal(200)
-      none.body.extract[ModeratedAccountsJSON400].accounts should be(List.empty)
+      none.body.extractAs[ModeratedAccountsJSON400].accounts should be(List.empty)
     }
 
     Scenario("With a bank_id, only the caller's accounts at that bank are searched", ApiEndpoint1, VersionOfApi) {
@@ -100,10 +101,10 @@ class MyAccountsByRoutingRegexTest extends V600ServerSetup {
         s"""{"bank_id": "$bankId", "account_routing": {"scheme": "AccountNumber", "address": "^$prefix"}}"""
       val here = makePostRequest(query.POST <@ user1, atBank(testBankId1.value))
       here.code should equal(200)
-      here.body.extract[ModeratedAccountsJSON400].accounts.map(_.id) should equal(List(testAccountId0.value))
+      here.body.extractAs[ModeratedAccountsJSON400].accounts.map(_.id) should equal(List(testAccountId0.value))
       val elsewhere = makePostRequest(query.POST <@ user1, atBank(testBankId2.value))
       elsewhere.code should equal(200)
-      elsewhere.body.extract[ModeratedAccountsJSON400].accounts should be(List.empty)
+      elsewhere.body.extractAs[ModeratedAccountsJSON400].accounts should be(List.empty)
     }
 
     Scenario("The routings read are only those of the caller's own accounts", ApiEndpoint1, VersionOfApi) {

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.util
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.concurrent.atomic.AtomicReference
 
 import code.api.JedisMethod
@@ -93,7 +94,7 @@ object IpPenalties extends MdcLoggable {
     Redis.scanKeys(s"$keyPrefix*")
       .filterNot(_.startsWith(s"${keyPrefix}count_"))
       .flatMap(key => Try(Redis.use(JedisMethod.GET, key, None, None)).toOption.flatten)
-      .flatMap(json => Try(parse(json).extract[Penalty]).toOption)
+      .flatMap(json => Try(parse(json).extractAs[Penalty]).toOption)
       .filter(_.expiresAtMillis > System.currentTimeMillis())
       .map(p => p.ipAddress -> p).toMap
 

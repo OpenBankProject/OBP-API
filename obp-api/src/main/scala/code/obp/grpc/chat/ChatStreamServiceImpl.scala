@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.obp.grpc.chat
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.chat.{ChatEventBus, ChatPermissions, ParticipantTrait}
 import code.obp.grpc.chat.api._
@@ -293,22 +294,22 @@ object ChatStreamServiceImpl extends ChatStreamServiceGrpc.ChatStreamService wit
 
   private def jsonToChatMessageEvent(jv: JValue): ChatMessageEvent = {
     ChatMessageEvent(
-      eventType = (jv \ "event_type").extractOrElse[String](""),
-      chatMessageId = (jv \ "chat_message_id").extractOrElse[String](""),
-      chatRoomId = (jv \ "chat_room_id").extractOrElse[String](""),
-      senderUserId = (jv \ "sender_user_id").extractOrElse[String](""),
-      senderConsumerId = (jv \ "sender_consumer_id").extractOrElse[String](""),
-      senderUsername = (jv \ "sender_username").extractOrElse[String](""),
-      senderProvider = (jv \ "sender_provider").extractOrElse[String](""),
-      senderConsumerName = (jv \ "sender_consumer_name").extractOrElse[String](""),
-      content = (jv \ "content").extractOrElse[String](""),
-      messageType = (jv \ "message_type").extractOrElse[String](""),
+      eventType = (jv \ "event_type").extractOrElseAs[String](""),
+      chatMessageId = (jv \ "chat_message_id").extractOrElseAs[String](""),
+      chatRoomId = (jv \ "chat_room_id").extractOrElseAs[String](""),
+      senderUserId = (jv \ "sender_user_id").extractOrElseAs[String](""),
+      senderConsumerId = (jv \ "sender_consumer_id").extractOrElseAs[String](""),
+      senderUsername = (jv \ "sender_username").extractOrElseAs[String](""),
+      senderProvider = (jv \ "sender_provider").extractOrElseAs[String](""),
+      senderConsumerName = (jv \ "sender_consumer_name").extractOrElseAs[String](""),
+      content = (jv \ "content").extractOrElseAs[String](""),
+      messageType = (jv \ "message_type").extractOrElseAs[String](""),
       mentionedUserIds = (jv \ "mentioned_user_ids").extractOrElse[List[String]](List.empty),
-      replyToMessageId = (jv \ "reply_to_message_id").extractOrElse[String](""),
-      threadId = (jv \ "thread_id").extractOrElse[String](""),
-      isDeleted = (jv \ "is_deleted").extractOrElse[Boolean](false),
-      createdAt = parseIsoToProtoTimestamp((jv \ "created_at").extractOrElse[String]("")),
-      updatedAt = parseIsoToProtoTimestamp((jv \ "updated_at").extractOrElse[String](""))
+      replyToMessageId = (jv \ "reply_to_message_id").extractOrElseAs[String](""),
+      threadId = (jv \ "thread_id").extractOrElseAs[String](""),
+      isDeleted = (jv \ "is_deleted").extractOrElseAs[Boolean](false),
+      createdAt = parseIsoToProtoTimestamp((jv \ "created_at").extractOrElseAs[String]("")),
+      updatedAt = parseIsoToProtoTimestamp((jv \ "updated_at").extractOrElseAs[String](""))
     )
   }
 
@@ -326,27 +327,27 @@ object ChatStreamServiceImpl extends ChatStreamServiceGrpc.ChatStreamService wit
 
   private def jsonToTypingIndicator(jv: JValue): TypingIndicator = {
     TypingIndicator(
-      chatRoomId = (jv \ "chat_room_id").extractOrElse[String](""),
-      userId = (jv \ "user_id").extractOrElse[String](""),
-      username = (jv \ "username").extractOrElse[String](""),
-      provider = (jv \ "provider").extractOrElse[String](""),
-      isTyping = (jv \ "is_typing").extractOrElse[Boolean](false)
+      chatRoomId = (jv \ "chat_room_id").extractOrElseAs[String](""),
+      userId = (jv \ "user_id").extractOrElseAs[String](""),
+      username = (jv \ "username").extractOrElseAs[String](""),
+      provider = (jv \ "provider").extractOrElseAs[String](""),
+      isTyping = (jv \ "is_typing").extractOrElseAs[Boolean](false)
     )
   }
 
   private def jsonToPresenceEvent(jv: JValue): PresenceEvent = {
     PresenceEvent(
-      userId = (jv \ "user_id").extractOrElse[String](""),
-      username = (jv \ "username").extractOrElse[String](""),
-      provider = (jv \ "provider").extractOrElse[String](""),
-      isOnline = (jv \ "is_online").extractOrElse[Boolean](false)
+      userId = (jv \ "user_id").extractOrElseAs[String](""),
+      username = (jv \ "username").extractOrElseAs[String](""),
+      provider = (jv \ "provider").extractOrElseAs[String](""),
+      isOnline = (jv \ "is_online").extractOrElseAs[Boolean](false)
     )
   }
 
   private def jsonToUnreadCountEvent(jv: JValue): UnreadCountEvent = {
     UnreadCountEvent(
-      chatRoomId = (jv \ "chat_room_id").extractOrElse[String](""),
-      unreadCount = (jv \ "unread_count").extractOrElse[Long](0L)
+      chatRoomId = (jv \ "chat_room_id").extractOrElseAs[String](""),
+      unreadCount = (jv \ "unread_count").extractOrElseAs[Long](0L)
     )
   }
 }

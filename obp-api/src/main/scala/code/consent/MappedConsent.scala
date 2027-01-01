@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.consent
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Date
 import code.api.util.{APIUtil, Consent, DoobieUtil, ConsentJWT, ErrorMessages, JwtUtil, OBPBankId, OBPConsentId, OBPConsumerId, OBPLimit, OBPOffset, OBPQueryParam, OBPSortBy, OBPStatus, OBPUserId, ProviderProviderId, SecureRandomUtil}
 import code.consent.ConsentStatus.ConsentStatus
@@ -311,7 +312,7 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
             import org.json4s._
             import com.openbankproject.commons.util.JsonAliases._
             implicit val formats: DefaultFormats.type = DefaultFormats
-            Some(parse(payload).extract[ConsentJWT])
+            Some(parse(payload).extractAs[ConsentJWT])
           } catch {
             case e: Exception =>
               logger.error(s"setJsonWebToken says: Failed to parse JWT payload for consent with consent reference id ${consent.consentReferenceId}: ${e.getMessage}")

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v1_2_1
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import _root_.org.json4s.native.Serialization.write
 import code.api.Constant._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -219,7 +220,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
     val reply = makeGetRequest(v510Request / "banks" / bankId / "accounts" / accountId / "views" <@(consumerAndToken))
     reply.code should equal(200)
     (reply.body \ "views").children.map(v =>
-      ViewIdJSON((v \ "id").extract[String], (v \ "is_public").extractOpt[Boolean].getOrElse(false)))
+      ViewIdJSON((v \ "id").extractAs[String], (v \ "is_public").extractOptAs[Boolean].getOrElse(false)))
   }
 
   // How many views a user holds on an account, read through v5.1.0 (served by v3.0.0
@@ -256,7 +257,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   def randomBank : String = {
     // getBanks of v5.0.0 and below is commented out, so the bank list comes from v5.1.0.
-    val banksJson = makeGetRequest(v510Request / "banks").body.extract[code.api.v4_0_0.BanksJson400]
+    val banksJson = makeGetRequest(v510Request / "banks").body.extractAs[code.api.v4_0_0.BanksJson400]
     val randomPosition = nextInt(banksJson.banks.size)
     val bank = banksJson.banks(randomPosition)
     bank.id
@@ -271,25 +272,25 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
   // }
 
   def randomPrivateAccount(bankId : String) : AccountJSON = {
-    val accountsJson = makeGetRequest(v510Request / "banks" / bankId / "accounts" / "private" <@(user1)).body.extract[AccountsJSON].accounts
+    val accountsJson = makeGetRequest(v510Request / "banks" / bankId / "accounts" / "private" <@(user1)).body.extractAs[AccountsJSON].accounts
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition)
   }
 
   def privateAccountThatsNot(bankId: String, accId : String) : AccountJSON = {
-    val accountsJson = makeGetRequest(v510Request / "banks" / bankId / "accounts" / "private" <@(user1)).body.extract[AccountsJSON].accounts
+    val accountsJson = makeGetRequest(v510Request / "banks" / bankId / "accounts" / "private" <@(user1)).body.extractAs[AccountsJSON].accounts
     accountsJson.find(acc => acc.id != accId).getOrElse(fail(s"no private account that's not $accId"))
   }
 
   def randomAccountPermission(bankId : String, accountId : String) : PermissionJSON = {
-    val persmissionsInfo = makeGetRequest(v510Request / "banks" / bankId / "accounts" / accountId / "permissions" <@(user1)).body.extract[PermissionsJSON]
+    val persmissionsInfo = makeGetRequest(v510Request / "banks" / bankId / "accounts" / accountId / "permissions" <@(user1)).body.extractAs[PermissionsJSON]
     val randomPermission = nextInt(persmissionsInfo.permissions.size)
     persmissionsInfo.permissions(randomPermission)
   }
 
   def randomCounterparty(bankId : String, accountId : String, viewId : String): IdJSON = {
     val reply = makeGetRequest(v510Request / "banks" / bankId / "accounts" / accountId / viewId / "other_accounts" <@(user1))
-    val otherAccounts = (reply.body \ "other_accounts").children.map(o => IdJSON((o \ "id").extract[String]))
+    val otherAccounts = (reply.body \ "other_accounts").children.map(o => IdJSON((o \ "id").extractAs[String]))
     otherAccounts(nextInt(otherAccounts.size))
   }
 
@@ -306,7 +307,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   def randomTransaction(bankId : String, accountId : String, viewId: String) : IdJSON = {
     val reply = makeGetRequest(v510Request / "banks" / bankId / "accounts" / accountId / viewId / "transactions" <@(user1))
-    val transactionsJson = (reply.body \ "transactions").children.map(o => IdJSON((o \ "id").extract[String]))
+    val transactionsJson = (reply.body \ "transactions").children.map(o => IdJSON((o \ "id").extractAs[String]))
     val randomPosition = nextInt(transactionsJson.size)
     transactionsJson(randomPosition)
   }
@@ -531,7 +532,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
   }
 
   def getMoreInfoForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, consumerAndToken: Option[(Consumer, Token)]) : String = {
-    getMetadataOfOneCounterparty(bankId,accountId,viewId,otherBankAccountId,consumerAndToken).body.extract[OtherAccountMetadataJSON].more_info
+    getMetadataOfOneCounterparty(bankId,accountId,viewId,otherBankAccountId,consumerAndToken).body.extractAs[OtherAccountMetadataJSON].more_info
   }
 
   def postMoreInfoForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, moreInfo : String, consumerAndToken: Option[(Consumer, Token)]) : APIResponse = {
@@ -552,7 +553,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
   }
 
   def getUrlForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, consumerAndToken: Option[(Consumer, Token)]) : String = {
-    getMetadataOfOneCounterparty(bankId,accountId, viewId,otherBankAccountId,consumerAndToken).body.extract[OtherAccountMetadataJSON].URL
+    getMetadataOfOneCounterparty(bankId,accountId, viewId,otherBankAccountId,consumerAndToken).body.extractAs[OtherAccountMetadataJSON].URL
   }
 
   def postUrlForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, url : String, consumerAndToken: Option[(Consumer, Token)]) : APIResponse = {
@@ -573,7 +574,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
   }
 
   def getImageUrlForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, consumerAndToken: Option[(Consumer, Token)]) : String = {
-    getMetadataOfOneCounterparty(bankId,accountId, viewId,otherBankAccountId,consumerAndToken).body.extract[OtherAccountMetadataJSON].image_URL
+    getMetadataOfOneCounterparty(bankId,accountId, viewId,otherBankAccountId,consumerAndToken).body.extractAs[OtherAccountMetadataJSON].image_URL
   }
 
   def postImageUrlForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, imageUrl : String, consumerAndToken: Option[(Consumer, Token)]) : APIResponse = {
@@ -594,7 +595,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
   }
 
   def getOpenCorporatesUrlForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, consumerAndToken: Option[(Consumer, Token)]) : String = {
-    getMetadataOfOneCounterparty(bankId,accountId, viewId,otherBankAccountId, consumerAndToken).body.extract[OtherAccountMetadataJSON].open_corporates_URL
+    getMetadataOfOneCounterparty(bankId,accountId, viewId,otherBankAccountId, consumerAndToken).body.extractAs[OtherAccountMetadataJSON].open_corporates_URL
   }
 
   def postOpenCorporatesUrlForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, openCorporateUrl : String, consumerAndToken: Option[(Consumer, Token)]) : APIResponse = {
@@ -615,7 +616,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
   }
 
   def getCorporateLocationForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, consumerAndToken: Option[(Consumer, Token)]) : LocationJSONV121 = {
-    getMetadataOfOneCounterparty(bankId,accountId, viewId,otherBankAccountId, consumerAndToken).body.extract[OtherAccountMetadataJSON].corporate_location
+    getMetadataOfOneCounterparty(bankId,accountId, viewId,otherBankAccountId, consumerAndToken).body.extractAs[OtherAccountMetadataJSON].corporate_location
   }
 
   def postCorporateLocationForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, corporateLocation : LocationPlainJSON, consumerAndToken: Option[(Consumer, Token)]) : APIResponse = {
@@ -636,7 +637,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
   }
 
   def getPhysicalLocationForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, consumerAndToken: Option[(Consumer, Token)]) : LocationJSONV121 = {
-    getMetadataOfOneCounterparty(bankId,accountId, viewId,otherBankAccountId, consumerAndToken).body.extract[OtherAccountMetadataJSON].physical_location
+    getMetadataOfOneCounterparty(bankId,accountId, viewId,otherBankAccountId, consumerAndToken).body.extractAs[OtherAccountMetadataJSON].physical_location
   }
 
   def postPhysicalLocationForOneCounterparty(bankId : String, accountId : String, viewId : String, otherBankAccountId : String, physicalLocation : LocationPlainJSON, consumerAndToken: Option[(Consumer, Token)]) : APIResponse = {
@@ -1308,7 +1309,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 200 ok code")
       reply.code should equal (200)
       And("some fields should not be empty")
-      val privateAccountsInfo = reply.body.extract[AccountsJSON]
+      val privateAccountsInfo = reply.body.extractAs[AccountsJSON]
       privateAccountsInfo.accounts.foreach(a => {
         a.id.nonEmpty should equal (true)
         a.views_available.nonEmpty should equal (true)
@@ -1331,7 +1332,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -1865,7 +1866,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("We will not delete a view on a bank account due to insufficient privileges", API1_2_1, DeleteView){
@@ -1878,7 +1879,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("We will not delete a view on a bank account because it does not exist", API1_2_1, PostView){
@@ -1890,7 +1891,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   
     Scenario("we can not delete a system view on a bank account", API1_2_1, DeleteView){
@@ -1901,7 +1902,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -2022,7 +2023,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val reply = grantUserAccessToView(bankId, bankAccount.id, userId, randomCustomViewPermalink(bankId, bankAccount), user1)
       Then("we should get a 201 ok code")
       reply.code should equal (201)
-      val viewInfo = reply.body.extract[ViewJSONV121]
+      val viewInfo = reply.body.extractAs[ViewJSONV121]
       And("some fields should not be empty")
       viewInfo.id.nonEmpty should equal (true)
       val viewsAfter = userViewCountViaKeptVersion(bankId, bankAccount.id, userId, user1)
@@ -2038,7 +2039,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 ok code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we cannot grant a user access to a view on an bank account because the view does not exist", API1_2_1, PostPermission){
@@ -2052,7 +2053,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message contains(UserLacksPermissionCanGrantAccessToViewForTargetAccount) shouldBe(true)
+      reply.body.extractAs[ErrorMessage].message contains(UserLacksPermissionCanGrantAccessToViewForTargetAccount) shouldBe(true)
       val viewsAfter = userViewCountViaKeptVersion(bankId, bankAccount.id, userId, user1)
       viewsAfter should equal(viewsBefore)
     }
@@ -2068,7 +2069,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 ok code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       val viewsAfter = userViewCountViaKeptVersion(bankId, bankAccount.id, userId, user1)
       viewsAfter should equal(viewsBefore)
     }
@@ -2086,7 +2087,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val reply = grantUserAccessToViews(bankId, bankAccount.id, userId, viewsIdsToGrant, user1)
       Then("we should get a 201 ok code")
       reply.code should equal (201)
-      val viewsInfo = reply.body.extract[ViewsJSONV121]
+      val viewsInfo = reply.body.extractAs[ViewsJSONV121]
       And("some fields should not be empty")
       viewsInfo.views.foreach(v => v.id.nonEmpty should equal (true))
       And("the granted views should be the same")
@@ -2108,7 +2109,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 ok code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we cannot grant a user access to a list of views on an bank account because they don't exist", API1_2_1, PostPermissions){
@@ -2122,7 +2123,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message contains(UserLacksPermissionCanGrantAccessToViewForTargetAccount) shouldBe(true)
+      reply.body.extractAs[ErrorMessage].message contains(UserLacksPermissionCanGrantAccessToViewForTargetAccount) shouldBe(true)
     }
 
     Scenario("we cannot grant a user access to a list of views on an bank account because some views don't exist", API1_2_1, PostPermissions){
@@ -2137,7 +2138,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message contains(UserLacksPermissionCanGrantAccessToViewForTargetAccount) shouldBe(true)
+      reply.body.extractAs[ErrorMessage].message contains(UserLacksPermissionCanGrantAccessToViewForTargetAccount) shouldBe(true)
       val viewsAfter = userViewCountViaKeptVersion(bankId, bankAccount.id, userId, user1)
       viewsAfter should equal(viewsBefore)
     }
@@ -2154,7 +2155,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 ok code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       val viewsAfter = userViewCountViaKeptVersion(bankId, bankAccount.id, userId, user1)
       viewsAfter should equal(viewsBefore)
     }
@@ -2211,7 +2212,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
       Then("we should get a 403 code")
       reply.code should equal (403)
-      reply.body.extract[ErrorMessage].message should include (CannotRevokeOwnAccountAccess)
+      reply.body.extractAs[ErrorMessage].message should include (CannotRevokeOwnAccountAccess)
 
       And("The caller should still have access to the owner view")
       AccountAccess.findByBankIdAccountIdViewIdUserPrimaryKey(BankId(bankId), AccountId(bankAccount.id), ViewId(SYSTEM_OWNER_VIEW_ID), resourceUser1.userPrimaryKey).isDefined should equal (true)
@@ -2338,7 +2339,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
       Then("we should get a 403 code")
       reply.code should equal (403)
-      reply.body.extract[ErrorMessage].message should include (UserLacksPermissionCanRevokeAccessToViewForTargetAccount)
+      reply.body.extractAs[ErrorMessage].message should include (UserLacksPermissionCanRevokeAccessToViewForTargetAccount)
 
       And("The other user should still have access to the owner view")
       AccountAccess.findByBankIdAccountIdViewIdUserPrimaryKey(BankId(bankId), AccountId(bankAccount.id), ViewId(SYSTEM_OWNER_VIEW_ID), resourceUser2.userPrimaryKey).isDefined should equal (true)
@@ -2361,7 +2362,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val reply = revokeUserAccessToAllViews(bankId, bankAccount.id, userId, user1)
       Then("we should get a 403 code")
       reply.code should equal (403)
-      reply.body.extract[ErrorMessage].message should include (CannotRevokeOwnAccountAccess)
+      reply.body.extractAs[ErrorMessage].message should include (CannotRevokeOwnAccountAccess)
 
       And("None of the user's access to the account should have been revoked")
       AccountAccess.findByBankIdAccountIdViewIdUserPrimaryKey(BankId(bankId), AccountId(bankAccount.id), ViewId(SYSTEM_OWNER_VIEW_ID), resourceUser1.userPrimaryKey).isDefined should equal (true)
@@ -2533,7 +2534,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 200 code")
       reply.code should equal (200)
       And("some fields should not be empty")
-      reply.body.extract[OtherAccountMetadataJSON]
+      reply.body.extractAs[OtherAccountMetadataJSON]
     }
 
     Scenario("we will not get the metadata of one random other bank account due to a missing token", API1_2_1, GetCounterpartyMetadata){
@@ -2547,7 +2548,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the metadata of one random other bank account because the user does not have enough privileges", API1_2_1, GetCounterpartyMetadata){
@@ -2561,7 +2562,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the metadata of one random other bank account because the view does not exist", API1_2_1, GetCounterpartyMetadata){
@@ -2575,7 +2576,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the metadata of one random other bank account because the account does not exist", API1_2_1, GetCounterpartyMetadata){
@@ -2588,7 +2589,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -2603,7 +2604,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val reply = getThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       Then("we should get a 200 code")
       reply.code should equal (200)
-      reply.body.extract[AliasJSON]
+      reply.body.extractAs[AliasJSON]
     }
 
     Scenario("we will not get the public alias of one random other bank account due to a missing token", API1_2_1, GetPublicAlias){
@@ -2617,7 +2618,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the public alias of one random other bank account because the user does not have enough privileges", API1_2_1, GetPublicAlias){
@@ -2631,7 +2632,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the public alias of one random other bank account because the view does not exist", API1_2_1, GetPublicAlias){
@@ -2645,7 +2646,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the public alias of one random other bank account because the account does not exist", API1_2_1, GetPublicAlias){
@@ -2659,7 +2660,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -2675,10 +2676,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postAPublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomAlias, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[SuccessMessage]
+      postReply.body.extractAs[SuccessMessage]
       And("the alias should be changed")
       val getReply = getThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should equal (theAliasAfterThePost.alias)
     }
 
@@ -2694,10 +2695,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the alias should not be changed")
       val getReply = getThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should not equal (theAliasAfterThePost.alias)
     }
 
@@ -2713,10 +2714,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the alias should not be changed")
       val getReply = getThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should not equal (theAliasAfterThePost.alias)
     }
 
@@ -2732,10 +2733,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the alias should not be changed")
       val getReply = getThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should not equal (theAliasAfterThePost.alias)
     }
 
@@ -2750,7 +2751,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -2766,10 +2767,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val putReply = updateThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomAlias, user1)
       Then("we should get a 200 code")
       putReply.code should equal (200)
-      putReply.body.extract[SuccessMessage]
+      putReply.body.extractAs[SuccessMessage]
       And("the alias should be changed")
       val getReply = getThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should equal (theAliasAfterThePost.alias)
     }
 
@@ -2785,10 +2786,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       putReply.code should equal (401)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the alias should not be changed")
       val getReply = getThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should not equal (theAliasAfterThePost.alias)
     }
 
@@ -2804,7 +2805,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       putReply.code should equal (403)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the public alias for a random other bank account because the account does not exist", API1_2_1, PutPublicAlias){
@@ -2818,7 +2819,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -2837,7 +2838,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       deleteReply.code should equal (204)
       And("the public alias should be null")
       val getReply = getThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterTheDelete : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterTheDelete : AliasJSON = getReply.body.extractAs[AliasJSON]
       theAliasAfterTheDelete.alias should equal (null)
     }
     Scenario("we will not delete the public alias for a random other bank account due to a missing token", API1_2_1, DeletePublicAlias){
@@ -2854,7 +2855,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       deleteReply.code should equal (401)
       And("the public alias should not be null")
       val getReply = getThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterTheDelete : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterTheDelete : AliasJSON = getReply.body.extractAs[AliasJSON]
       theAliasAfterTheDelete.alias should not equal (null)
     }
     Scenario("we will not delete the public alias for a random other bank account because the user does not have enough privileges", API1_2_1, DeletePublicAlias){
@@ -2871,7 +2872,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       deleteReply.code should equal (403)
       And("the public alias should not be null")
       val getReply = getThePublicAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterTheDelete : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterTheDelete : AliasJSON = getReply.body.extractAs[AliasJSON]
       theAliasAfterTheDelete.alias should not equal (null)
     }
     Scenario("we will not delete the public alias for a random other bank account because the account does not exist", API1_2_1, DeletePublicAlias){
@@ -2898,7 +2899,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val reply = getThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       Then("we should get a 200 code")
       reply.code should equal (200)
-      reply.body.extract[AliasJSON]
+      reply.body.extractAs[AliasJSON]
     }
 
     Scenario("we will not get the private alias of one random other bank account due to a missing token", API1_2_1, GetPrivateAlias){
@@ -2912,7 +2913,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the private alias of one random other bank account because the user does not have enough privileges", API1_2_1, GetPrivateAlias){
@@ -2926,7 +2927,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the private alias of one random other bank account because the view does not exist", API1_2_1, GetPrivateAlias){
@@ -2940,7 +2941,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the private alias of one random other bank account because the account does not exist", API1_2_1, GetPrivateAlias){
@@ -2954,7 +2955,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -2970,10 +2971,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postAPrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomAlias, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[SuccessMessage]
+      postReply.body.extractAs[SuccessMessage]
       And("the alias should be changed")
       val getReply = getThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should equal (theAliasAfterThePost.alias)
     }
 
@@ -2989,10 +2990,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the alias should not be changed")
       val getReply = getThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should not equal (theAliasAfterThePost.alias)
     }
 
@@ -3008,10 +3009,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the alias should not be changed")
       val getReply = getThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should not equal (theAliasAfterThePost.alias)
     }
 
@@ -3027,10 +3028,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the alias should not be changed")
       val getReply = getThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should not equal (theAliasAfterThePost.alias)
     }
 
@@ -3045,7 +3046,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -3061,10 +3062,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val putReply = updateThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomAlias, user1)
       Then("we should get a 200 code")
       putReply.code should equal (200)
-      putReply.body.extract[SuccessMessage]
+      putReply.body.extractAs[SuccessMessage]
       And("the alias should be changed")
       val getReply = getThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should equal (theAliasAfterThePost.alias)
     }
 
@@ -3080,10 +3081,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       putReply.code should equal (401)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the alias should not be changed")
       val getReply = getThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterThePost : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterThePost : AliasJSON = getReply.body.extractAs[AliasJSON]
       randomAlias should not equal (theAliasAfterThePost.alias)
     }
 
@@ -3099,7 +3100,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       putReply.code should equal (403)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the private alias for a random other bank account because the account does not exist", API1_2_1, PutPrivateAlias){
@@ -3113,7 +3114,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -3132,7 +3133,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       deleteReply.code should equal (204)
       And("the Private alias should be null")
       val getReply = getThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterTheDelete : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterTheDelete : AliasJSON = getReply.body.extractAs[AliasJSON]
       theAliasAfterTheDelete.alias should equal (null)
     }
     Scenario("we will not delete the private alias for a random other bank account due to a missing token", API1_2_1, DeletePrivateAlias){
@@ -3149,7 +3150,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       deleteReply.code should equal (401)
       And("the Private alias should not be null")
       val getReply = getThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterTheDelete : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterTheDelete : AliasJSON = getReply.body.extractAs[AliasJSON]
       theAliasAfterTheDelete.alias should not equal (null)
     }
     Scenario("we will not delete the private alias for a random other bank account because the user does not have enough privileges", API1_2_1, DeletePrivateAlias){
@@ -3166,7 +3167,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       deleteReply.code should equal (403)
       And("the Private alias should not be null")
       val getReply = getThePrivateAliasForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
-      val theAliasAfterTheDelete : AliasJSON = getReply.body.extract[AliasJSON]
+      val theAliasAfterTheDelete : AliasJSON = getReply.body.extractAs[AliasJSON]
       theAliasAfterTheDelete.alias should not equal (null)
     }
     Scenario("we will not delete the private alias for a random other bank account because the account does not exist", API1_2_1, DeletePrivateAlias){
@@ -3194,7 +3195,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postMoreInfoForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomInfo, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[SuccessMessage]
+      postReply.body.extractAs[SuccessMessage]
       And("the information should be changed")
       val moreInfo = getMoreInfoForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomInfo should equal (moreInfo)
@@ -3212,7 +3213,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the information should not be changed")
       val moreInfo = getMoreInfoForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomInfo should not equal (moreInfo)
@@ -3230,7 +3231,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the information should not be changed")
       val moreInfo = getMoreInfoForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomInfo should not equal (moreInfo)
@@ -3248,7 +3249,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the information should not be changed")
       val moreInfo = getMoreInfoForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomInfo should not equal (moreInfo)
@@ -3265,7 +3266,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -3281,7 +3282,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val putReply = updateMoreInfoForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomInfo, user1)
       Then("we should get a 200 code")
       putReply.code should equal (200)
-      putReply.body.extract[SuccessMessage]
+      putReply.body.extractAs[SuccessMessage]
       And("the information should be changed")
       val moreInfo = getMoreInfoForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomInfo should equal (moreInfo)
@@ -3299,7 +3300,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       putReply.code should equal (401)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the information should not be changed")
       val moreInfo = getMoreInfoForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomInfo should not equal (moreInfo)
@@ -3317,7 +3318,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       putReply.code should equal (403)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the information for a random other bank account because the account does not exist", API1_2_1, PutMoreInfo){
@@ -3331,7 +3332,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -3412,7 +3413,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomURL, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[SuccessMessage]
+      postReply.body.extractAs[SuccessMessage]
       And("the url should be changed")
       val url = getUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should equal (url)
@@ -3430,7 +3431,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the url should not be changed")
       val url = getUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should not equal (url)
@@ -3448,7 +3449,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the url should not be changed")
       val url = getUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should not equal (url)
@@ -3466,7 +3467,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the url should not be changed")
       val url = getUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should not equal (url)
@@ -3483,7 +3484,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -3499,7 +3500,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val putReply = updateUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomURL, user1)
       Then("we should get a 200 code")
       putReply.code should equal (200)
-      putReply.body.extract[SuccessMessage]
+      putReply.body.extractAs[SuccessMessage]
       And("the url should be changed")
       val url = getUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should equal (url)
@@ -3517,7 +3518,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       putReply.code should equal (401)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the url should not be changed")
       val url = getUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should not equal (url)
@@ -3535,7 +3536,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       putReply.code should equal (403)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the url for a random other bank account because the account does not exist", API1_2_1, PutURL){
@@ -3549,7 +3550,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -3630,7 +3631,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postImageUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomImageURL, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[SuccessMessage]
+      postReply.body.extractAs[SuccessMessage]
       And("the image url should be changed")
       val url = getImageUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomImageURL should equal (url)
@@ -3648,7 +3649,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the image url should not be changed")
       val url = getImageUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomImageURL should not equal (url)
@@ -3666,7 +3667,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the image url should not be changed")
       val url = getImageUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomImageURL should not equal (url)
@@ -3684,7 +3685,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the image url should not be changed")
       val url = getImageUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomImageURL should not equal (url)
@@ -3701,7 +3702,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -3717,7 +3718,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val putReply = updateImageUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomImageURL, user1)
       Then("we should get a 200 code")
       putReply.code should equal (200)
-      putReply.body.extract[SuccessMessage]
+      putReply.body.extractAs[SuccessMessage]
       And("the image url should be changed")
       val url = getImageUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomImageURL should equal (url)
@@ -3735,7 +3736,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (401)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the image url should not be changed")
       val url = getImageUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomImageURL should not equal (url)
@@ -3753,7 +3754,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       putReply.code should equal (403)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the image url for a random other bank account because the account does not exist", API1_2_1, PutImageURL){
@@ -3767,7 +3768,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -3848,7 +3849,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postOpenCorporatesUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomURL, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[SuccessMessage]
+      postReply.body.extractAs[SuccessMessage]
       And("the open corporates url should be changed")
       val url = getOpenCorporatesUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should equal (url)
@@ -3866,7 +3867,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the open corporates url should not be changed")
       val url = getOpenCorporatesUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should not equal (url)
@@ -3884,7 +3885,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the open corporates url should not be changed")
       val url = getOpenCorporatesUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should not equal (url)
@@ -3902,7 +3903,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the open corporates url should not be changed")
       val url = getOpenCorporatesUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should not equal (url)
@@ -3919,7 +3920,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -3935,7 +3936,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val putReply = updateOpenCorporatesUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomURL, user1)
       Then("we should get a 200 code")
       putReply.code should equal (200)
-      putReply.body.extract[SuccessMessage]
+      putReply.body.extractAs[SuccessMessage]
       And("the open corporates url should be changed")
       val url = getOpenCorporatesUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should equal (url)
@@ -3953,7 +3954,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       putReply.code should equal (401)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the open corporates url should not be changed")
       val url = getOpenCorporatesUrlForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomURL should not equal (url)
@@ -3971,7 +3972,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       putReply.code should equal (403)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the open corporates url for a random other bank account because the account does not exist", API1_2_1, PutOpenCorporatesURL){
@@ -3985,7 +3986,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -4066,7 +4067,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postCorporateLocationForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomLoc, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[SuccessMessage]
+      postReply.body.extractAs[SuccessMessage]
       And("the corporate location should be changed")
       val location = getCorporateLocationForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomLoc.latitude should equal (location.latitude)
@@ -4085,7 +4086,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the corporate location for one random other bank account because the coordinates don't exist", API1_2_1, PostCorporateLocation){
@@ -4100,7 +4101,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the corporate location for a random other bank account because the user does not have enough privileges", API1_2_1, PostCorporateLocation){
@@ -4115,7 +4116,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the corporate location for a random other bank account because the view does not exist", API1_2_1, PostCorporateLocation){
@@ -4130,7 +4131,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the corporate location for a random other bank account because the account does not exist", API1_2_1, PostCorporateLocation){
@@ -4144,7 +4145,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -4160,7 +4161,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val putReply = updateCorporateLocationForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomLoc, user1)
       Then("we should get a 200 code")
       putReply.code should equal (200)
-      putReply.body.extract[SuccessMessage]
+      putReply.body.extractAs[SuccessMessage]
       And("the corporate location should be changed")
       val location = getCorporateLocationForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomLoc.latitude should equal (location.latitude)
@@ -4179,7 +4180,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the corporate location for a random other bank account due to a missing token", API1_2_1, PutCorporateLocation){
@@ -4194,7 +4195,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       putReply.code should equal (401)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the corporate location for a random other bank account because the user does not have enough privileges", API1_2_1, PutCorporateLocation){
@@ -4209,7 +4210,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       putReply.code should equal (403)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the corporate location for a random other bank account because the account does not exist", API1_2_1, PutCorporateLocation){
@@ -4223,7 +4224,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -4304,7 +4305,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postPhysicalLocationForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomLoc, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[SuccessMessage]
+      postReply.body.extractAs[SuccessMessage]
       And("the physical location should be changed")
       val location = getPhysicalLocationForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomLoc.latitude should equal (location.latitude)
@@ -4323,7 +4324,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the physical location for a random other bank account due to a missing token", API1_2_1, PostPhysicalLocation){
@@ -4338,7 +4339,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the physical location for a random other bank account because the user does not have enough privileges", API1_2_1, PostPhysicalLocation){
@@ -4353,7 +4354,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the physical location for a random other bank account because the view does not exist", API1_2_1, PostPhysicalLocation){
@@ -4368,7 +4369,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the physical location for a random other bank account because the account does not exist", API1_2_1, PostPhysicalLocation){
@@ -4382,7 +4383,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -4398,7 +4399,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val putReply = updatePhysicalLocationForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, randomLoc, user1)
       Then("we should get a 200 code")
       putReply.code should equal (200)
-      putReply.body.extract[SuccessMessage]
+      putReply.body.extractAs[SuccessMessage]
       And("the physical location should be changed")
       val location = getPhysicalLocationForOneCounterparty(bankId, bankAccount.id, view, otherBankAccount.id, user1)
       randomLoc.latitude should equal (location.latitude)
@@ -4417,7 +4418,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the physical location for a random other bank account due to a missing token", API1_2_1, PutPhysicalLocation){
@@ -4432,7 +4433,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       putReply.code should equal (401)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the physical location for a random other bank account because the user does not have enough privileges", API1_2_1, PutPhysicalLocation){
@@ -4447,7 +4448,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       putReply.code should equal (403)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the physical location for a random other bank account because the account does not exist", API1_2_1, PutPhysicalLocation){
@@ -4461,7 +4462,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -4974,7 +4975,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val reply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
       Then("we should get a 200 code")
       reply.code should equal (200)
-      reply.body.extract[TransactionNarrativeJSON]
+      reply.body.extractAs[TransactionNarrativeJSON]
     }
 
     Scenario("we will not get the narrative of one random transaction due to a missing token", API1_2_1, GetNarrative){
@@ -4988,7 +4989,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the narrative of one random transaction because the user does not have enough privileges", API1_2_1, GetNarrative){
@@ -5002,7 +5003,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the narrative of one random transaction because the view does not exist", API1_2_1, GetNarrative){
@@ -5016,7 +5017,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the narrative of one random transaction because the transaction does not exist", API1_2_1, GetNarrative){
@@ -5030,7 +5031,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -5046,10 +5047,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomNarrative, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[SuccessMessage]
+      postReply.body.extractAs[SuccessMessage]
       And("the narrative should be added")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theNarrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
+      val theNarrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extractAs[TransactionNarrativeJSON]
       randomNarrative should equal (theNarrativeAfterThePost.narrative)
     }
 
@@ -5066,11 +5067,11 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the narrative should not be added")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
       println(s"getReply = $getReply")
-      val theNarrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
+      val theNarrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extractAs[TransactionNarrativeJSON]
       randomNarrative should not equal (theNarrativeAfterThePost.narrative)
     }
 
@@ -5086,10 +5087,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the narrative should not be added")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theNarrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
+      val theNarrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extractAs[TransactionNarrativeJSON]
       randomNarrative should not equal (theNarrativeAfterThePost.narrative)
     }
 
@@ -5105,10 +5106,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the narrative should not be added")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theNarrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
+      val theNarrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extractAs[TransactionNarrativeJSON]
       randomNarrative should not equal (theNarrativeAfterThePost.narrative)
     }
 
@@ -5123,7 +5124,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -5139,10 +5140,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val putReply = updateNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomNarrative, user1)
       Then("we should get a 200 code")
       putReply.code should equal (200)
-      putReply.body.extract[SuccessMessage]
+      putReply.body.extractAs[SuccessMessage]
       And("the narrative should be changed")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val narrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
+      val narrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extractAs[TransactionNarrativeJSON]
       randomNarrative should equal (narrativeAfterThePost.narrative)
     }
 
@@ -5158,10 +5159,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       putReply.code should equal (401)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the narrative should not be changed")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val narrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
+      val narrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extractAs[TransactionNarrativeJSON]
       randomNarrative should not equal (narrativeAfterThePost.narrative)
     }
 
@@ -5177,10 +5178,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       putReply.code should equal (403)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the narrative should not be changed")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val narrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
+      val narrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extractAs[TransactionNarrativeJSON]
       randomNarrative should not equal (narrativeAfterThePost.narrative)
     }
 
@@ -5196,7 +5197,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -5215,7 +5216,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       deleteReply.code should equal (204)
       And("the narrative should be null")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val narrativeAfterTheDelete : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
+      val narrativeAfterTheDelete : TransactionNarrativeJSON = getReply.body.extractAs[TransactionNarrativeJSON]
       narrativeAfterTheDelete.narrative should equal (null)
     }
 
@@ -5233,7 +5234,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       deleteReply.code should equal (401)
       And("the public narrative should not be null")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val narrativeAfterTheDelete : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
+      val narrativeAfterTheDelete : TransactionNarrativeJSON = getReply.body.extractAs[TransactionNarrativeJSON]
       narrativeAfterTheDelete.narrative should not equal (null)
     }
 
@@ -5251,7 +5252,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       deleteReply.code should equal (403)
       And("the narrative should not be null")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val narrativeAfterTheDelete : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
+      val narrativeAfterTheDelete : TransactionNarrativeJSON = getReply.body.extractAs[TransactionNarrativeJSON]
       narrativeAfterTheDelete.narrative should not equal (null)
     }
 
@@ -5279,7 +5280,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val reply = getCommentsForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
       Then("we should get a 200 code")
       reply.code should equal (200)
-      reply.body.extract[TransactionCommentsJSON]
+      reply.body.extractAs[TransactionCommentsJSON]
     }
     
     Scenario("we will not get the comments of one random transaction due to a missing token", API1_2_1, GetComments){
@@ -5293,7 +5294,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the comments of one random transaction because the user does not have enough privileges", API1_2_1, GetComments){
@@ -5307,7 +5308,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the comments of one random transaction because the view does not exist", API1_2_1, GetComments){
@@ -5321,7 +5322,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the comments of one random transaction because the transaction does not exist", API1_2_1, GetComments){
@@ -5334,7 +5335,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -5350,10 +5351,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomComment, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[TransactionCommentJSON]
+      postReply.body.extractAs[TransactionCommentJSON]
       And("the comment should be added")
       val getReply = getCommentsForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theCommentsAfterThePost = getReply.body.extract[TransactionCommentsJSON].comments
+      val theCommentsAfterThePost = getReply.body.extractAs[TransactionCommentsJSON].comments
       val theComment = theCommentsAfterThePost.find(_.value == randomComment.value)
       theComment.nonEmpty should equal (true)
       theComment.get.user should not equal (null)
@@ -5372,10 +5373,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the comment should not be added")
       val getReply = getCommentsForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theCommentsAfterThePost = getReply.body.extract[TransactionCommentsJSON].comments
+      val theCommentsAfterThePost = getReply.body.extractAs[TransactionCommentsJSON].comments
       val notFound = theCommentsAfterThePost.find(_.value == randomComment.value) match {
         case None => true
         case Some(_) => false
@@ -5396,10 +5397,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the comment should not be added")
       val getReply = getCommentsForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theCommentsAfterThePost = getReply.body.extract[TransactionCommentsJSON].comments
+      val theCommentsAfterThePost = getReply.body.extractAs[TransactionCommentsJSON].comments
       val notFound = theCommentsAfterThePost.find(_.value == randomComment.value) match {
         case None => true
         case Some(_) => false
@@ -5419,10 +5420,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the comment should not be added")
       val getReply = getCommentsForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theCommentsAfterThePost = getReply.body.extract[TransactionCommentsJSON].comments
+      val theCommentsAfterThePost = getReply.body.extractAs[TransactionCommentsJSON].comments
       val notFound = theCommentsAfterThePost.find(_.value == randomComment.value) match {
         case None => true
         case Some(_) => false
@@ -5441,7 +5442,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -5454,7 +5455,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomComment = PostTransactionCommentJSON(randomString(20))
       val postedReply = postCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomComment, user1)
-      val postedComment = postedReply.body.extract[TransactionCommentJSON]
+      val postedComment = postedReply.body.extractAs[TransactionCommentJSON]
       When("the delete request is sent")
       val deleteReply = deleteCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedComment.id, user1)
       Then("we should get a 204 code")
@@ -5469,7 +5470,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomComment = PostTransactionCommentJSON(randomString(20))
       val postedReply = postCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomComment, user1)
-      val postedComment = postedReply.body.extract[TransactionCommentJSON]
+      val postedComment = postedReply.body.extractAs[TransactionCommentJSON]
       When("the delete request is sent")
       val deleteReply = deleteCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedComment.id, None)
       Then("we should get a 401 code")
@@ -5484,7 +5485,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomComment = PostTransactionCommentJSON(randomString(20))
       val postedReply = postCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomComment, user1)
-      val postedComment = postedReply.body.extract[TransactionCommentJSON]
+      val postedComment = postedReply.body.extractAs[TransactionCommentJSON]
       When("the delete request is sent")
       val deleteReply = deleteCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedComment.id, user3)
       Then("we should get a 403 code")
@@ -5499,7 +5500,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomComment = PostTransactionCommentJSON(randomString(20))
       val postedReply = postCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomComment, user2)
-      val postedComment = postedReply.body.extract[TransactionCommentJSON]
+      val postedComment = postedReply.body.extractAs[TransactionCommentJSON]
       When("the delete request is sent")
       val deleteReply = deleteCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedComment.id, user3)
       Then("we should get a 400 code")
@@ -5515,7 +5516,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomComment = PostTransactionCommentJSON(randomString(20))
       val postedReply = postCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomComment, user2)
-      val postedComment = postedReply.body.extract[TransactionCommentJSON]
+      val postedComment = postedReply.body.extractAs[TransactionCommentJSON]
       When("the poster sends the delete request")
       val deleteReply = deleteCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedComment.id, user2)
       Then("we should get a 204 code")
@@ -5542,7 +5543,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomComment = PostTransactionCommentJSON(randomString(20))
       val postedReply = postCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomComment, user1)
-      val postedComment = postedReply.body.extract[TransactionCommentJSON]
+      val postedComment = postedReply.body.extractAs[TransactionCommentJSON]
       When("the delete request is sent")
       val deleteReply = deleteCommentForOneTransaction(bankId, bankAccount.id, view, randomString(5), postedComment.id, user1)
       Then("we should get a 400 code")
@@ -5557,7 +5558,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomComment = PostTransactionCommentJSON(randomString(20))
       val postedReply = postCommentForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomComment, user1)
-      val postedComment = postedReply.body.extract[TransactionCommentJSON]
+      val postedComment = postedReply.body.extractAs[TransactionCommentJSON]
       When("the delete request is sent")
       val deleteReply = deleteCommentForOneTransaction(bankId, bankAccount.id, randomString(5), transaction.id, postedComment.id, user1)
       Then("we should get a 403 code")
@@ -5579,12 +5580,12 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       
       When("post comment request is sent")
       val postedReply = postCommentForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, randomComment, user1)
-      val postedComment = postedReply.body.extract[TransactionCommentJSON]
+      val postedComment = postedReply.body.extractAs[TransactionCommentJSON]
       When("get request is sent using notOwnerViewId")
       val replyAfterPost = getCommentsForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyAfterPost.code should equal (200)
-      replyAfterPost.body.extract[TransactionCommentsJSON]
+      replyAfterPost.body.extractAs[TransactionCommentsJSON]
       
       
       
@@ -5592,7 +5593,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val replyOwnerAfterPost = getCommentsForOneTransaction(bankId, bankAccount.id, ownerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyOwnerAfterPost.code should equal (200)
-      replyOwnerAfterPost.body.extract[TransactionCommentsJSON]
+      replyOwnerAfterPost.body.extractAs[TransactionCommentsJSON]
 
       
       replyAfterPost.body should be (replyOwnerAfterPost.body)
@@ -5609,13 +5610,13 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val replyAfterDelelte = getCommentsForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyAfterDelelte.code should equal (200)
-      replyAfterDelelte.body.extract[TransactionCommentsJSON]
+      replyAfterDelelte.body.extractAs[TransactionCommentsJSON]
       
       When("the request is sent using ownerViewId")
       val replyOwnerAfterDelete = getCommentsForOneTransaction(bankId, bankAccount.id, ownerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyOwnerAfterDelete.code should equal (200)
-      replyOwnerAfterDelete.body.extract[TransactionCommentsJSON]
+      replyOwnerAfterDelete.body.extractAs[TransactionCommentsJSON]
 
 
       replyAfterDelelte.body should be (replyOwnerAfterDelete.body)
@@ -5638,7 +5639,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val reply = getTagsForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
       Then("we should get a 200 code")
       reply.code should equal (200)
-      reply.body.extract[TransactionTagsJSON]
+      reply.body.extractAs[TransactionTagsJSON]
     }
 
     Scenario("we will not get the tags of one random transaction due to a missing token", API1_2_1, GetTags){
@@ -5652,7 +5653,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the tags of one random transaction because the user does not have enough privileges", API1_2_1, GetTags){
@@ -5666,7 +5667,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the tags of one random transaction because the view does not exist", API1_2_1, GetTags){
@@ -5680,7 +5681,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the tags of one random transaction because the transaction does not exist", API1_2_1, GetTags){
@@ -5693,7 +5694,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -5709,10 +5710,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomTag, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[TransactionTagJSON]
+      postReply.body.extractAs[TransactionTagJSON]
       And("the tag should be added")
       val getReply = getTagsForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theTagsAfterThePost = getReply.body.extract[TransactionTagsJSON].tags
+      val theTagsAfterThePost = getReply.body.extractAs[TransactionTagsJSON].tags
       val theTag = theTagsAfterThePost.find(_.value == randomTag.value)
       theTag.nonEmpty should equal (true)
       theTag.get.user should not equal (null)
@@ -5730,10 +5731,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the tag should not be added")
       val getReply = getTagsForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theTagsAfterThePost = getReply.body.extract[TransactionTagsJSON].tags
+      val theTagsAfterThePost = getReply.body.extractAs[TransactionTagsJSON].tags
       val notFound = theTagsAfterThePost.find(_.value == randomTag.value) match {
         case None => true
         case Some(_) => false
@@ -5753,10 +5754,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the tag should not be added")
       val getReply = getTagsForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theTagsAfterThePost = getReply.body.extract[TransactionTagsJSON].tags
+      val theTagsAfterThePost = getReply.body.extractAs[TransactionTagsJSON].tags
       val notFound = theTagsAfterThePost.find(_.value == randomTag.value) match {
         case None => true
         case Some(_) => false
@@ -5776,10 +5777,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the tag should not be added")
       val getReply = getTagsForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theTagsAfterThePost = getReply.body.extract[TransactionTagsJSON].tags
+      val theTagsAfterThePost = getReply.body.extractAs[TransactionTagsJSON].tags
       val notFound = theTagsAfterThePost.find(_.value == randomTag.value) match {
         case None => true
         case Some(_) => false
@@ -5798,7 +5799,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -5811,7 +5812,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomTag = PostTransactionTagJSON(randomString(5))
       val postedReply = postTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomTag, user1)
-      val postedTag = postedReply.body.extract[TransactionTagJSON]
+      val postedTag = postedReply.body.extractAs[TransactionTagJSON]
       When("the delete request is sent")
       val deleteReply = deleteTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedTag.id, user1)
       Then("we should get a 204 code")
@@ -5826,7 +5827,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomTag = PostTransactionTagJSON(randomString(5))
       val postedReply = postTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomTag, user1)
-      val postedTag = postedReply.body.extract[TransactionTagJSON]
+      val postedTag = postedReply.body.extractAs[TransactionTagJSON]
       When("the delete request is sent")
       val deleteReply = deleteTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedTag.id, None)
       Then("we should get a 401 code")
@@ -5841,7 +5842,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomTag = PostTransactionTagJSON(randomString(5))
       val postedReply = postTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomTag, user1)
-      val postedTag = postedReply.body.extract[TransactionTagJSON]
+      val postedTag = postedReply.body.extractAs[TransactionTagJSON]
       When("the delete request is sent")
       val deleteReply = deleteTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedTag.id, user3)
       Then("we should get a 403 code")
@@ -5856,7 +5857,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomTag = PostTransactionTagJSON(randomString(5))
       val postedReply = postTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomTag, user2)
-      val postedTag = postedReply.body.extract[TransactionTagJSON]
+      val postedTag = postedReply.body.extractAs[TransactionTagJSON]
       When("the delete request is sent")
       val deleteReply = deleteTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedTag.id, user3)
       Then("we should get a 400 code")
@@ -5872,7 +5873,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomTag = PostTransactionTagJSON(randomString(5))
       val postedReply = postTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomTag, user2)
-      val postedTag = postedReply.body.extract[TransactionTagJSON]
+      val postedTag = postedReply.body.extractAs[TransactionTagJSON]
       When("the poster sends the delete request")
       val deleteReply = deleteTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedTag.id, user2)
       Then("we should get a 204 code")
@@ -5899,7 +5900,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomTag = PostTransactionTagJSON(randomString(5))
       val postedReply = postTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomTag, user1)
-      val postedTag = postedReply.body.extract[TransactionTagJSON]
+      val postedTag = postedReply.body.extractAs[TransactionTagJSON]
       When("the delete request is sent")
       val deleteReply = deleteTagForOneTransaction(bankId, bankAccount.id, view, randomString(5), postedTag.id, user1)
       Then("we should get a 400 code")
@@ -5914,7 +5915,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomTag = PostTransactionTagJSON(randomString(5))
       val postedReply = postTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomTag, user1)
-      val postedTag = postedReply.body.extract[TransactionTagJSON]
+      val postedTag = postedReply.body.extractAs[TransactionTagJSON]
       When("the delete request is sent")
       val deleteReply = deleteTagForOneTransaction(bankId, bankAccount.id, randomString(5), transaction.id,  postedTag.id, user1)
       Then("we should get a 403 code")
@@ -5936,19 +5937,19 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       
       When("post tag request is sent")
       val postedReply = postTagForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, randomTag, user1)
-      val postedTag = postedReply.body.extract[TransactionTagJSON]
+      val postedTag = postedReply.body.extractAs[TransactionTagJSON]
       When("get request is sent using notOwnerViewId")
       val replyAfterPost = getTagsForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyAfterPost.code should equal (200)
-      replyAfterPost.body.extract[TransactionTagsJSON]
+      replyAfterPost.body.extractAs[TransactionTagsJSON]
       
       
       When("get request is sent using ownerViewId")
       val replyOwnerAfterPost = getTagsForOneTransaction(bankId, bankAccount.id, ownerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyOwnerAfterPost.code should equal (200)
-      replyOwnerAfterPost.body.extract[TransactionTagsJSON]
+      replyOwnerAfterPost.body.extractAs[TransactionTagsJSON]
 
       
       replyAfterPost.body should be (replyOwnerAfterPost.body)
@@ -5965,13 +5966,13 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val replyAfterDelelte = getTagsForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyAfterDelelte.code should equal (200)
-      replyAfterDelelte.body.extract[TransactionTagsJSON]
+      replyAfterDelelte.body.extractAs[TransactionTagsJSON]
       
       When("the request is sent using ownerViewId")
       val replyOwnerAfterDelete = getTagsForOneTransaction(bankId, bankAccount.id, ownerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyOwnerAfterDelete.code should equal (200)
-      replyOwnerAfterDelete.body.extract[TransactionTagsJSON]
+      replyOwnerAfterDelete.body.extractAs[TransactionTagsJSON]
 
 
       replyAfterDelelte.body should be (replyOwnerAfterDelete.body)
@@ -5994,7 +5995,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val reply = getImagesForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
       Then("we should get a 200 code")
       reply.code should equal (200)
-      reply.body.extract[TransactionImagesJSON]
+      reply.body.extractAs[TransactionImagesJSON]
     }
 
     Scenario("we will not get the images of one random transaction due to a missing token", API1_2_1, GetImages){
@@ -6008,7 +6009,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the images of one random transaction because the user does not have enough privileges", API1_2_1, GetImages){
@@ -6022,7 +6023,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the images of one random transaction because the view does not exist", API1_2_1, GetImages){
@@ -6036,7 +6037,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the images of one random transaction because the transaction does not exist", API1_2_1, GetImages){
@@ -6049,7 +6050,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -6065,10 +6066,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomImage, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[TransactionImageJSON]
+      postReply.body.extractAs[TransactionImageJSON]
       And("the image should be added")
       val getReply = getImagesForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theImagesAfterThePost = getReply.body.extract[TransactionImagesJSON].images
+      val theImagesAfterThePost = getReply.body.extractAs[TransactionImagesJSON].images
       val theImage = theImagesAfterThePost.find(_.URL == randomImage.URL)
       theImage.nonEmpty should equal (true)
       theImage.get.user should not equal (null)
@@ -6086,10 +6087,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the image should not be added")
       val getReply = getImagesForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theImagesAfterThePost = getReply.body.extract[TransactionImagesJSON].images
+      val theImagesAfterThePost = getReply.body.extractAs[TransactionImagesJSON].images
       val notFound = theImagesAfterThePost.find(_.URL == randomImage.URL) match {
         case None => true
         case Some(_) => false
@@ -6109,10 +6110,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the image should not be added")
       val getReply = getImagesForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theImagesAfterThePost = getReply.body.extract[TransactionImagesJSON].images
+      val theImagesAfterThePost = getReply.body.extractAs[TransactionImagesJSON].images
       val notFound = theImagesAfterThePost.find(_.URL == randomImage.URL) match {
         case None => true
         case Some(_) => false
@@ -6132,10 +6133,10 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
       And("the image should not be added")
       val getReply = getImagesForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      val theImagesAfterThePost = getReply.body.extract[TransactionImagesJSON].images
+      val theImagesAfterThePost = getReply.body.extractAs[TransactionImagesJSON].images
       val notFound = theImagesAfterThePost.find(_.URL == randomImage.URL) match {
         case None => true
         case Some(_) => false
@@ -6154,7 +6155,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -6167,7 +6168,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomImage = PostTransactionImageJSON(randomString(5),"http://www.mysuperimage.com")
       val postedReply = postImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomImage, user1)
-      val postedImage = postedReply.body.extract[TransactionImageJSON]
+      val postedImage = postedReply.body.extractAs[TransactionImageJSON]
       When("the delete request is sent")
       val deleteReply = deleteImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedImage.id, user1)
       Then("we should get a 204 code")
@@ -6182,7 +6183,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomImage = PostTransactionImageJSON(randomString(5),"http://www.mysuperimage.com")
       val postedReply = postImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomImage, user1)
-      val postedImage = postedReply.body.extract[TransactionImageJSON]
+      val postedImage = postedReply.body.extractAs[TransactionImageJSON]
       When("the delete request is sent")
       val deleteReply = deleteImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedImage.id, None)
       Then("we should get a 401 code")
@@ -6197,7 +6198,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomImage = PostTransactionImageJSON(randomString(5),"http://www.mysuperimage.com")
       val postedReply = postImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomImage, user1)
-      val postedImage = postedReply.body.extract[TransactionImageJSON]
+      val postedImage = postedReply.body.extractAs[TransactionImageJSON]
       When("the delete request is sent")
       val deleteReply = deleteImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedImage.id, user3)
       Then("we should get a 403 code")
@@ -6212,7 +6213,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomImage = PostTransactionImageJSON(randomString(5),"http://www.mysuperimage.com")
       val postedReply = postImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomImage, user1)
-      val postedImage = postedReply.body.extract[TransactionImageJSON]
+      val postedImage = postedReply.body.extractAs[TransactionImageJSON]
       When("the delete request is sent")
       val deleteReply = deleteImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedImage.id, user3)
       Then("we should get a 400 code")
@@ -6228,7 +6229,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomImage = PostTransactionImageJSON(randomString(5),"http://www.mysuperimage.com")
       val postedReply = postImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomImage, user1)
-      val postedImage = postedReply.body.extract[TransactionImageJSON]
+      val postedImage = postedReply.body.extractAs[TransactionImageJSON]
       When("the poster sends the delete request")
       val deleteReply = deleteImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedImage.id, user1)
       Then("we should get a 204 code")
@@ -6255,7 +6256,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomImage = PostTransactionImageJSON(randomString(5),"http://www.mysuperimage.com")
       val postedReply = postImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomImage, user1)
-      val postedImage = postedReply.body.extract[TransactionImageJSON]
+      val postedImage = postedReply.body.extractAs[TransactionImageJSON]
       When("the delete request is sent")
       val deleteReply = deleteImageForOneTransaction(bankId, bankAccount.id, view, randomString(5), postedImage.id, user1)
       Then("we should get a 400 code")
@@ -6270,7 +6271,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val transaction = randomTransaction(bankId, bankAccount.id, view)
       val randomImage = PostTransactionImageJSON(randomString(5),"http://www.mysuperimage.com")
       val postedReply = postImageForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomImage, user1)
-      val postedImage = postedReply.body.extract[TransactionImageJSON]
+      val postedImage = postedReply.body.extractAs[TransactionImageJSON]
       When("the delete request is sent")
       val deleteReply = deleteImageForOneTransaction(bankId, bankAccount.id, randomString(5), transaction.id, postedImage.id, user1)
       Then("we should get a 403 code")
@@ -6292,19 +6293,19 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       
       When("post image request is sent")
       val postedReply = postImageForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, randomImage, user1)
-      val postedImage = postedReply.body.extract[TransactionImageJSON]
+      val postedImage = postedReply.body.extractAs[TransactionImageJSON]
       When("get request is sent using notOwnerViewId")
       val replyAfterPost = getImagesForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyAfterPost.code should equal (200)
-      replyAfterPost.body.extract[TransactionImagesJSON]
+      replyAfterPost.body.extractAs[TransactionImagesJSON]
       
       
       When("get request is sent using ownerViewId")
       val replyOwnerAfterPost = getImagesForOneTransaction(bankId, bankAccount.id, ownerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyOwnerAfterPost.code should equal (200)
-      replyOwnerAfterPost.body.extract[TransactionImagesJSON]
+      replyOwnerAfterPost.body.extractAs[TransactionImagesJSON]
 
       
       replyAfterPost.body should be (replyOwnerAfterPost.body)
@@ -6321,13 +6322,13 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val replyAfterDelelte = getImagesForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyAfterDelelte.code should equal (200)
-      replyAfterDelelte.body.extract[TransactionImagesJSON]
+      replyAfterDelelte.body.extractAs[TransactionImagesJSON]
       
       When("the request is sent using ownerViewId")
       val replyOwnerAfterDelete = getImagesForOneTransaction(bankId, bankAccount.id, ownerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyOwnerAfterDelete.code should equal (200)
-      replyOwnerAfterDelete.body.extract[TransactionImagesJSON]
+      replyOwnerAfterDelete.body.extractAs[TransactionImagesJSON]
 
 
       replyAfterDelelte.body should be (replyOwnerAfterDelete.body)
@@ -6367,7 +6368,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the where of one random transaction because the user does not have enough privileges", API1_2_1, GetWhere){
@@ -6383,7 +6384,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the where of one random transaction because the view does not exist", API1_2_1, GetWhere){
@@ -6399,7 +6400,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the where of one random transaction because the transaction does not exist", API1_2_1, GetWhere){
@@ -6412,7 +6413,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -6428,9 +6429,9 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val postReply = postWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomLoc, user1)
       Then("we should get a 201 code")
       postReply.code should equal (201)
-      postReply.body.extract[SuccessMessage]
+      postReply.body.extractAs[SuccessMessage]
       And("the where should be posted")
-      val location = getWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1).body.extract[TransactionWhereJSON]
+      val location = getWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1).body.extractAs[TransactionWhereJSON]
       randomLoc.latitude should equal (location.where.latitude)
       randomLoc.longitude should equal (location.where.longitude)
       location.where.user should not equal (null)
@@ -6448,7 +6449,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the where for a random transaction due to a missing token", API1_2_1, PostWhere){
@@ -6463,7 +6464,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the where for a random transaction because the user does not have enough privileges", API1_2_1, PostWhere){
@@ -6478,7 +6479,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the where for a random transaction because the view does not exist", API1_2_1, PostWhere){
@@ -6493,7 +6494,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       postReply.code should equal (403)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not post the where for a random transaction because the transaction does not exist", API1_2_1, PostWhere){
@@ -6507,7 +6508,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       postReply.code should equal (400)
       And("we should get an error message")
-      postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      postReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -6523,9 +6524,9 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val putReply = updateWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomLoc, user1)
       Then("we should get a 200 code")
       putReply.code should equal (200)
-      putReply.body.extract[SuccessMessage]
+      putReply.body.extractAs[SuccessMessage]
       And("the where should be changed")
-      val location = getWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1).body.extract[TransactionWhereJSON]
+      val location = getWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1).body.extractAs[TransactionWhereJSON]
       randomLoc.latitude should equal (location.where.latitude)
       randomLoc.longitude should equal (location.where.longitude)
     }
@@ -6542,7 +6543,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the where for a random transaction due to a missing token", API1_2_1, PutWhere){
@@ -6557,7 +6558,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       putReply.code should equal (401)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the where for a random transaction because the user does not have enough privileges", API1_2_1, PutWhere){
@@ -6572,7 +6573,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       putReply.code should equal (403)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not update the where for a random transaction because the transaction does not exist", API1_2_1, PutWhere){
@@ -6586,7 +6587,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       putReply.code should equal (400)
       And("we should get an error message")
-      putReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      putReply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 
@@ -6604,7 +6605,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 204 code")
       deleteReply.code should equal (204)
       And("the where should be null")
-      val locationAfterDelete = getWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1).body.extract[TransactionWhereJSON]
+      val locationAfterDelete = getWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1).body.extractAs[TransactionWhereJSON]
       locationAfterDelete.where should equal (null)
     }
 
@@ -6698,14 +6699,14 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val replyAfterPost = getWhereForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyAfterPost.code should equal (200)
-      replyAfterPost.body.extract[TransactionWhereJSON]
+      replyAfterPost.body.extractAs[TransactionWhereJSON]
       
       
       When("get request is sent using ownerViewId")
       val replyOwnerAfterPost = getWhereForOneTransaction(bankId, bankAccount.id, ownerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyOwnerAfterPost.code should equal (200)
-      replyOwnerAfterPost.body.extract[TransactionWhereJSON]
+      replyOwnerAfterPost.body.extractAs[TransactionWhereJSON]
 
       
       replyAfterPost.body should be (replyOwnerAfterPost.body)
@@ -6722,13 +6723,13 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val replyAfterDelelte = getWhereForOneTransaction(bankId, bankAccount.id, notOwnerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyAfterDelelte.code should equal (200)
-      replyAfterDelelte.body.extract[TransactionWhereJSON]
+      replyAfterDelelte.body.extractAs[TransactionWhereJSON]
       
       When("the request is sent using ownerViewId")
       val replyOwnerAfterDelete = getWhereForOneTransaction(bankId, bankAccount.id, ownerViewId, transaction.id, user1)
       Then("we should get a 200 code")
       replyOwnerAfterDelete.code should equal (200)
-      replyOwnerAfterDelete.body.extract[TransactionWhereJSON]
+      replyOwnerAfterDelete.body.extractAs[TransactionWhereJSON]
 
 
       replyAfterDelelte.body should be (replyOwnerAfterDelete.body)
@@ -6751,7 +6752,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val reply = getTheCounterpartyOfOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
       Then("we should get a 200 code")
       reply.code should equal (200)
-      val accountJson = reply.body.extract[OtherAccountJSON]
+      val accountJson = reply.body.extractAs[OtherAccountJSON]
       And("some fields should not be empty")
       accountJson.id.nonEmpty should equal (true)
     }
@@ -6767,7 +6768,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 401 code")
       reply.code should equal (401)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get get the other bank account of a random transaction because the user does not have enough privileges", API1_2_1, GetTransactionAccount){
@@ -6781,7 +6782,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
 
     Scenario("we will not get the other bank account of a random transaction because the view does not exist", API1_2_1, GetTransactionAccount){
@@ -6795,7 +6796,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 403 code")
       reply.code should equal (403)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message contains (UserNoPermissionAccessView) shouldBe (true)
+      reply.body.extractAs[ErrorMessage].message contains (UserNoPermissionAccessView) shouldBe (true)
     }
 
     Scenario("we will not get get the other bank account of a random transaction because the transaction does not exist", API1_2_1, GetTransactionAccount){
@@ -6808,7 +6809,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       Then("we should get a 400 code")
       reply.code should equal (400)
       And("we should get an error message")
-      reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
+      reply.body.extractAs[ErrorMessage].message.nonEmpty should equal (true)
     }
   }
 

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
@@ -73,7 +74,7 @@ class DynamicEntityRecordIdLengthTest extends V600ServerSetup {
     val request = (v6_0_0_Request / "management" / "system-dynamic-entities").POST <@ (user1)
     val response = makePostRequest(request, write(entityDefinition))
     response.code should equal(201)
-    (response.body \ "dynamic_entity_id").extract[String]
+    (response.body \ "dynamic_entity_id").extractAs[String]
   }
 
   private def deleteEntityDefinition(dynamicEntityId: String): Unit = {
@@ -99,13 +100,13 @@ class DynamicEntityRecordIdLengthTest extends V600ServerSetup {
 
         Then("the record is created and keeps the id it was given")
         createResponse.code should equal(201)
-        (createResponse.body \ entityName \ recordIdField).extract[String] should equal(naturalKey)
+        (createResponse.body \ entityName \ recordIdField).extractAs[String] should equal(naturalKey)
 
         And("it can be read back by that same id")
         val getResponse = makeGetRequest((dynamicEntity_Request / "my" / entityName / naturalKey).GET <@ (user1))
         getResponse.code should equal(200)
-        (getResponse.body \ entityName \ recordIdField).extract[String] should equal(naturalKey)
-        (getResponse.body \ entityName \ "name").extract[String] should equal("Alice")
+        (getResponse.body \ entityName \ recordIdField).extractAs[String] should equal(naturalKey)
+        (getResponse.body \ entityName \ "name").extractAs[String] should equal("Alice")
       } finally {
         deleteEntityDefinition(dynamicEntityId)
       }
@@ -124,7 +125,7 @@ class DynamicEntityRecordIdLengthTest extends V600ServerSetup {
         createResponse.code should equal(400)
 
         And("the message names the limit and the length that was given")
-        val message = createResponse.body.extract[ErrorMessage].message
+        val message = createResponse.body.extractAs[ErrorMessage].message
         message should include(DynamicEntityRecordIdTooLong)
         message should include("255")
         message should include("256")

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.obp.grpc.metricsstream
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil
 import code.api.util.ApiRole.canReadMetrics
@@ -113,40 +114,40 @@ object MetricsStreamServiceImpl extends MetricsStreamServiceGrpc.MetricsStreamSe
     def matchSubstring(filter: String, actual: String): Boolean =
       filter.isEmpty || actual.contains(filter)
 
-    matchExact(req.consumerId, (jv \ "consumer_id").extractOrElse[String]("")) &&
-    matchExact(req.userId, (jv \ "user_id").extractOrElse[String]("")) &&
-    matchExact(req.verb, (jv \ "verb").extractOrElse[String]("")) &&
-    matchSubstring(req.urlSubstring, (jv \ "url").extractOrElse[String]("")) &&
-    matchExact(req.implementedByPartialFunction, (jv \ "implemented_by_partial_function").extractOrElse[String]("")) &&
-    matchExact(req.appName, (jv \ "app_name").extractOrElse[String]("")) &&
-    matchExact(req.consentReferenceId, (jv \ "consent_reference_id").extractOrElse[String](""))
+    matchExact(req.consumerId, (jv \ "consumer_id").extractOrElseAs[String]("")) &&
+    matchExact(req.userId, (jv \ "user_id").extractOrElseAs[String]("")) &&
+    matchExact(req.verb, (jv \ "verb").extractOrElseAs[String]("")) &&
+    matchSubstring(req.urlSubstring, (jv \ "url").extractOrElseAs[String]("")) &&
+    matchExact(req.implementedByPartialFunction, (jv \ "implemented_by_partial_function").extractOrElseAs[String]("")) &&
+    matchExact(req.appName, (jv \ "app_name").extractOrElseAs[String]("")) &&
+    matchExact(req.consentReferenceId, (jv \ "consent_reference_id").extractOrElseAs[String](""))
   }
 
   private[metricsstream] def jsonToMetricEvent(jv: JValue): MetricEvent = {
     MetricEvent(
-      url                          = (jv \ "url").extractOrElse[String](""),
-      date                         = (jv \ "date").extractOrElse[String](""),
-      duration                     = (jv \ "duration").extractOrElse[Long](0L),
-      userId                       = (jv \ "user_id").extractOrElse[String](""),
-      username                     = (jv \ "username").extractOrElse[String](""),
-      appName                      = (jv \ "app_name").extractOrElse[String](""),
-      developerEmail               = (jv \ "developer_email").extractOrElse[String](""),
-      consumerId                   = (jv \ "consumer_id").extractOrElse[String](""),
-      implementedByPartialFunction = (jv \ "implemented_by_partial_function").extractOrElse[String](""),
-      implementedInVersion         = (jv \ "implemented_in_version").extractOrElse[String](""),
-      verb                         = (jv \ "verb").extractOrElse[String](""),
-      statusCode                   = (jv \ "status_code").extractOrElse[Int](0),
-      correlationId                = (jv \ "correlation_id").extractOrElse[String](""),
-      sourceIp                     = (jv \ "source_ip").extractOrElse[String](""),
-      targetIp                     = (jv \ "target_ip").extractOrElse[String](""),
-      apiInstanceId                = (jv \ "api_instance_id").extractOrElse[String](""),
-      operationId                  = (jv \ "operation_id").extractOrElse[String](""),
-      consentReferenceId           = (jv \ "consent_reference_id").extractOrElse[String](""),
-      forwardedFor                 = (jv \ "forwarded_for").extractOrElse[String](""),
-      authType                     = (jv \ "auth_type").extractOrElse[String](""),
-      certificateTrust             = (jv \ "certificate_trust").extractOrElse[String](""),
-      certificateTrustDetail       = (jv \ "certificate_trust_detail").extractOrElse[String](""),
-      domainApiUrl                 = (jv \ "domain_api_url").extractOrElse[String]("")
+      url                          = (jv \ "url").extractOrElseAs[String](""),
+      date                         = (jv \ "date").extractOrElseAs[String](""),
+      duration                     = (jv \ "duration").extractOrElseAs[Long](0L),
+      userId                       = (jv \ "user_id").extractOrElseAs[String](""),
+      username                     = (jv \ "username").extractOrElseAs[String](""),
+      appName                      = (jv \ "app_name").extractOrElseAs[String](""),
+      developerEmail               = (jv \ "developer_email").extractOrElseAs[String](""),
+      consumerId                   = (jv \ "consumer_id").extractOrElseAs[String](""),
+      implementedByPartialFunction = (jv \ "implemented_by_partial_function").extractOrElseAs[String](""),
+      implementedInVersion         = (jv \ "implemented_in_version").extractOrElseAs[String](""),
+      verb                         = (jv \ "verb").extractOrElseAs[String](""),
+      statusCode                   = (jv \ "status_code").extractOrElseAs[Int](0),
+      correlationId                = (jv \ "correlation_id").extractOrElseAs[String](""),
+      sourceIp                     = (jv \ "source_ip").extractOrElseAs[String](""),
+      targetIp                     = (jv \ "target_ip").extractOrElseAs[String](""),
+      apiInstanceId                = (jv \ "api_instance_id").extractOrElseAs[String](""),
+      operationId                  = (jv \ "operation_id").extractOrElseAs[String](""),
+      consentReferenceId           = (jv \ "consent_reference_id").extractOrElseAs[String](""),
+      forwardedFor                 = (jv \ "forwarded_for").extractOrElseAs[String](""),
+      authType                     = (jv \ "auth_type").extractOrElseAs[String](""),
+      certificateTrust             = (jv \ "certificate_trust").extractOrElseAs[String](""),
+      certificateTrustDetail       = (jv \ "certificate_trust_detail").extractOrElseAs[String](""),
+      domainApiUrl                 = (jv \ "domain_api_url").extractOrElseAs[String]("")
     )
   }
 }

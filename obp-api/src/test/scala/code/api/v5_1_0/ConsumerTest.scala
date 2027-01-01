@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
  */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -216,30 +217,30 @@ class ConsumerTest extends V510ServerSetup {
         .copy(certificate = ownCertificate(createConsumerRequestJsonV510).client_certificate.head)
       val requestApiEndpoint1 = (v5_1_0_Request / "management" / "consumers").POST<@ (user1)
       val responseApiEndpoint1 = makePostRequest(requestApiEndpoint1, write(createConsumerRequestJsonV510))
-      val consumerId = responseApiEndpoint1.body.extract[ConsumerJsonV510].consumer_id
+      val consumerId = responseApiEndpoint1.body.extractAs[ConsumerJsonV510].consumer_id
 
       val requestApiEndpoint2 = (v5_1_0_Request / "management" / "consumers").GET <@ (user1)
       val responseApiEndpoint2 = makeGetRequest(requestApiEndpoint2)
 
       val requestApiEndpoint3= (v5_1_0_Request / "management" / "consumers" / consumerId / "consumer" / "redirect_url").PUT<@ (user1)
       val responseApiEndpoint3 = makePutRequest(requestApiEndpoint3, write(consumerRedirectUrlJSON))
-      val redirectUrl = responseApiEndpoint3.body.extract[ConsumerJsonV510].redirect_url
+      val redirectUrl = responseApiEndpoint3.body.extractAs[ConsumerJsonV510].redirect_url
       redirectUrl shouldBe(consumerRedirectUrlJSON.redirect_url)
       
       
       val requestApiEndpoint4 = (v5_1_0_Request /"management" / "consumers" / consumerId / "consumer" / "logo_url").PUT<@ (user1)
       val responseApiEndpoint4 = makePutRequest(requestApiEndpoint4, write(consumerLogoUrlJson))
-      val logoUrl = responseApiEndpoint4.body.extract[ConsumerJsonV510].logo_url
+      val logoUrl = responseApiEndpoint4.body.extractAs[ConsumerJsonV510].logo_url
       logoUrl.head shouldBe(consumerLogoUrlJson.logo_url)
 
       val requestApiUpdateConsumerName = (v5_1_0_Request /"management" / "consumers" / consumerId / "consumer" / "name").PUT<@ (user1)
       val responseApiUpdateConsumerName = makePutRequest(requestApiUpdateConsumerName, write(consumerNameJson))
-      val name = responseApiUpdateConsumerName.body.extract[ConsumerJsonV510].app_name
+      val name = responseApiUpdateConsumerName.body.extractAs[ConsumerJsonV510].app_name
       name shouldBe(consumerNameJson.app_name)
 
       val requestApiUpdateConsumerCertificate = (v5_1_0_Request / "management" / "consumers" / consumerId / "consumer" / "certificate").PUT <@ (user1)
       val responseApiUpdateConsumerCertificate = makePutRequest(requestApiUpdateConsumerCertificate, write(consumerCertificateJson))
-      val certificatePem = responseApiUpdateConsumerCertificate.body.extract[ConsumerJsonV510].certificate_pem
+      val certificatePem = responseApiUpdateConsumerCertificate.body.extractAs[ConsumerJsonV510].certificate_pem
       certificatePem shouldBe(consumerCertificateJson.certificate)
       
       Then(s"we should get the error messages")
@@ -254,7 +255,7 @@ class ConsumerTest extends V510ServerSetup {
         val requestApiEndpoint2 = (v5_1_0_Request / "management" / "consumers").GET <@ (user1)
         val responseApiEndpoint2 = makeGetRequest(requestApiEndpoint2)
 
-        val consumers = responseApiEndpoint2.body.extract[ConsumersJsonV510].consumers
+        val consumers = responseApiEndpoint2.body.extractAs[ConsumersJsonV510].consumers
         consumers.find(_.consumer_id ==consumerId).head.redirect_url shouldBe(consumerRedirectUrlJSON.redirect_url)
         consumers.find(_.consumer_id ==consumerId).head.logo_url.head shouldBe(consumerLogoUrlJson.logo_url)
         And("no consumer key is handed out by the list")
@@ -262,7 +263,7 @@ class ConsumerTest extends V510ServerSetup {
 
         // Endpoint GetConsumer
         val requestApiEndpoint5 = (v5_1_0_Request / "management" / "consumers" / consumerId).GET <@ user1
-        val consumer = makeGetRequest(requestApiEndpoint5).body.extract[ConsumerJsonV310]
+        val consumer = makeGetRequest(requestApiEndpoint5).body.extractAs[ConsumerJsonV310]
         consumer.consumer_id shouldBe consumerId
       }
 
@@ -274,7 +275,7 @@ class ConsumerTest extends V510ServerSetup {
       setPropsValues("consumers_enabled_by_default" -> "true")
       val requestApiEndpoint6 = (v5_1_0_Request / "my" / "consumers").POST<@ (user1)
       val responseApiEndpoint6 = makePostRequest(requestApiEndpoint6, write(myConsumerRequestJson))
-      val consumerJson6 = responseApiEndpoint6.body.extract[ConsumerJsonOnlyForPostResponseV510]
+      val consumerJson6 = responseApiEndpoint6.body.extractAs[ConsumerJsonOnlyForPostResponseV510]
       consumerJson6.app_name shouldBe myConsumerRequestJson.app_name
       consumerJson6.redirect_url shouldBe createConsumerRequestJsonV510.redirect_url
       consumerJson6.logo_url.headOption shouldBe createConsumerRequestJsonV510.logo_url.headOption
@@ -295,7 +296,7 @@ class ConsumerTest extends V510ServerSetup {
       val response = makePostRequest(request, write(myConsumerRequestJson))
       Then("The Consumer is created but stays disabled until an admin enables it")
       response.code should equal(201)
-      response.body.extract[ConsumerJsonOnlyForPostResponseV510].enabled shouldBe false
+      response.body.extractAs[ConsumerJsonOnlyForPostResponseV510].enabled shouldBe false
     }
 
     Scenario("A user cannot create a Consumer with a client certificate another Consumer holds", CreateConsumer, CreateMyConsumer, VersionOfApi) {
@@ -311,7 +312,7 @@ class ConsumerTest extends V510ServerSetup {
 
       Then("The Consumer is not created")
       response.code should equal(400)
-      (response.body \ "message").extract[String] should include(ConsumerCertificateAlreadyExists)
+      (response.body \ "message").extractAs[String] should include(ConsumerCertificateAlreadyExists)
     }
 
     scenario("A user cannot give a Consumer a client certificate another Consumer holds", UpdateConsumerCertificate, VersionOfApi) {
@@ -321,7 +322,7 @@ class ConsumerTest extends V510ServerSetup {
         val response = makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1),
           write(json.copy(app_name = "certUpdate" + java.util.UUID.randomUUID.toString)))
         response.code should equal(201)
-        response.body.extract[ConsumerJsonV510].consumer_id
+        response.body.extractAs[ConsumerJsonV510].consumer_id
       }
       val first = ownCertificate(SwaggerDefinitionsJSON.createConsumerRequestJsonV510)
       create(first)
@@ -334,7 +335,7 @@ class ConsumerTest extends V510ServerSetup {
 
       Then("the change is refused and the second Consumer keeps its own certificate")
       response.code should equal(400)
-      (response.body \ "message").extract[String] should include(ConsumerCertificateAlreadyExists)
+      (response.body \ "message").extractAs[String] should include(ConsumerCertificateAlreadyExists)
       Consumers.consumers.vend.getConsumerByConsumerId(secondConsumerId)
         .openOrThrowException("the test consumer is gone").clientCertificate should not equal(first.client_certificate.head)
     }
@@ -375,7 +376,7 @@ class ConsumerTest extends V510ServerSetup {
       val created = makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1),
         write(ownCertificate(SwaggerDefinitionsJSON.createConsumerRequestJsonV510).copy(app_name = "redirect" + java.util.UUID.randomUUID.toString)))
       created.code should equal(201)
-      created.body.extract[ConsumerJsonV510].consumer_id
+      created.body.extractAs[ConsumerJsonV510].consumer_id
     }
 
     def redirectUrlRequest(consumerId: String) =
@@ -392,7 +393,7 @@ class ConsumerTest extends V510ServerSetup {
 
       Then("the change is refused and the redirect URL stays as it was")
       response.code should equal(400)
-      (response.body \ "message").extract[String] should include(UserNoPermissionUpdateConsumer)
+      (response.body \ "message").extractAs[String] should include(UserNoPermissionUpdateConsumer)
       Consumers.consumers.vend.getConsumerByConsumerId(consumerId)
         .openOrThrowException("the test consumer is gone").redirectURL should equal(redirectUrlBefore)
     }
@@ -407,7 +408,7 @@ class ConsumerTest extends V510ServerSetup {
 
       Then("the change is refused with UserHasMissingRoles")
       response.code should equal(403)
-      (response.body \ "message").extract[String] should equal(UserHasMissingRoles + canUpdateConsumerRedirectUrl)
+      (response.body \ "message").extractAs[String] should equal(UserHasMissingRoles + canUpdateConsumerRedirectUrl)
     }
 
     Scenario("a disabled Consumer stays disabled after its redirect URL changes", UpdateConsumerRedirectURL, VersionOfApi) {

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.{ChatMessageNotFound, ChatRoomIsArchived, ChatRoomNotFound}
@@ -75,7 +76,7 @@ class ChatMessageEditTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
       val response = makePutRequest(request, newContentBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
       contentOf(messageId) should equal("original text")
     }
 
@@ -86,7 +87,7 @@ class ChatMessageEditTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId2.value / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
       val response = makePutRequest(request, newContentBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomNotFound)
       contentOf(messageId) should equal("original text")
     }
 
@@ -108,7 +109,7 @@ class ChatMessageEditTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
       val response = makePutRequest(request, newContentBody)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomIsArchived)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomIsArchived)
       contentOf(messageId) should equal("original text")
     }
 
@@ -120,7 +121,7 @@ class ChatMessageEditTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
       val response = makePutRequest(request, newContentBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
       contentOf(messageId) should equal("original text")
     }
   }
@@ -133,7 +134,7 @@ class ChatMessageEditTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
       val response = makePutRequest(request, newContentBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
       contentOf(messageId) should equal("original text")
     }
 
@@ -145,7 +146,7 @@ class ChatMessageEditTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
       val response = makePutRequest(request, newContentBody)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomIsArchived)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomIsArchived)
       contentOf(messageId) should equal("original text")
     }
 
@@ -157,7 +158,7 @@ class ChatMessageEditTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
       val response = makePutRequest(request, newContentBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
       contentOf(messageId) should equal("original text")
     }
   }

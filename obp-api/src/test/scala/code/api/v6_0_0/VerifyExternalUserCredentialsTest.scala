@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.util.APIUtil.OAuth._
@@ -127,8 +128,8 @@ class VerifyExternalUserCredentialsTest extends V600ServerSetup with DefaultUser
 
       And("The response should contain the external user details")
       val json = response.body
-      (json \ "username").extract[String] should equal(externalUsername)
-      (json \ "provider").extract[String] should equal(externalProvider)
+      (json \ "username").extractAs[String] should equal(externalUsername)
+      (json \ "provider").extractAs[String] should equal(externalProvider)
     }
 
     Scenario("Fail to verify external user with wrong password", ApiEndpoint, VersionOfApi) {
@@ -150,7 +151,7 @@ class VerifyExternalUserCredentialsTest extends V600ServerSetup with DefaultUser
 
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should include("OBP-20004")
+      response.body.extractAs[ErrorMessage].message should include("OBP-20004")
     }
 
     Scenario("Successful external login should reset bad login attempts for that provider", ApiEndpoint, VersionOfApi) {

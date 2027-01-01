@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.accountholders.AccountHolders
 import code.api.Constant.ApiPathZero
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ConsentAccessAccountsJson, ConsentAccessJson}
@@ -125,7 +126,7 @@ object Http4s700MyConsents {
           // A consent that exists but cannot be read is a broken record, not a missing consent.
           storedJwt <- Future(tryo {
             JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken)
-              .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT])
+              .map(com.openbankproject.commons.util.JsonAliases.parse(_).extractAs[ConsentJWT])
           }.flatMap(box => box))
             .map(unboxFullOrFail(_, Some(cc), ConsentJwtUnreadable, 500))
           // What the TPP offered. Once a choice is made the access holds that choice, and the offer is

@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.v1_2_1.BankRoutingJsonV121
 import code.model.dataAccess.{BankRouting, MappedBank}
@@ -97,7 +98,7 @@ class BankListRoutingsTest extends V600ServerSetup {
       val response = makeGetRequest((v6_0_0_Request / "banks").GET)
       response.code should equal(200)
       val shown = (response.body \ "banks").children
-        .map(b => ((b \ "bank_id").extract[String], (b \ "bank_routings").extract[List[BankRoutingJsonV121]]))
+        .map(b => ((b \ "bank_id").extractAs[String], (b \ "bank_routings").extract[List[BankRoutingJsonV121]]))
         .toMap
       banks.foreach { bank =>
         shown.get(bank.bankId.value) should equal(Some(JSONFactory600.createBankJsonV600(bank).bank_routings))

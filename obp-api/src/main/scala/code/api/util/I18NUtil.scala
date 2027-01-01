@@ -62,7 +62,7 @@ object I18NUtil extends MdcLoggable {
   private def findLocale(name: String): Locale = Locale.getAvailableLocales().find { l =>
     l.toString == name || // this will support underscore
       l.toLanguageTag == name // this will support hyphen
-  }.getOrElse(new Locale(name))
+  }.getOrElse(Locale.of(name))
 
   def currentLocale() : Locale = {
     ObpS.param(PARAM_LOCALE) match {
@@ -75,9 +75,9 @@ object I18NUtil extends MdcLoggable {
   }
   // Properly convert a language tag to a Locale
   def computeLocale(tag : String) = tag.split(Array('-', '_')) match {
-    case Array(lang) => new Locale(lang)
-    case Array(lang, country) => new Locale(lang, country)
-    case Array(lang, country, variant) => new Locale(lang, country, variant)
+    case Array(lang) => Locale.of(lang)
+    case Array(lang, country) => Locale.of(lang, country)
+    case Array(lang, country, variant) => Locale.of(lang, country, variant)
     case _ => 
       val locale = getDefaultLocale()
       logger.warn(s"Cannot parse the string $tag to Locale. Use default value: ${locale.toString()}")

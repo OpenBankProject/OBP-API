@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanGetAnyUser, CanGetEntitlementsForAnyUserAtAnyBank, CanValidateUser}
@@ -67,7 +68,7 @@ class UserTest extends V510ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       // The endpoint has a Role, so a caller with no credentials is refused as not logged in
-      response400.body.extract[ErrorMessage].message should include("OBP-20001")
+      response400.body.extractAs[ErrorMessage].message should include("OBP-20001")
     }
   }
   
@@ -78,7 +79,7 @@ class UserTest extends V510ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("error should be " + UserHasMissingRoles + CanGetAnyUser)
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
+      response400.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
     }
   }
   
@@ -91,7 +92,7 @@ class UserTest extends V510ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We get successful response with first_name and last_name fields")
       response400.code should equal(200)
-      val json = response400.body.extract[UserWithNamesJsonV510]
+      val json = response400.body.extractAs[UserWithNamesJsonV510]
       json.first_name should equal("")
       json.last_name should equal("")
       Users.users.vend.deleteResourceUser(user.id)
@@ -117,7 +118,7 @@ class UserTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("We get first_name and last_name from AuthUser")
       response.code should equal(200)
-      val json = response.body.extract[UserWithNamesJsonV510]
+      val json = response.body.extractAs[UserWithNamesJsonV510]
       json.first_name should equal("Alice")
       json.last_name should equal("Smith")
       authUser.delete_!
@@ -138,7 +139,7 @@ class UserTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("We get successful response - endpoint correctly URL-decodes the provider")
       response.code should equal(200)
-      response.body.extract[UserWithNamesJsonV510]
+      response.body.extractAs[UserWithNamesJsonV510]
       Users.users.vend.deleteResourceUser(user.id)
     }
   }
@@ -150,7 +151,7 @@ class UserTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Authorized access") {
@@ -161,7 +162,7 @@ class UserTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("error should be " + UserHasMissingRoles + CanGetEntitlementsForAnyUserAtAnyBank)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetEntitlementsForAnyUserAtAnyBank)
+      response.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetEntitlementsForAnyUserAtAnyBank)
       // Clean up
       Users.users.vend.deleteResourceUser(user.id)
     }
@@ -175,7 +176,7 @@ class UserTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("We get successful response")
       response.code should equal(200)
-      response.body.extract[UserJsonV300]
+      response.body.extractAs[UserJsonV300]
       // Clean up
       Users.users.vend.deleteResourceUser(user.id)
     }
@@ -189,7 +190,7 @@ class UserTest extends V510ServerSetup {
       val response = makePutRequest(request, write(UserValidatedJson(true)))
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -200,7 +201,7 @@ class UserTest extends V510ServerSetup {
       val response = makePutRequest(request, write(UserValidatedJson(true)))
       Then("error should be " + UserHasMissingRoles + CanValidateUser)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be(UserHasMissingRoles + CanValidateUser)
+      response.body.extractAs[ErrorMessage].message should be(UserHasMissingRoles + CanValidateUser)
     }
   }
   

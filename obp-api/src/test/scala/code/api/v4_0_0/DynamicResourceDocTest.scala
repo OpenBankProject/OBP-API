@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
  */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -79,7 +80,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
       Then("We should get a 201")
       response.code should equal(201)
 
-      val dynamicResourceDoc = response.body.extract[JsonDynamicResourceDoc]
+      val dynamicResourceDoc = response.body.extractAs[JsonDynamicResourceDoc]
 
       dynamicResourceDoc.dynamicResourceDocId shouldNot be (null)
       dynamicResourceDoc.methodBody should be (postDynamicResourceDoc.methodBody)
@@ -102,7 +103,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGet.code should equal(200)
 
-      val dynamicResourceDocJsonGet400 = responseGet.body.extract[JsonDynamicResourceDoc]
+      val dynamicResourceDocJsonGet400 = responseGet.body.extractAs[JsonDynamicResourceDoc]
 
       dynamicResourceDoc.dynamicResourceDocId shouldNot be (postDynamicResourceDoc.dynamicResourceDocId)
       dynamicResourceDoc.methodBody should be (postDynamicResourceDoc.methodBody)
@@ -157,7 +158,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGetAfterUpdated.code should equal(200)
 
-      val dynamicResourceDocJsonGetAfterUpdated = responseGetAfterUpdated.body.extract[JsonDynamicResourceDoc]
+      val dynamicResourceDocJsonGetAfterUpdated = responseGetAfterUpdated.body.extractAs[JsonDynamicResourceDoc]
 
       dynamicResourceDocJsonGetAfterUpdated.partialFunctionName should be (postDynamicResourceDocBody.partialFunctionName)
 
@@ -173,7 +174,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
       Then("We should get a 400")
       Then("We should get a 400")
       responseGetAfterDeleted.code should equal(400)
-      responseGetAfterDeleted.body.extract[ErrorMessage].message contains(DynamicResourceDocNotFound) should be (true)
+      responseGetAfterDeleted.body.extractAs[ErrorMessage].message contains(DynamicResourceDocNotFound) should be (true)
     }
   }
 
@@ -197,7 +198,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
       val response2 = makePostRequest(request, write(postDynamicResourceDoc))
       Then("We should get a 400")
       response2.code should equal(400)
-      response2.body.extract[ErrorMessage].message contains(DynamicResourceDocAlreadyExists) should be (true)
+      response2.body.extractAs[ErrorMessage].message contains(DynamicResourceDocAlreadyExists) should be (true)
 
     }
 
@@ -209,7 +210,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postDynamicResourceDoc))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanCreateDynamicResourceDoc}")
+      response.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanCreateDynamicResourceDoc}")
 
       Then(s"we test the $ApiEndpoint2")
       val requestGet = (v4_0_0_Request / "management" / "dynamic-resource-docs" / "xx").GET <@ (user1)
@@ -218,7 +219,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 403")
       responseGet.code should equal(403)
-      responseGet.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetDynamicResourceDoc}")
+      responseGet.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetDynamicResourceDoc}")
 
 
       Then(s"we test the $ApiEndpoint3")
@@ -226,7 +227,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
 
       val responseGetAll = makeGetRequest(requestGetAll)
       responseGetAll.code should equal(403)
-      responseGetAll.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetAllDynamicResourceDocs}")
+      responseGetAll.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetAllDynamicResourceDocs}")
 
 
       Then(s"we test the $ApiEndpoint4")
@@ -235,7 +236,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
       val responseUpdate = makePutRequest(requestUpdate,write(postDynamicResourceDoc))
 
       responseUpdate.code should equal(403)
-      responseUpdate.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanUpdateDynamicResourceDoc}")
+      responseUpdate.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanUpdateDynamicResourceDoc}")
 
       Then(s"we test the $ApiEndpoint5")
 
@@ -243,7 +244,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
       val responseDelete = makeDeleteRequest(requestDelete)
 
       responseDelete.code should equal(403)
-      responseDelete.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanDeleteDynamicResourceDoc}")
+      responseDelete.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanDeleteDynamicResourceDoc}")
     }
   }
 
@@ -446,7 +447,7 @@ class DynamicResourceDocTest extends V400ServerSetup {
       val getReq = (v4_0_0_Request / "management" / "dynamic-resource-docs" / docId).GET <@ (user1)
       val getResp = makeGetRequest(getReq)
       getResp.code should equal(200)
-      getResp.body.extract[JsonDynamicResourceDoc].programmingLang should equal("Scala")
+      getResp.body.extractAs[JsonDynamicResourceDoc].programmingLang should equal("Scala")
     }
   }
 

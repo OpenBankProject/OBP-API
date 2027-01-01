@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Date
 
 import cats.effect.IO
@@ -444,7 +445,7 @@ object Http4s700Retention {
         val rawBody = cc.httpBody.getOrElse("").trim
         val body: Option[PostRetentionRunJsonV700] =
           if (rawBody.isEmpty) Some(PostRetentionRunJsonV700())
-          else Try(com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PostRetentionRunJsonV700]).toOption
+          else Try(com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[PostRetentionRunJsonV700]).toOption
         val mode = body.flatMap(_.mode).map(_.trim).filter(_.nonEmpty).getOrElse(ModeExecute)
         for {
           _ <- Helper.booleanToFuture(s"$InvalidJsonFormat The Json body should be the PostRetentionRunJsonV700 ", 400, Some(cc))(body.isDefined)

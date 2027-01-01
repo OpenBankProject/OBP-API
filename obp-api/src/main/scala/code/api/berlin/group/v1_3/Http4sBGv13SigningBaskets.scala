@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.data.{Kleisli, OptionT}
 import cats.effect._
@@ -122,7 +123,7 @@ object Http4sBGv13SigningBaskets extends MdcLoggable {
         for {
           _ <- passesPsd2Pisp(callContext)
           postJson <- NewStyle.function.tryons(failMsg, 400, callContext) {
-            json.parse(cc.httpBody.getOrElse("")).extract[PostSigningBasketJsonV13]
+            json.parse(cc.httpBody.getOrElse("")).extractAs[PostSigningBasketJsonV13]
           }
           // The body shall contain at least one entry, and each list that is present at least one id
           // (minItems: 1). A list naming the same id twice is refused as well, rather than silently
@@ -536,7 +537,7 @@ This applies in the following scenarios:
           failMsg = s"$InvalidJsonFormat The Json body should be the $UpdatePaymentPsuDataJson "
           _ <- requireSupportedAuthorisationBody(cc.httpBody.getOrElse(""), answering = true, failMsg, callContext)
           updateBasketPsuDataJson <- NewStyle.function.tryons(failMsg, 400, callContext) {
-            json.parse(cc.httpBody.getOrElse("")).extract[UpdatePaymentPsuDataJson]
+            json.parse(cc.httpBody.getOrElse("")).extractAs[UpdatePaymentPsuDataJson]
           }
           _ <- booleanToFuture(SigningBasketStatusInvalid, failCode = 409, cc = callContext) {
             basket.basket.status == ConstantsBG.SigningBasketsStatus.RCVD.toString

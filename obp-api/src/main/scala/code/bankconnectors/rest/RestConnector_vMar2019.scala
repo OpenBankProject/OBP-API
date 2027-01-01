@@ -23,6 +23,7 @@ Osloer Strasse 16/17
 Berlin 13359, Germany
 */
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import scala.reflect.ClassTag
 import scala.language.implicitConversions
 import _root_.org.apache.pekko.stream.StreamTcpException
@@ -1705,7 +1706,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
       case (status, entity) => {
         val future: Future[Box[Box[T]]] = extractBody(entity) map { msg =>
           tryo {
-            val errorMsg = parse(msg).extract[ErrorMessage]
+            val errorMsg = parse(msg).extractAs[ErrorMessage]
             val failure: Box[T] = ParamFailure(errorMsg.message, APIFailureNewStyle(errorMsg.message, status.intValue()))
             failure
           } ~> APIFailureNewStyle(msg, status.intValue())

@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.postCustomerLegalNameJsonV510
@@ -80,7 +81,7 @@ class CustomerTest extends V510ServerSetup {
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -95,7 +96,7 @@ class CustomerTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 200")
       response.code should equal(200)
-      val ids = response.body.extract[CustomersIdsJsonV510]
+      val ids = response.body.extractAs[CustomersIdsJsonV510]
       ids.customers.map(_.id).filter(_ == customer.customer_id).length should equal(1)
     }
   }
@@ -108,7 +109,7 @@ class CustomerTest extends V510ServerSetup {
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"$ApiEndpoint2 $VersionOfApi - Authorized access without proper role") {
@@ -119,7 +120,7 @@ class CustomerTest extends V510ServerSetup {
       Then("We should get a 403")
       Then("error should be " + UserHasMissingRoles + CanGetCustomersAtOneBank)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetCustomersAtOneBank)
+      response.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetCustomersAtOneBank)
     }
   }
   Feature(s"$ApiEndpoint2 $VersionOfApi - Authorized access with proper role") {
@@ -130,7 +131,7 @@ class CustomerTest extends V510ServerSetup {
       val response = makePostRequest(request, write(postCustomerLegalNameJsonV510))
       Then("We should get a 200")
       response.code should equal(200)
-      val customers = response.body.extract[CustomerJSONsV300]
+      val customers = response.body.extractAs[CustomerJSONsV300]
     }
   }
   

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.{FilterLimitError, FilterOffersetError}
 import code.chat.{ChatRoomTrait, ParticipantTrait}
@@ -64,21 +65,21 @@ class ChatMessagesPagingTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("limit", "501"))
       val response = makeGetRequest(request)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(FilterLimitError)
+      response.body.extractAs[ErrorMessage].message should startWith(FilterLimitError)
     }
     Scenario("A limit of zero is refused with 400", ApiEndpointBankMessages, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("limit", "0"))
       val response = makeGetRequest(request)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(FilterLimitError)
+      response.body.extractAs[ErrorMessage].message should startWith(FilterLimitError)
     }
     Scenario("A negative offset is refused with 400", ApiEndpointBankMessages, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("offset", "-1"))
       val response = makeGetRequest(request)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(FilterOffersetError)
+      response.body.extractAs[ErrorMessage].message should equal(FilterOffersetError)
     }
   }
 
@@ -88,14 +89,14 @@ class ChatMessagesPagingTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("limit", "501"))
       val response = makeGetRequest(request)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(FilterLimitError)
+      response.body.extractAs[ErrorMessage].message should startWith(FilterLimitError)
     }
     Scenario("A negative offset is refused with 400", ApiEndpointSystemMessages, VersionOfApi) {
       val roomId = createRoomWithUser1("")
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("offset", "-1"))
       val response = makeGetRequest(request)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(FilterOffersetError)
+      response.body.extractAs[ErrorMessage].message should equal(FilterOffersetError)
     }
   }
 }

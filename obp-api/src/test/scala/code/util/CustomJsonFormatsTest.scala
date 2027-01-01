@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.util
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import scala.annotation.meta.getter
 import org.json4s._
 import com.openbankproject.commons.util.ApiVersion
@@ -60,15 +61,15 @@ class CustomJsonFormatsTest extends AnyFeatureSpec with Matchers with GivenWhenT
           |}
           |""".stripMargin
       val jValue = json.parse(jsonStr)
-      val obj1 = jValue.extract[FirstTypeForTest]
-      val obj2 = jValue.extract[SecondTypeForTest]
+      val obj1 = jValue.extractAs[FirstTypeForTest]
+      val obj2 = jValue.extractAs[SecondTypeForTest]
 
       val expectedFirst = FirstTypeForTest("zhangsan", Some(12))
       obj1 should  equal (expectedFirst)
       obj2 should  equal (SecondTypeForTest("zhangsan",12))
 
       val jObj: JObject = "firstType" -> jValue
-      val wrappedFirstType = jObj.extract[WrappedFirstType]
+      val wrappedFirstType = jObj.extractAs[WrappedFirstType]
       wrappedFirstType should  equal (WrappedFirstType(null, expectedFirst))
     }
 
@@ -79,8 +80,8 @@ class CustomJsonFormatsTest extends AnyFeatureSpec with Matchers with GivenWhenT
           |  "name": "zhangsan",
           |}
           |""".stripMargin
-      val obj1 = json.parse(jsonStr).extract[FirstTypeForTest]
-      val obj2 = json.parse(jsonStr).extract[SecondTypeForTest]
+      val obj1 = json.parse(jsonStr).extractAs[FirstTypeForTest]
+      val obj2 = json.parse(jsonStr).extractAs[SecondTypeForTest]
 
       obj1 should  equal (FirstTypeForTest("zhangsan", None))
       obj2 should  equal (SecondTypeForTest("zhangsan", 0))
@@ -97,9 +98,9 @@ class CustomJsonFormatsTest extends AnyFeatureSpec with Matchers with GivenWhenT
 
       val j = json.parse(jsonStr)
 
-      val obj1 = j.extract[FirstTypeForTest]
-      j.extract[FirstTypeForTest]
-      val obj2 = j.extract[SecondTypeForTest]
+      val obj1 = j.extractAs[FirstTypeForTest]
+      j.extractAs[FirstTypeForTest]
+      val obj2 = j.extractAs[SecondTypeForTest]
 
       obj1 should  equal (FirstTypeForTest(null, Some(12)))
       obj2 should  equal (SecondTypeForTest(null, 12))

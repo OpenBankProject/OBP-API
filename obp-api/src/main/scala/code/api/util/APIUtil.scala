@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import bootstrap.liftweb.CustomDBVendor
 import cats.effect.IO
 import code.abacrule.AbacRuleEngine
@@ -2738,7 +2739,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
 
   def extractAPIFailureNewStyle(msg: String): Option[APIFailureNewStyle] = {
     try {
-      parse(msg).extractOpt[APIFailureNewStyle] match {
+      parse(msg).extractOptAs[APIFailureNewStyle] match {
         case Some(af) =>
           Some(af)
         case _ =>
@@ -4133,7 +4134,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
   def parseDate(date: String): Option[Date] = {
     val currentSupportFormats = List(DateWithDayFormat, DateWithSecondsFormat, DateWithMsFormat, DateWithMsRollbackFormat)
     val parsePosition = new ParsePosition(0)
-    currentSupportFormats.toStream.map(_.parse(date, parsePosition)).find(null.!=)
+    currentSupportFormats.iterator.map(_.parse(date, parsePosition)).find(null.!=)
   }
 
   /**

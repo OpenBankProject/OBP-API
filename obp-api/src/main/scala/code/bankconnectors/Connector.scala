@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.MappingException
 import com.openbankproject.commons.model.TopicTrait
 import com.openbankproject.commons.util.JsonCodecs
@@ -133,7 +134,7 @@ object Connector extends MdcLoggable {
         case _ => json.parse(responseJson)
       }
       if (ErrorMessage.isErrorMessage(jValue)) {
-        val ErrorMessage(code, message) = jValue.extract[ErrorMessage]
+        val ErrorMessage(code, message) = jValue.extractAs[ErrorMessage]
         ParamFailure(message, Empty, Empty, APIFailure(message, code))
       } else {
         Box !! jValue

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
@@ -72,7 +73,7 @@ class SystemViewsTest extends V600ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("We should get a 401 - User Not Logged In")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("We try to get system views without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
@@ -82,7 +83,7 @@ class SystemViewsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403 - Missing Required Role")
       response.code should equal(403)
       And("Error message should indicate missing CanGetSystemViews role")
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetSystemViews)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetSystemViews)
     }
 
     Scenario("We try to get system views with proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
@@ -120,7 +121,7 @@ class SystemViewsTest extends V600ServerSetup with DefaultUsers {
       
       Then("The automatic role guard should reject the request")
       responseWithoutRole.code should equal(403)
-      responseWithoutRole.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemViews)
+      responseWithoutRole.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemViews)
 
       When("The same user is granted the required role")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetSystemViews.toString)
@@ -142,7 +143,7 @@ class SystemViewsTest extends V600ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("We should get a 401 - User Not Logged In")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("We try to get a system view by ID without proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
@@ -152,7 +153,7 @@ class SystemViewsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403 - Missing Required Role")
       response.code should equal(403)
       And("Error message should indicate missing CanGetSystemViews role")
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetSystemViews)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetSystemViews)
     }
 
     Scenario("We try to get a system view by ID with proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
@@ -215,7 +216,7 @@ class SystemViewsTest extends V600ServerSetup with DefaultUsers {
       response.code should (equal(400) or equal(404))
       
       And("Error message should indicate system view not found")
-      response.body.extract[ErrorMessage].message should include("view")
+      response.body.extractAs[ErrorMessage].message should include("view")
     }
   }
 

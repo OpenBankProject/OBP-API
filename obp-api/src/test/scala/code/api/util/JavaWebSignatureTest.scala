@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.math.BigInteger
 import java.net.InetSocketAddress
 import java.nio.file.Files
@@ -281,21 +282,21 @@ class JavaWebSignatureTest extends V400ServerSetup {
       val responseGet = callEchoSignedWith(selfSigned)
       Then("We should get a 401 with OBP-20312")
       responseGet.code should equal(401)
-      responseGet.body.extract[ErrorMessage].message should startWith(ErrorMessages.X509PublicKeyCannotBeValidated)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.X509PublicKeyCannotBeValidated)
     }
     Scenario("A request signed with a revoked certificate is refused", ApiEndpoint1) {
       When("We sign the request with a certificate on the CA's revocation list")
       val responseGet = callEchoSignedWith(revoked)
       Then("We should get a 401 with OBP-20312")
       responseGet.code should equal(401)
-      responseGet.body.extract[ErrorMessage].message should startWith(ErrorMessages.X509PublicKeyCannotBeValidated)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.X509PublicKeyCannotBeValidated)
     }
     Scenario("A request signed with another Consumer's certificate is refused", ApiEndpoint1) {
       When("We sign the request with a trusted certificate registered to another Consumer")
       val responseGet = callEchoSignedWith(otherConsumers)
       Then("We should get a 401 with OBP-20312")
       responseGet.code should equal(401)
-      val message = responseGet.body.extract[ErrorMessage].message
+      val message = responseGet.body.extractAs[ErrorMessage].message
       message should startWith(ErrorMessages.X509PublicKeyCannotBeValidated)
       message should include("registered certificate")
     }

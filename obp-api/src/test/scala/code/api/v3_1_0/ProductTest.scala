@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -256,7 +257,7 @@ class ProductTest extends V310ServerSetup {
       val response = makeGetRequest((v3_1_0_Request / "banks" / testBankId / productTreePath / "TREE_CHILD").GET <@(user1))
       Then("We should get a 200 with the parent and the grandparent nested")
       response.code should equal(200)
-      val tree = response.body.extract[ProductTreeJsonV310]
+      val tree = response.body.extractAs[ProductTreeJsonV310]
       tree.code shouldBe "TREE_CHILD"
       tree.parent_product.map(_.code) shouldBe Some("TREE_PARENT")
       tree.parent_product.flatMap(_.parent_product).map(_.code) shouldBe Some("TREE_GRANDPARENT")
@@ -272,7 +273,7 @@ class ProductTest extends V310ServerSetup {
       val responseCycle = makeGetRequest((v3_1_0_Request / "banks" / testBankId / productTreePath / "CYCLE_A").GET <@(user1))
       Then("We should get a 200 with each product once, and the nesting ending at the repeat")
       responseCycle.code should equal(200)
-      val cycleTree = responseCycle.body.extract[ProductTreeJsonV310]
+      val cycleTree = responseCycle.body.extractAs[ProductTreeJsonV310]
       cycleTree.code shouldBe "CYCLE_A"
       cycleTree.parent_product.map(_.code) shouldBe Some("CYCLE_B")
       cycleTree.parent_product.flatMap(_.parent_product) shouldBe None
@@ -285,7 +286,7 @@ class ProductTest extends V310ServerSetup {
       val responseSelf = makeGetRequest((v3_1_0_Request / "banks" / testBankId / productTreePath / "SELF_PARENT").GET <@(user1))
       Then("We should get a 200 with the product and no parent")
       responseSelf.code should equal(200)
-      val selfTree = responseSelf.body.extract[ProductTreeJsonV310]
+      val selfTree = responseSelf.body.extractAs[ProductTreeJsonV310]
       selfTree.code shouldBe "SELF_PARENT"
       selfTree.parent_product shouldBe None
     }

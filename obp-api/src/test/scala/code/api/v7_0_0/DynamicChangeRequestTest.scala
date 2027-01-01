@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -245,7 +246,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       val foreign = ask(systemDocId)
       Then("it is refused as not found, and the doc's body is not returned")
       foreign.codeIs(404)
-      foreign.body.extract[com.openbankproject.commons.model.ErrorMessage].message should include(DynamicChangeRequestTargetNotFound)
+      foreign.body.extractAs[com.openbankproject.commons.model.ErrorMessage].message should include(DynamicChangeRequestTargetNotFound)
       foreign.body.toString should not include("current_payload")
 
       When("the maker names a doc of their own bank")
@@ -279,14 +280,14 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
         s"""{"payload_hash":"${byConsent.payloadHash}","checker_comment":"self"}""")
       Then("maker/checker separation is enforced")
       approve.codeIs(400)
-      approve.body.extract[com.openbankproject.commons.model.ErrorMessage].message should include(MakerCheckerSameUser)
+      approve.body.extractAs[com.openbankproject.commons.model.ErrorMessage].message should include(MakerCheckerSameUser)
       storedDoc(doc1.requestUrl) should be(None)
 
       When("user1 rejects it")
       val reject = makePostRequest((v7 / "management" / "dynamic-change-requests" / byConsent.dynamicChangeRequestId / "rejection").POST <@ (user1),
         """{"comment":"self"}""")
       reject.codeIs(400)
-      reject.body.extract[com.openbankproject.commons.model.ErrorMessage].message should include(MakerCheckerSameUser)
+      reject.body.extractAs[com.openbankproject.commons.model.ErrorMessage].message should include(MakerCheckerSameUser)
 
       When("user1 submits and user1's Consent approves or rejects")
       val (byUser1, doc2) = submitAs(resourceUser1.userId, "consentchecker")

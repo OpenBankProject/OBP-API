@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import _root_.org.json4s.native.Serialization.write
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
@@ -68,13 +69,13 @@ class SystemViewsPermissionsTests extends V510ServerSetup {
     Scenario("Unauthorized access", ApiEndpoint1, VersionOfApi) {
       val response = postSystemViewPermission("some-id", CreateViewPermissionJson("can_grant_access_to_views", None), None)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("Authorized without role", ApiEndpoint1, VersionOfApi) {
       val response = postSystemViewPermission("some-id", CreateViewPermissionJson("can_grant_access_to_views", None), user1)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message contains(UserHasMissingRoles + "CanCreateSystemViewPermission") shouldBe (true)
+      response.body.extractAs[ErrorMessage].message contains(UserHasMissingRoles + "CanCreateSystemViewPermission") shouldBe (true)
     }
 
     Scenario("Authorized with proper Role", ApiEndpoint1, VersionOfApi) {
@@ -84,7 +85,7 @@ class SystemViewsPermissionsTests extends V510ServerSetup {
       val permissionJson = CreateViewPermissionJson("can_grant_access_to_views", None)
       val response = postSystemViewPermission(viewId, permissionJson, user1)
       response.code should equal(201)
-      response.body.extract[ViewPermissionJson]
+      response.body.extractAs[ViewPermissionJson]
     }
   }
 
@@ -92,13 +93,13 @@ class SystemViewsPermissionsTests extends V510ServerSetup {
     Scenario("Unauthorized access", ApiEndpoint2, VersionOfApi) {
       val response = deleteSystemViewPermission("some-id", "can_grant_access_to_views", None)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message contains(AuthenticatedUserIsRequired)  shouldBe (true)
+      response.body.extractAs[ErrorMessage].message contains(AuthenticatedUserIsRequired)  shouldBe (true)
     }
 
     Scenario("Authorized without role", ApiEndpoint2, VersionOfApi) {
       val response = deleteSystemViewPermission("some-id", "can_grant_access_to_views", user1)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message contains(UserHasMissingRoles + "CanDeleteSystemViewPermission")  shouldBe (true)
+      response.body.extractAs[ErrorMessage].message contains(UserHasMissingRoles + "CanDeleteSystemViewPermission")  shouldBe (true)
     }
 
     Scenario("Authorized with proper Role", ApiEndpoint2, VersionOfApi) {
@@ -123,8 +124,8 @@ class SystemViewsPermissionsTests extends V510ServerSetup {
       val permissionJson = CreateViewPermissionJson("can_grant_access_to_views", Some(List("owner")))
       val createResp = postSystemViewPermission(viewId, permissionJson, user1)
       createResp.code should equal(201)
-      createResp.body.extract[CreateViewPermissionJson].permission_name should equal("can_grant_access_to_views")
-      createResp.body.extract[CreateViewPermissionJson].extra_data should equal (Some(List("owner")))
+      createResp.body.extractAs[CreateViewPermissionJson].permission_name should equal("can_grant_access_to_views")
+      createResp.body.extractAs[CreateViewPermissionJson].extra_data should equal (Some(List("owner")))
 
       val deleteResp = deleteSystemViewPermission(viewId, "can_grant_access_to_views", user1)
       deleteResp.code should equal(204)

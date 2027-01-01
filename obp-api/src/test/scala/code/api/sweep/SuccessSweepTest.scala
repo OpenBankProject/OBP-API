@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.sweep
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.effect.IO
 import cats.effect.unsafe.IORuntime
@@ -202,7 +203,7 @@ class SuccessSweepTest extends ServerSetupWithTestData with DefaultUsers with Sw
     val path = EndpointCatalog.concretePath(doc)
     val (status, json) = get(path, headers)
     implicit val formats = CustomJsonFormats.formats
-    lazy val msg = (json \ "message").extractOpt[String].getOrElse("")
+    lazy val msg = (json \ "message").extractOptAs[String].getOrElse("")
 
     if (status >= 500)
       Some(s"${doc.operationId} GET $path -> HTTP $status (crash): $msg")

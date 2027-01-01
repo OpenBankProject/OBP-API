@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors.opencorridor
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.amqpbroker.{AmqpBankBroker, AmqpBankConnections}
 import code.api.util.APIUtil
 import code.api.util.ErrorMessages._
@@ -164,7 +165,7 @@ object OpenCorridorPublisher extends MdcLoggable {
     replyJsonFuture.map { replyJson =>
       logger.debug(s"Open Corridor reply: bank=${broker.bankId} messageId=$messageId body=${replyJson.length} chars (content not logged)")
       net.liftweb.util.Helpers.tryo(
-        org.json4s.native.JsonMethods.parse(replyJson).extract[InBoundOpenCorridorReply]
+        org.json4s.native.JsonMethods.parse(replyJson).extractAs[InBoundOpenCorridorReply]
       ) match {
         case Full(reply) =>
           logger.debug(s"Open Corridor reply parsed: bank=${broker.bankId} messageId=$messageId errorCode='${reply.status.errorCode}'")

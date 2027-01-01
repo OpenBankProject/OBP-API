@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v1_4_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.{APIUtil, ApiRole}
@@ -59,7 +60,7 @@ class MappedCustomerMessagesTest extends V140ServerSetup with DefaultUsers {
       response.code should equal(200)
 
       And("We should get no messages")
-      val json = response.body.extract[CustomerMessagesJson]
+      val json = response.body.extractAs[CustomerMessagesJson]
       json.messages.size should equal(0)
     }
 
@@ -109,7 +110,7 @@ class MappedCustomerMessagesTest extends V140ServerSetup with DefaultUsers {
       And("We should get that message when we do a get messages request ")
       val getMessagesRequest = (v1_4Request / "banks" / testBankId1.value / "customer" / "messages").GET  <@ user1
       val getMessagesResponse = makeGetRequest(getMessagesRequest)
-      val json = getMessagesResponse.body.extract[CustomerMessagesJson]
+      val json = getMessagesResponse.body.extractAs[CustomerMessagesJson]
       json.messages.size should equal(1)
 
       val msg = json.messages(0)
@@ -126,7 +127,7 @@ class MappedCustomerMessagesTest extends V140ServerSetup with DefaultUsers {
       val response = makePostRequest(request, write(AddCustomerMessageJson("some message", "some department", "some person")))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + ApiRole.canCreateCustomerMessage)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + ApiRole.canCreateCustomerMessage)
     }
 
     // a customer of another bank is treated as not found, so nothing is told about other banks' customers
@@ -139,7 +140,7 @@ class MappedCustomerMessagesTest extends V140ServerSetup with DefaultUsers {
       val response = makePostRequest(request, write(AddCustomerMessageJson("some message", "some department", "some person")))
       Then("We should get a 404")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+      response.body.extractAs[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
       MappedCustomerMessage.count() should equal(0)
     }
   }

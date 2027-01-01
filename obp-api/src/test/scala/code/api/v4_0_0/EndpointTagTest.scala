@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
  */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -73,7 +74,7 @@ class EndpointTagTest extends V400ServerSetup {
       Then("We should get a 201")
       response.code should equal(201)
 
-      val endpointTagResponseJson400 = response.body.extract[SystemLevelEndpointTagResponseJson400]
+      val endpointTagResponseJson400 = response.body.extractAs[SystemLevelEndpointTagResponseJson400]
 
       val endpointTagId = endpointTagResponseJson400.endpoint_tag_id
       val tagName = endpointTagResponseJson400.tag_name
@@ -87,7 +88,7 @@ class EndpointTagTest extends V400ServerSetup {
       val updateResponseEndpointTagJson = makePutRequest(updateRequestEndpointTag, write(endpointTagUpdatedJson))
       Then("We should get a 201")
       updateResponseEndpointTagJson.code should equal(201)
-      val updatedEndpointTag = updateResponseEndpointTagJson.body.extract[SystemLevelEndpointTagResponseJson400]
+      val updatedEndpointTag = updateResponseEndpointTagJson.body.extractAs[SystemLevelEndpointTagResponseJson400]
 
       val  updatedTagName = updatedEndpointTag.tag_name
       updatedTagName should equal(endpointTagUpdatedJson.tag_name)
@@ -180,7 +181,7 @@ class EndpointTagTest extends V400ServerSetup {
       Then("We should get a 201")
       response.code should equal(201)
 
-      val endpointTagResponseJson400 = response.body.extract[BankLevelEndpointTagResponseJson400]
+      val endpointTagResponseJson400 = response.body.extractAs[BankLevelEndpointTagResponseJson400]
 
       val endpointTagId = endpointTagResponseJson400.endpoint_tag_id
       val tagName = endpointTagResponseJson400.tag_name
@@ -194,7 +195,7 @@ class EndpointTagTest extends V400ServerSetup {
       val updateResponseEndpointTagJson = makePutRequest(updateRequestEndpointTag, write(endpointTagUpdatedJson))
       Then("We should get a 201")
       updateResponseEndpointTagJson.code should equal(201)
-      val updatedEndpointTag = updateResponseEndpointTagJson.body.extract[BankLevelEndpointTagResponseJson400]
+      val updatedEndpointTag = updateResponseEndpointTagJson.body.extractAs[BankLevelEndpointTagResponseJson400]
 
       val  updatedTagName = updatedEndpointTag.tag_name
       updatedTagName should equal(endpointTagUpdatedJson.tag_name)
@@ -282,11 +283,11 @@ class EndpointTagTest extends V400ServerSetup {
       val bankTagRequest = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "endpoints" / operationIdInUrl / "tags").POST <@ (user1)
       val bankTagResponse = makePostRequest(bankTagRequest, write(endpointTagJson))
       bankTagResponse.code should equal(201)
-      val bankTagId = bankTagResponse.body.extract[BankLevelEndpointTagResponseJson400].endpoint_tag_id
+      val bankTagId = bankTagResponse.body.extractAs[BankLevelEndpointTagResponseJson400].endpoint_tag_id
       val systemTagRequest = (v4_0_0_Request / "management" / "endpoints" / operationIdInUrl / "tags").POST <@ (user1)
       val systemTagResponse = makePostRequest(systemTagRequest, write(endpointTagJson))
       systemTagResponse.code should equal(201)
-      val systemTagId = systemTagResponse.body.extract[SystemLevelEndpointTagResponseJson400].endpoint_tag_id
+      val systemTagId = systemTagResponse.body.extractAs[SystemLevelEndpointTagResponseJson400].endpoint_tag_id
 
       When("We update the tag of bank 1 through bank 2")
       val otherBankRequest = (v4_0_0_Request / "management" / "banks" / testBankId2.value / "endpoints" / operationIdInUrl / "tags" / bankTagId).PUT <@ (user1)
@@ -327,11 +328,11 @@ class EndpointTagTest extends V400ServerSetup {
       val bankTagRequest = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "endpoints" / operationIdInUrl / "tags").POST <@ (user1)
       val bankTagResponse = makePostRequest(bankTagRequest, write(endpointTagJson))
       bankTagResponse.code should equal(201)
-      val bankTagId = bankTagResponse.body.extract[BankLevelEndpointTagResponseJson400].endpoint_tag_id
+      val bankTagId = bankTagResponse.body.extractAs[BankLevelEndpointTagResponseJson400].endpoint_tag_id
       val systemTagRequest = (v4_0_0_Request / "management" / "endpoints" / operationIdInUrl / "tags").POST <@ (user1)
       val systemTagResponse = makePostRequest(systemTagRequest, write(endpointTagJson))
       systemTagResponse.code should equal(201)
-      val systemTagId = systemTagResponse.body.extract[SystemLevelEndpointTagResponseJson400].endpoint_tag_id
+      val systemTagId = systemTagResponse.body.extractAs[SystemLevelEndpointTagResponseJson400].endpoint_tag_id
 
       When("We delete the tag of bank 1 through bank 2")
       val otherBankRequest = (v4_0_0_Request / "management" / "banks" / testBankId2.value / "endpoints" / operationIdInUrl / "tags" / bankTagId).DELETE <@ (user1)

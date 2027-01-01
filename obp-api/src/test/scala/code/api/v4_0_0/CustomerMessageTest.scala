@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -74,14 +75,14 @@ class CustomerMessageTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
 
       val requestGet400 = (v4_0_0_Request / "banks" / testBankId / "customers"/ "testCustomerId" / "messages").GET
       val responseGet400 = makeGetRequest(requestGet400)
       Then("We should get a 401")
       responseGet400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      responseGet400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      responseGet400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     
     Scenario("We will call the Add endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
@@ -90,14 +91,14 @@ class CustomerMessageTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(createMessageJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message contains (canCreateCustomerMessage.toString()) should be (true)
+      response400.body.extractAs[ErrorMessage].message contains (canCreateCustomerMessage.toString()) should be (true)
 
 
       val requestGet400 = (v4_0_0_Request / "banks" / testBankId / "customers"/ "testCustomerId" / "messages").GET <@(user1)
       val responseGet400 = makeGetRequest(requestGet400)
       Then("We should get a 403")
       responseGet400.code should equal(403)
-      responseGet400.body.extract[ErrorMessage].message contains (canGetCustomerMessages.toString()) should be (true)
+      responseGet400.body.extractAs[ErrorMessage].message contains (canGetCustomerMessages.toString()) should be (true)
     }
     
     
@@ -108,13 +109,13 @@ class CustomerMessageTest extends V400ServerSetup {
       val request400 = (v4_0_0_Request / "banks" / testBankId / "customers"/ "testCustomerId" / "messages").POST <@(user1)
       val response400 = makePostRequest(request400, write(createMessageJsonV400))
       response400.code should equal(404)
-      response400.body.extract[ErrorMessage].message contains CustomerNotFoundByCustomerId should be (true)
+      response400.body.extractAs[ErrorMessage].message contains CustomerNotFoundByCustomerId should be (true)
 
       val requestGet400 = (v4_0_0_Request / "banks" / testBankId / "customers"/ "testCustomerId" / "messages").GET <@(user1)
       val responseGet400 = makeGetRequest(requestGet400)
       Then("We should get a 404")
       responseGet400.code should equal(404)
-      responseGet400.body.extract[ErrorMessage].message contains CustomerNotFoundByCustomerId should be (true)
+      responseGet400.body.extractAs[ErrorMessage].message contains CustomerNotFoundByCustomerId should be (true)
       
     }
      
@@ -128,7 +129,7 @@ class CustomerMessageTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postCustomerJson))
       Then("We should get a 201")
       response.code should equal(201)
-      val newCustomer = response.body.extract[CustomerJsonV310]
+      val newCustomer = response.body.extractAs[CustomerJsonV310]
       val customerId = newCustomer.customer_id
       
       
@@ -141,7 +142,7 @@ class CustomerMessageTest extends V400ServerSetup {
       val requestGet400 = (v4_0_0_Request / "banks" / testBankId / "customers"/ customerId / "messages").GET <@(user1)
       val responseGet400 = makeGetRequest(requestGet400)
       responseGet400.code should equal(200)
-      val messages = responseGet400.body.extract[CustomerMessagesJsonV400].messages
+      val messages = responseGet400.body.extractAs[CustomerMessagesJsonV400].messages
       messages.length > 0 shouldBe true
 
       messages.head.from_department should be(createMessageJsonV400.from_department)
@@ -163,13 +164,13 @@ class CustomerMessageTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(createMessageJsonV400))
       Then("We should get a 404")
       response400.code should equal(404)
-      response400.body.extract[ErrorMessage].message contains InvalidCustomerBankId.split(":").head should be (true)
+      response400.body.extractAs[ErrorMessage].message contains InvalidCustomerBankId.split(":").head should be (true)
 
       val requestGet400 = (v4_0_0_Request / "banks" / bankId / "customers" / otherCustomerId / "messages").GET <@(user1)
       val responseGet400 = makeGetRequest(requestGet400)
       Then("We should get a 404")
       responseGet400.code should equal(404)
-      responseGet400.body.extract[ErrorMessage].message contains InvalidCustomerBankId.split(":").head should be (true)
+      responseGet400.body.extractAs[ErrorMessage].message contains InvalidCustomerBankId.split(":").head should be (true)
     }
 
   }
