@@ -93,7 +93,6 @@ import net.liftweb.util.Helpers.tryo
 import net.liftweb.util.Props
 import org.apache.commons.lang3.StringUtils
 
-import java.security.AccessControlException
 import java.util.Date
 import scala.concurrent.Future
 
@@ -160,18 +159,6 @@ object NewStyle extends MdcLoggable{
       } map {
         unboxFullOrFail(_, callContext, "No CRM Events available.", 404)
       }
-    }
-
-    private def validateBankId(bankId: Option[String], callContext: Option[CallContext]): Unit = {
-      bankId.foreach(validateBankId(_, callContext))
-    }
-
-    private def validateBankId(bankId: String, callContext: Option[CallContext]): Unit = try {
-      BankId.checkPermission(bankId)
-    } catch {
-      case _: AccessControlException =>
-        val correlationId = callContext.map(_.correlationId).getOrElse("none")
-        throw JsonResponseException(s"$DynamicResourceDocMethodPermission No permission of operate bank $bankId", 400, correlationId)
     }
 
     def getBranch(bankId : BankId, branchId : BranchId, callContext: Option[CallContext]): OBPReturnType[BranchT] = {
@@ -284,16 +271,12 @@ object NewStyle extends MdcLoggable{
     }
 
     def createBankLevelEndpointTag(bankId:String, operationId:String, tagName:String, callContext: Option[CallContext]): OBPReturnType[EndpointTagT] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.createBankLevelEndpointTag(bankId, operationId, tagName, callContext) map { 
         i => (unboxFullOrFail(i._1, callContext, s"$CreateEndpointTagError", 400), i._2)
       }
     }
     
     def updateBankLevelEndpointTag(bankId:String, endpointTagId: String, operationId:String, tagName:String, callContext: Option[CallContext]): OBPReturnType[EndpointTagT] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.updateBankLevelEndpointTag(bankId, endpointTagId, operationId, tagName, callContext) map {
         i => (unboxFullOrFail(i._1, callContext, s"$UpdateEndpointTagError", 400), i._2)
       }
@@ -306,8 +289,6 @@ object NewStyle extends MdcLoggable{
     }
     
     def checkBankLevelEndpointTagExists(bankId: String, operationId: String, tagName:String, callContext: Option[CallContext]): OBPReturnType[Boolean] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.getBankLevelEndpointTag(bankId: String, operationId: String, tagName: String, callContext) map {
         i => (i._1.isDefined, i._2)
       }
@@ -332,8 +313,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def getBankLevelEndpointTags(bankId:String, operationId : String, callContext: Option[CallContext]) : OBPReturnType[List[EndpointTagT]] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.getBankLevelEndpointTags(bankId, operationId, callContext) map {
         i => (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponseForGetEndpointTags Current OPERATION_ID is $operationId", 404), i._2)
       }
@@ -365,7 +344,6 @@ object NewStyle extends MdcLoggable{
                            bankRoutingAddress: String,
                            callContext: Option[CallContext],
                            bankRoutings: Option[List[BankRoutingJson]] = None): OBPReturnType[Bank] = {
-      validateBankId(bankId, callContext)
       Future {
         Connector.connector.vend.createOrUpdateBank(
           bankId,
@@ -2679,8 +2657,6 @@ object NewStyle extends MdcLoggable{
     def getProductCollectionItemsTree(collectionCode: String, 
                                       bankId: String,
                                       callContext: Option[CallContext]): OBPReturnType[List[(ProductCollectionItem, Product, List[ProductAttribute])]] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.getProductCollectionItemsTree(collectionCode, bankId, callContext) map {
         i => {
           val data: Box[List[ProductCollectionItemsTree]] = i._1
@@ -2829,8 +2805,6 @@ object NewStyle extends MdcLoggable{
                                 mSatisfied: Boolean,
                                 comments: String,
                                 callContext: Option[CallContext]): OBPReturnType[KycCheck] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.createOrUpdateKycCheck(bankId, customerId, id, customerNumber, date, how, staffUserId, mStaffName, mSatisfied, comments, callContext)
        .map {
           i => (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponse Can not create or update KycCheck in the backend. ", 400), i._2)
@@ -2847,8 +2821,6 @@ object NewStyle extends MdcLoggable{
                                   issuePlace: String,
                                   expiryDate: Date,
                                   callContext: Option[CallContext]): OBPReturnType[KycDocument] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.createOrUpdateKycDocument(
           bankId,
           customerId,
@@ -2875,8 +2847,6 @@ object NewStyle extends MdcLoggable{
                                relatesToKycDocumentId: String,
                                relatesToKycCheckId: String,
                                callContext: Option[CallContext]): OBPReturnType[KycMedia] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.createOrUpdateKycMedia(
         bankId,
         customerId,
@@ -2899,8 +2869,6 @@ object NewStyle extends MdcLoggable{
       ok: Boolean,
       date: Date,
       callContext: Option[CallContext]): OBPReturnType[KycStatus] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.createOrUpdateKycStatus(
         bankId,
         customerId,
@@ -3252,8 +3220,6 @@ object NewStyle extends MdcLoggable{
       brand: String,
       callContext: Option[CallContext]
     ): OBPReturnType[PhysicalCard] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.createPhysicalCard(
         bankCardNumber: String,
         nameOnCard: String,
@@ -3307,8 +3273,6 @@ object NewStyle extends MdcLoggable{
       customerId: String,
       callContext: Option[CallContext]
     ): OBPReturnType[PhysicalCardTrait] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.updatePhysicalCard(
         cardId: String,
         bankCardNumber: String,
@@ -3605,7 +3569,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def createOrUpdateEndpointMapping(bankId: Option[String], endpointMapping: EndpointMappingT, callContext: Option[CallContext]) = {
-      validateBankId(bankId, callContext)
       Future {
         val result = EndpointMappingProvider.endpointMappingProvider.vend.createOrUpdate(bankId, endpointMapping)
         invalidateEndpointMappingCache()
@@ -3616,7 +3579,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def deleteEndpointMapping(bankId: Option[String], endpointMappingId: String, callContext: Option[CallContext]) = {
-      validateBankId(bankId, callContext)
       Future {
         val result = EndpointMappingProvider.endpointMappingProvider.vend.delete(bankId, endpointMappingId)
         invalidateEndpointMappingCache()
@@ -3661,8 +3623,6 @@ object NewStyle extends MdcLoggable{
         APIUtil.getPropsAsIntValue("endpointMapping.cache.invalidation.delay.ms", 500), "ms")
 
     def getEndpointMappingById(bankId: Option[String], endpointMappingId : String, callContext: Option[CallContext]): OBPReturnType[EndpointMappingT] = {
-      validateBankId(bankId, callContext)
-
       val endpointMappingBox: Box[EndpointMappingT] = EndpointMappingProvider.endpointMappingProvider.vend.getById(bankId, endpointMappingId)
       Future{
         val endpointMapping = unboxFullOrFail(endpointMappingBox, callContext, s"$EndpointMappingNotFoundByEndpointMappingId Current ENDPOINT_MAPPING_ID is $endpointMappingId", 404)
@@ -3671,8 +3631,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def getEndpointMappingByOperationId(bankId: Option[String], operationId : String, callContext: Option[CallContext]): OBPReturnType[EndpointMappingT] = {
-      validateBankId(bankId, callContext)
-
       val endpointMappingBox: Box[EndpointMappingT] = EndpointMappingProvider.endpointMappingProvider.vend.getByOperationId(bankId, operationId)
       Future{
         val endpointMapping = unboxFullOrFail(endpointMappingBox, callContext, s"$EndpointMappingNotFoundByOperationId Current OPERATION_ID is $operationId",404)
@@ -3703,7 +3661,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def getEndpointMappings(bankId: Option[String], callContext: Option[CallContext]): OBPReturnType[List[EndpointMappingT]] = Future{
-      validateBankId(bankId, callContext)
       (getEndpointMappingsCached(bankId), callContext)
     }
 
@@ -3839,7 +3796,6 @@ object NewStyle extends MdcLoggable{
      * @return
      */
     def deleteDynamicEntity(bankId: Option[String], dynamicEntityId: String): Future[Box[Boolean]] = {
-      validateBankId(bankId, None)
       Future {
         // Refused here as well as in the provider, because some callers do not look at the Box this returns.
         if (code.dynamicentityauditchain.DynamicEntityAuditChains.hasChain(dynamicEntityId))
@@ -3885,8 +3841,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def getDynamicEntityById(bankId: Option[String], dynamicEntityId : String, callContext: Option[CallContext]): OBPReturnType[DynamicEntityT] = {
-      validateBankId(bankId, callContext)
-
       val dynamicEntityBox: Box[DynamicEntityT] = DynamicEntityProvider.connectorMethodProvider.vend.getById(bankId, dynamicEntityId)
       val dynamicEntity = unboxFullOrFail(dynamicEntityBox, callContext, DynamicEntityNotFoundByDynamicEntityId, 404)
       Future{
@@ -3895,7 +3849,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def getDynamicEntityByEntityName(bankId: Option[String], entityName : String, callContext: Option[CallContext]): OBPReturnType[Box[DynamicEntityT]] = {
-      validateBankId(bankId, callContext)
       Future {
         val boxedDynamicEntity = DynamicEntityProvider.connectorMethodProvider.vend.getByEntityName(bankId, entityName)
         (boxedDynamicEntity, callContext)
@@ -3908,7 +3861,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def getDynamicEntities(bankId: Option[String], returnBothBankAndSystemLevel: Boolean): List[DynamicEntityT] = {
-      validateBankId(bankId, None)
       getDynamicEntities(bankId, returnBothBankAndSystemLevel, dynamicEntityDefinitionsVersion)
     }
 
@@ -3982,8 +3934,6 @@ object NewStyle extends MdcLoggable{
                                isPersonalEntity: Boolean,
                                callContext: Option[CallContext]): OBPReturnType[Box[JValue]] = {
       import DynamicEntityOperation._
-      validateBankId(bankId, callContext)
-
       val dynamicEntityBox = DynamicEntityProvider.connectorMethodProvider.vend.getByEntityName(bankId, entityName)
       // do validate, any validate process fail will return immediately
       if(dynamicEntityBox.isEmpty) {
@@ -4083,8 +4033,6 @@ object NewStyle extends MdcLoggable{
                           dateStarts: Date,
                           dateExpires: Option[Date], 
                           callContext: Option[CallContext]): OBPReturnType[DirectDebitTrait] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.createDirectDebit(
         bankId, 
         accountId, 
@@ -4112,8 +4060,6 @@ object NewStyle extends MdcLoggable{
                             dateStarts: Date,
                             dateExpires: Option[Date],
                             callContext: Option[CallContext]): OBPReturnType[StandingOrderTrait] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.createStandingOrder(
         bankId,
         accountId,
@@ -4160,7 +4106,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def createDynamicEndpoint(bankId:Option[String], userId: String, swaggerString: String, callContext: Option[CallContext]): OBPReturnType[DynamicEndpointT] = {
-      validateBankId(bankId, callContext)
       Future {
         val created = DynamicEndpointProvider.connectorMethodProvider.vend.create(bankId: Option[String], userId, swaggerString)
         if (created.isDefined) invalidateDynamicResourceDocCaches()
@@ -4171,7 +4116,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def updateDynamicEndpointHost(bankId: Option[String], userId: String, swaggerString: String, callContext: Option[CallContext]): OBPReturnType[DynamicEndpointT] = {
-      validateBankId(bankId, callContext)
       Future {
         val updated = DynamicEndpointProvider.connectorMethodProvider.vend.updateHost(bankId, userId, swaggerString)
         if (updated.isDefined) invalidateDynamicResourceDocCaches()
@@ -4182,8 +4126,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def getDynamicEndpoint(bankId: Option[String], dynamicEndpointId: String, callContext: Option[CallContext]): OBPReturnType[DynamicEndpointT] = {
-      validateBankId(bankId, callContext)
-
       val dynamicEndpointBox: Box[DynamicEndpointT] = DynamicEndpointProvider.connectorMethodProvider.vend.get(bankId, dynamicEndpointId)
       val errorMessage = 
         if(bankId.isEmpty)
@@ -4197,7 +4139,6 @@ object NewStyle extends MdcLoggable{
     }
 
     def getDynamicEndpoints(bankId: Option[String], callContext: Option[CallContext]): OBPReturnType[List[DynamicEndpointT]] = {
-      validateBankId(bankId, callContext)
       Future {
         (DynamicEndpointProvider.connectorMethodProvider.vend.getAll(bankId), callContext)
       }
@@ -4213,8 +4154,6 @@ object NewStyle extends MdcLoggable{
      * @return
      */
     def deleteDynamicEndpoint(bankId: Option[String], dynamicEndpointId: String, callContext: Option[CallContext]): Future[Box[Boolean]] = {
-      validateBankId(bankId, callContext)
-
       val dynamicEndpoint: OBPReturnType[DynamicEndpointT] = this.getDynamicEndpoint(bankId, dynamicEndpointId, callContext)
         for {
           (entity, _) <- dynamicEndpoint
@@ -4944,8 +4883,6 @@ object NewStyle extends MdcLoggable{
       }
 
     def validateUserAuthContextUpdateRequest(bankId: String, userId: String, key: String, value: String, scaMethod: String, callContext: Option[CallContext]): OBPReturnType[UserAuthContextUpdate] = {
-      validateBankId(bankId, callContext)
-
       Connector.connector.vend.validateUserAuthContextUpdateRequest(bankId, userId, key, value, scaMethod, callContext) map {
         i => (connectorEmptyResponse(i._1, callContext), i._2)
       }
