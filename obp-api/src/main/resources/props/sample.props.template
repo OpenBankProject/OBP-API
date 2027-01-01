@@ -316,6 +316,9 @@ write_connector_trace=false
 ## lost while the endpoint answers normally. Useful while an adapter is being built. Default is false.
 # connector.log_answer_deviations=false
 
+## Reject an adapter answer (stored procedure, RabbitMQ, REST, gRPC) that does not follow its message doc. It may leave out a field that its InBound message neither makes optional nor gives a default. Or it may send a number for text. Such an answer then fails with OBP-10001 (InvalidJsonFormat). When false, it is read as before, with each missing field null, zero or false, and a warning names the message once. Set it to true to check that an adapter keeps to the message docs. Default is false.
+# connector.is_strict=false
+
 ## Client addresses behind a proxy. By default OBP-API takes the client address from the TCP peer,
 ## which behind a reverse proxy, load balancer or server-side application is the proxy's address: every
 ## per-IP limit, IP penalty and the busiest-callers view would then see one address. When a proxy sits

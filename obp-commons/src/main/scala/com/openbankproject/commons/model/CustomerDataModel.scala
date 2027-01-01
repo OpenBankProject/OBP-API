@@ -26,6 +26,10 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.model
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.openbankproject.commons.util.JsonCodecs
+import com.openbankproject.commons.util.JsonCodecs.given
+
 import java.lang
 import java.util.Date
 
@@ -83,10 +87,16 @@ trait CreditRatingTrait {
 }
 
 case class CustomerFaceImage(date : Date, url : String) extends CustomerFaceImageTrait
-object CustomerFaceImage extends Converter[CustomerFaceImageTrait, CustomerFaceImage]
+object CustomerFaceImage extends Converter[CustomerFaceImageTrait, CustomerFaceImage] {
+  given jsonCodec: JsonValueCodec[CustomerFaceImage] = JsonCodecs.derived
+}
 
 case class CreditRating(rating: String, source: String) extends CreditRatingTrait
-object CreditRating extends Converter[CreditRatingTrait, CreditRating]
+object CreditRating extends Converter[CreditRatingTrait, CreditRating] {
+  given jsonCodec: JsonValueCodec[CreditRating] = JsonCodecs.derived
+}
 
 case class CreditLimit(currency: String, amount: String) extends AmountOfMoneyTrait
-object CreditLimit extends Converter[AmountOfMoneyTrait, CreditLimit]
+object CreditLimit extends Converter[AmountOfMoneyTrait, CreditLimit] {
+  given jsonCodec: JsonValueCodec[CreditLimit] = JsonCodecs.derived
+}

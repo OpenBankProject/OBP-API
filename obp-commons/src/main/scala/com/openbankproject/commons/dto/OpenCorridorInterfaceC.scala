@@ -27,6 +27,10 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.dto
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.openbankproject.commons.util.JsonCodecs
+import com.openbankproject.commons.util.JsonCodecs.given
+
 import org.json4s.JValue
 
 /**
@@ -54,21 +58,37 @@ case class OpenCorridorMoneyValue(
   amount: String
 )
 
+object OpenCorridorMoneyValue {
+  given jsonCodec: JsonValueCodec[OpenCorridorMoneyValue] = JsonCodecs.derived
+}
+
 case class OpenCorridorOriginator(
   name: String,
   address: Option[String]
 )
+
+object OpenCorridorOriginator {
+  given jsonCodec: JsonValueCodec[OpenCorridorOriginator] = JsonCodecs.derived
+}
 
 case class OpenCorridorAccountRouting(
   scheme: String,
   address: String
 )
 
+object OpenCorridorAccountRouting {
+  given jsonCodec: JsonValueCodec[OpenCorridorAccountRouting] = JsonCodecs.derived
+}
+
 /** The customer the beneficiary bank's CBS is asked to credit. */
 case class OpenCorridorBeneficiary(
   name: String,
   account_routing: OpenCorridorAccountRouting
 )
+
+object OpenCorridorBeneficiary {
+  given jsonCodec: JsonValueCodec[OpenCorridorBeneficiary] = JsonCodecs.derived
+}
 
 /**
  * `obp_credit_notification` — published to the CREDITOR (beneficiary) bank's
@@ -108,11 +128,19 @@ case class OutBoundOpenCorridorCreditNotification(
   onward: Option[OpenCorridorOnward] = None
 )
 
+object OutBoundOpenCorridorCreditNotification {
+  given jsonCodec: JsonValueCodec[OutBoundOpenCorridorCreditNotification] = JsonCodecs.derived
+}
+
 /** One routing of a bank, for example BIC DEMCZZ22. */
 case class OpenCorridorBankRouting(
   scheme: String,
   address: String
 )
+
+object OpenCorridorBankRouting {
+  given jsonCodec: JsonValueCodec[OpenCorridorBankRouting] = JsonCodecs.derived
+}
 
 /**
  * The onward leg a hub is asked to make: the beneficiary bank, which is a
@@ -129,6 +157,10 @@ case class OpenCorridorOnward(
   rate: Option[String]
 )
 
+object OpenCorridorOnward {
+  given jsonCodec: JsonValueCodec[OpenCorridorOnward] = JsonCodecs.derived
+}
+
 /**
  * Reply `data` for `obp_credit_notification`: the bank verified the evidence
  * (recomputed SHA-256(salt ‖ preimage) against the commitment) and delivered
@@ -139,6 +171,10 @@ case class InBoundOpenCorridorCreditNotificationData(
   verified: Boolean,
   cbs_reference: Option[String]
 )
+
+object InBoundOpenCorridorCreditNotificationData {
+  given jsonCodec: JsonValueCodec[InBoundOpenCorridorCreditNotificationData] = JsonCodecs.derived
+}
 
 /**
  * `obp_settlement_instruction` — published to the DEBTOR bank's vhost: "settle
@@ -164,6 +200,10 @@ case class OutBoundOpenCorridorSettlementInstruction(
   purpose: Option[String] = None
 )
 
+object OutBoundOpenCorridorSettlementInstruction {
+  given jsonCodec: JsonValueCodec[OutBoundOpenCorridorSettlementInstruction] = JsonCodecs.derived
+}
+
 /**
  * `obp_settlement_advice` — published to BOTH party banks' vhosts after a
  * netted settle: "these promises are now covered". Purely reconciliatory — no
@@ -186,11 +226,19 @@ case class OutBoundOpenCorridorSettlementAdvice(
   idempotency_key: String
 )
 
+object OutBoundOpenCorridorSettlementAdvice {
+  given jsonCodec: JsonValueCodec[OutBoundOpenCorridorSettlementAdvice] = JsonCodecs.derived
+}
+
 /** Reply `data` for `obp_settlement_advice`: the bank marked the listed credits settled. */
 case class InBoundOpenCorridorSettlementAdviceData(
   settlement_id: String,
   acknowledged: Boolean
 )
+
+object InBoundOpenCorridorSettlementAdviceData {
+  given jsonCodec: JsonValueCodec[InBoundOpenCorridorSettlementAdviceData] = JsonCodecs.derived
+}
 
 /**
  * Reply `data` for `obp_settlement_instruction`. `status` is one of:
@@ -210,10 +258,18 @@ case class InBoundOpenCorridorSettlementData(
   finality_depth: Option[Long]
 )
 
+object InBoundOpenCorridorSettlementData {
+  given jsonCodec: JsonValueCodec[InBoundOpenCorridorSettlementData] = JsonCodecs.derived
+}
+
 /** Envelope keys are camelCase on the wire — matches the Bank Node's `ReplyEnvelope`. */
 case class OpenCorridorInboundCallContext(
   correlationId: String
 )
+
+object OpenCorridorInboundCallContext {
+  given jsonCodec: JsonValueCodec[OpenCorridorInboundCallContext] = JsonCodecs.derived
+}
 
 /** `errorCode == ""` means success. Non-empty codes are the Bank Node's
   * `OBP-BANK-NODE-*` failures (COMMITMENT-MISMATCH, CBS-DELIVERY-FAILED,
@@ -223,6 +279,10 @@ case class OpenCorridorReplyStatus(
   errorCode: String,
   backendMessages: List[String]
 )
+
+object OpenCorridorReplyStatus {
+  given jsonCodec: JsonValueCodec[OpenCorridorReplyStatus] = JsonCodecs.derived
+}
 
 /**
  * The reply envelope the Bank Node sends on `replyTo`, matched by
@@ -235,3 +295,7 @@ case class InBoundOpenCorridorReply(
   status: OpenCorridorReplyStatus,
   data: JValue
 )
+
+object InBoundOpenCorridorReply {
+  given jsonCodec: JsonValueCodec[InBoundOpenCorridorReply] = JsonCodecs.derived
+}

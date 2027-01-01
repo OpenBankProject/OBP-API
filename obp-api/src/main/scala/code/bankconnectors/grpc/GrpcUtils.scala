@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors.grpc
 
+import scala.reflect.ClassTag
 import org.json4s._
 import code.api.util.APIUtil
 import code.api.util.ErrorMessages.AdapterUnknownError
@@ -37,7 +38,6 @@ import com.openbankproject.commons.model.TopicTrait
 import io.grpc.netty.shaded.io.grpc.netty.{GrpcSslContexts, NettyChannelBuilder}
 import io.grpc.netty.shaded.io.netty.handler.ssl.SslContextBuilder
 import net.liftweb.common.{Box, Empty}
-import org.json4s.native.Serialization.write
 
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -90,8 +90,8 @@ object GrpcUtils extends MdcLoggable {
   lazy val blockingStub: ObpConnectorServiceGrpc.ObpConnectorServiceBlockingStub =
     ObpConnectorServiceGrpc.blockingStub(channel)
 
-  def sendRequest[T: Manifest](processName: String, outBound: TopicTrait): Future[Box[T]] = {
-    val outBoundJson: String = write(outBound)
+  def sendRequest[T: ClassTag](processName: String, outBound: TopicTrait): Future[Box[T]] = {
+    val outBoundJson: String = code.bankconnectors.Connector.writeOutBound(outBound)
     logger.debug(s"${GrpcConnector_vFeb2026.toString} outBoundJson: $processName = $outBoundJson")
 
     Future {

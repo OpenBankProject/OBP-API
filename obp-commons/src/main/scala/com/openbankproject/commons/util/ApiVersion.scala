@@ -27,6 +27,10 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.util
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.openbankproject.commons.util.JsonCodecs
+import com.openbankproject.commons.util.JsonCodecs.given
+
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 
@@ -116,6 +120,10 @@ case class ScannedApiVersion(urlPrefix: String, apiStandard: String, apiShortVer
 
     JObject(jFields)
   }
+}
+
+object ScannedApiVersion {
+  given jsonCodec: JsonValueCodec[ScannedApiVersion] = JsonCodecs.derived
 }
 
 object ApiVersion {

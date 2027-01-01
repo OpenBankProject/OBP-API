@@ -23,6 +23,7 @@ Osloer Strasse 16/17
 Berlin 13359, Germany
 */
 
+import scala.reflect.ClassTag
 import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions
 import code.api.util.APIUtil.{AdapterImplementation, MessageDoc, OBPReturnType, _}
 import code.api.util.ErrorMessages._
@@ -1543,7 +1544,7 @@ trait StoredProcedureConnector_vDec2019 extends Connector with CommonConnectorMe
     result
   }
 
-  private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](procedureName: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
+  private[this] def sendRequest[T <: InBoundTrait[_]: ClassTag](procedureName: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)
     Future{

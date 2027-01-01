@@ -23,6 +23,7 @@ Osloer Strasse 16/17
 Berlin 13359, Germany
 */
 
+import scala.reflect.ClassTag
 import scala.language.implicitConversions
 import _root_.org.apache.pekko.stream.StreamTcpException
 import org.apache.pekko.http.scaladsl.model._
@@ -1672,7 +1673,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
       .foldLeft(s"$baseUrl/$methodName")((url, pair) => url.concat(s"/${pair._1}/${urlValueConverter(pair._2)}")) + queryParams.getOrElse("")
   }
 
-  private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](url: String, method: HttpMethod, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
+  private[this] def sendRequest[T <: InBoundTrait[_]: ClassTag](url: String, method: HttpMethod, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)
     val methodRouting = MethodRoutingHolder.methodRouting
@@ -1684,7 +1685,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
         val source = decompose(outBound)
         val builtJson = JsonUtils.buildJson(source, m)
         compactRender(builtJson)
-      case _ => org.json4s.native.Serialization.write(outBound)
+      case _ => Connector.writeOutBound(outBound)
     }
     val request = prepareHttpRequest(url, method, HttpProtocols.`HTTP/1.1`, outBoundJson).withHeaders(buildHeaders(url, outBoundJson, callContext))
     logger.debug(s"RestConnector_vMar2019 request is : $request")
@@ -1727,11 +1728,11 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
       .map(_.utf8String)
   }
 
-  private[this] def extractEntity[T: Manifest](responseEntity: ResponseEntity, inBoundMapping: Box[JObject]): Future[Box[T]] = {
+  private[this] def extractEntity[T: ClassTag](responseEntity: ResponseEntity, inBoundMapping: Box[JObject]): Future[Box[T]] = {
     this.extractBody(responseEntity)
       .map({
         case null => Empty
-        case str => Connector.extractAdapterResponse[T](str, inBoundMapping, manifest[T].runtimeClass.getSimpleName)
+        case str => Connector.extractAdapterResponse[T](str, inBoundMapping, summon[ClassTag[T]].runtimeClass.getSimpleName)
       })
   }
 

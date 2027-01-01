@@ -26,6 +26,10 @@ TESOBE (http://www.tesobe.com/)
   */
 package com.openbankproject.commons.model
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.openbankproject.commons.util.JsonCodecs
+import com.openbankproject.commons.util.JsonCodecs.given
+
 import com.openbankproject.commons.util.{OBPRequired, optional}
 
 import java.util.Date
@@ -73,6 +77,10 @@ case class BankIdAccountIdViewId(bankId : BankId, accountId : AccountId, viewId 
   override def toString = s"BankIdAccountIdViewId($bankId,$accountId,$viewId)"
 }
 
+object BankIdAccountIdViewId {
+  given jsonCodec: JsonValueCodec[BankIdAccountIdViewId] = JsonCodecs.derived
+}
+
 /*
 Examples of viewId are "owner", "accountant", "auditor" etc.
 They are only unique for bank and account
@@ -82,6 +90,7 @@ case class ViewId(val value : String) {
 }
 
 object ViewId {
+  given jsonCodec: JsonValueCodec[ViewId] = JsonCodecs.derived
   def unapply(id : String) = Some(ViewId(id))
 }
 
@@ -90,10 +99,12 @@ case class TransactionId(val value : String) {
 }
 
 object TransactionId {
+  given jsonCodec: JsonValueCodec[TransactionId] = JsonCodecs.derived
   def unapply(id : String) = Some(TransactionId(id))
 }
 
 object TransactionRequestType {
+  given jsonCodec: JsonValueCodec[TransactionRequestType] = JsonCodecs.derived
   def unapply(id : String) = Some(TransactionRequestType(id))
 }
 
@@ -103,6 +114,10 @@ case class TransactionRequestType(value : String) {
 
 case class TransactionRequestStatusValue(value : String) {
   override def toString = value
+}
+
+object TransactionRequestStatusValue {
+  given jsonCodec: JsonValueCodec[TransactionRequestStatusValue] = JsonCodecs.derived
 }
 
 trait TransactionRequestStatus{
@@ -122,6 +137,7 @@ case class TransactionRequestId(val value : String) {
 }
 
 object TransactionRequestId {
+  given jsonCodec: JsonValueCodec[TransactionRequestId] = JsonCodecs.derived
   def unapply(id : String) = Some(TransactionRequestId(id))
 }
 
@@ -130,6 +146,7 @@ case class TransactionTypeId(val value : String) {
 }
 
 object TransactionTypeId {
+  given jsonCodec: JsonValueCodec[TransactionTypeId] = JsonCodecs.derived
   def unapply(id : String) = Some(TransactionTypeId(id))
 }
 case class RegulatedEntityId(val value : String) {
@@ -137,6 +154,7 @@ case class RegulatedEntityId(val value : String) {
 }
 
 object RegulatedEntityId {
+  given jsonCodec: JsonValueCodec[RegulatedEntityId] = JsonCodecs.derived
   def unapply(id : String) = Some(RegulatedEntityId(id))
 }
 
@@ -145,6 +163,7 @@ case class BalanceId(val value : String) {
 }
 
 object BalanceId {
+  given jsonCodec: JsonValueCodec[BalanceId] = JsonCodecs.derived
   def unapply(id : String) = Some(BalanceId(id))
 }
 
@@ -153,6 +172,7 @@ case class AccountId(val value : String) {
 }
 
 object AccountId {
+  given jsonCodec: JsonValueCodec[AccountId] = JsonCodecs.derived
   def unapply(id : String) = Some(AccountId(id))
 }
 
@@ -161,6 +181,7 @@ case class BankId(value : String) {
 }
 
 object BankId {
+  given jsonCodec: JsonValueCodec[BankId] = JsonCodecs.derived
   def unapply(id : String) = Some(BankId(id))
 }
 
@@ -169,6 +190,7 @@ case class AccountRoutingAddress(val value: String) {
 }
 
 object AccountRoutingAddress {
+  given jsonCodec: JsonValueCodec[AccountRoutingAddress] = JsonCodecs.derived
   def unapply(id: String) = Some(AccountRoutingAddress(id))
 }
 
@@ -177,6 +199,7 @@ case class CustomerId(val value : String) {
 }
 
 object CustomerId {
+  given jsonCodec: JsonValueCodec[CustomerId] = JsonCodecs.derived
   def unapply(id : String) = Some(CustomerId(id))
 }
 
@@ -187,6 +210,7 @@ case class CounterpartyId(val value : String) {
 }
 
 object CounterpartyId {
+  given jsonCodec: JsonValueCodec[CounterpartyId] = JsonCodecs.derived
   def unapply(id : String) = Some(CounterpartyId(id))
 }
 
@@ -197,6 +221,10 @@ class AccountOwner(
 )
 
 case class BankIdAccountId(bankId : BankId, accountId : AccountId)
+
+object BankIdAccountId {
+  given jsonCodec: JsonValueCodec[BankIdAccountId] = JsonCodecs.derived
+}
 
 trait BankAccount{
   def accountId : AccountId
@@ -258,6 +286,10 @@ case class BankAccountInMemory(
   accountRules: List[AccountRule] = Nil
 ) extends BankAccount
 
+object BankAccountInMemory {
+  given jsonCodec: JsonValueCodec[BankAccountInMemory] = JsonCodecs.derived
+}
+
 /*
 The other bank account or counterparty in a transaction
 as see from the perspective of the original party.
@@ -288,6 +320,10 @@ case class Counterparty(
   val isBeneficiary: Boolean // True if the originAccount can send money to the Counterparty
 )
 
+object Counterparty {
+  given jsonCodec: JsonValueCodec[Counterparty] = JsonCodecs.derived
+}
+
 case class CounterpartyCore(
    kind:String,
    counterpartyId: String,
@@ -302,6 +338,10 @@ case class CounterpartyCore(
    isBeneficiary: Boolean // True if the originAccount can send money to the Counterparty
 )
 
+object CounterpartyCore {
+  given jsonCodec: JsonValueCodec[CounterpartyCore] = JsonCodecs.derived
+}
+
 case class TransactionCore(
   id: TransactionId,
   thisAccount: BankAccount,
@@ -315,22 +355,40 @@ case class TransactionCore(
   balance: BigDecimal
 )
 
+object TransactionCore {
+  given jsonCodec: JsonValueCodec[TransactionCore] = JsonCodecs.derived
+}
+
 case class AmountOfMoney (
   currency: String,
   amount: String
 ) extends AmountOfMoneyTrait
-object AmountOfMoney extends Converter[AmountOfMoneyTrait, AmountOfMoney]
+object AmountOfMoney extends Converter[AmountOfMoneyTrait, AmountOfMoney] {
+  given jsonCodec: JsonValueCodec[AmountOfMoney] = JsonCodecs.derived
+}
 
 case class Iban(
   iban: String
 )
+
+object Iban {
+  given jsonCodec: JsonValueCodec[Iban] = JsonCodecs.derived
+}
 case class IbanAddress(
   address: String
 )
+
+object IbanAddress {
+  given jsonCodec: JsonValueCodec[IbanAddress] = JsonCodecs.derived
+}
 case class IbanChecker(
                  isValid: Boolean,
                  details: Option[IbanDetails]
 )
+
+object IbanChecker {
+  given jsonCodec: JsonValueCodec[IbanChecker] = JsonCodecs.derived
+}
 case class IbanDetails(bic: String,
                        bank: String,
                        branch: String,
@@ -347,20 +405,36 @@ case class IbanDetails(bic: String,
                        sepaCardClearing: String
                       )
 
+object IbanDetails {
+  given jsonCodec: JsonValueCodec[IbanDetails] = JsonCodecs.derived
+}
+
 case class Attribute(
   name: String,
   `type`: String,
   value: String
 )
+
+object Attribute {
+  given jsonCodec: JsonValueCodec[Attribute] = JsonCodecs.derived
+}
 case class AccountRule(
   scheme: String, 
   value: String
 )
 
+object AccountRule {
+  given jsonCodec: JsonValueCodec[AccountRule] = JsonCodecs.derived
+}
+
 case class AccountRouting(
   scheme: String,
   address: String
 )
+
+object AccountRouting {
+  given jsonCodec: JsonValueCodec[AccountRouting] = JsonCodecs.derived
+}
 
 trait BankAccountRoutingTrait {
   def bankId: BankId
@@ -376,6 +450,10 @@ case class CoreAccount(
   accountRoutings: List[AccountRouting]
 )
 
+object CoreAccount {
+  given jsonCodec: JsonValueCodec[CoreAccount] = JsonCodecs.derived
+}
+
 case class AccountBalance(
   id: String,
   label: String,
@@ -383,6 +461,10 @@ case class AccountBalance(
   accountRoutings: List[AccountRouting],
   balance: AmountOfMoney
 )
+
+object AccountBalance {
+  given jsonCodec: JsonValueCodec[AccountBalance] = JsonCodecs.derived
+}
 
 case class AccountBalances(
   id: String,
@@ -394,10 +476,18 @@ case class AccountBalances(
   overallBalanceDate: Date
 )
 
+object AccountBalances {
+  given jsonCodec: JsonValueCodec[AccountBalances] = JsonCodecs.derived
+}
+
 case class BankAccountBalance(
   balance: AmountOfMoney,
   balanceType: String,
 )
+
+object BankAccountBalance {
+  given jsonCodec: JsonValueCodec[BankAccountBalance] = JsonCodecs.derived
+}
 
 case class FirehoseAccountUser(
   id : String,
@@ -405,9 +495,25 @@ case class FirehoseAccountUser(
   displayName : String
 )
 
+object FirehoseAccountUser {
+  given jsonCodec: JsonValueCodec[FirehoseAccountUser] = JsonCodecs.derived
+}
+
 case class FastFirehoseOwners(user_id: String, provider: String, user_name: String)
+
+object FastFirehoseOwners {
+  given jsonCodec: JsonValueCodec[FastFirehoseOwners] = JsonCodecs.derived
+}
 case class FastFirehoseRoutings(bank_id: String, account_id: String)
+
+object FastFirehoseRoutings {
+  given jsonCodec: JsonValueCodec[FastFirehoseRoutings] = JsonCodecs.derived
+}
 case class FastFirehoseAttributes(`type`: String, code: String, value: String)
+
+object FastFirehoseAttributes {
+  given jsonCodec: JsonValueCodec[FastFirehoseAttributes] = JsonCodecs.derived
+}
 case class FastFirehoseAccount(
   id: String,
   bankId: String,
@@ -420,15 +526,27 @@ case class FastFirehoseAccount(
   accountAttributes: List[FastFirehoseAttributes],
 )
 
+object FastFirehoseAccount {
+  given jsonCodec: JsonValueCodec[FastFirehoseAccount] = JsonCodecs.derived
+}
+
 case class FastFirehoseAccounts(
   accounts: List[FastFirehoseAccount]
 )
+
+object FastFirehoseAccounts {
+  given jsonCodec: JsonValueCodec[FastFirehoseAccounts] = JsonCodecs.derived
+}
 
 case class AccountsBalances(
   accounts: List[AccountBalance],
   overallBalance: AmountOfMoney,
   overallBalanceDate: Date
 )
+
+object AccountsBalances {
+  given jsonCodec: JsonValueCodec[AccountsBalances] = JsonCodecs.derived
+}
 
 case class AccountHeld(
   id: String,
@@ -437,6 +555,10 @@ case class AccountHeld(
   number: String,
   accountRoutings: List[AccountRouting]
 )
+
+object AccountHeld {
+  given jsonCodec: JsonValueCodec[AccountHeld] = JsonCodecs.derived
+}
 
 case class AccountDirectoryItem(
   id: String,
@@ -449,14 +571,26 @@ case class AccountDirectoryItem(
   accountAttributes: List[FastFirehoseAttributes]
 )
 
+object AccountDirectoryItem {
+  given jsonCodec: JsonValueCodec[AccountDirectoryItem] = JsonCodecs.derived
+}
+
 case class CounterpartyBespoke(
   key: String,
   value: String
 )
 
+object CounterpartyBespoke {
+  given jsonCodec: JsonValueCodec[CounterpartyBespoke] = JsonCodecs.derived
+}
+
 case class CustomerDependant(
   dateOfBirth: Date
 )
+
+object CustomerDependant {
+  given jsonCodec: JsonValueCodec[CustomerDependant] = JsonCodecs.derived
+}
 
 trait DoubleEntryBookTransactionTrait {
   def transactionRequestBankId: Option[BankId]
@@ -481,5 +615,7 @@ case class DoubleEntryTransaction(
                                   creditTransactionAccountId: AccountId,
                                   creditTransactionId: TransactionId
                                  ) extends DoubleEntryBookTransactionTrait
-object DoubleEntryTransaction extends Converter[DoubleEntryBookTransactionTrait, DoubleEntryTransaction]
+object DoubleEntryTransaction extends Converter[DoubleEntryBookTransactionTrait, DoubleEntryTransaction] {
+  given jsonCodec: JsonValueCodec[DoubleEntryTransaction] = JsonCodecs.derived
+}
 

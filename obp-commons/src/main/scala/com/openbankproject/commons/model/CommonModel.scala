@@ -26,6 +26,10 @@ TESOBE (http://www.tesobe.com/)
   */
 package com.openbankproject.commons.model
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.openbankproject.commons.util.JsonCodecs
+import com.openbankproject.commons.util.JsonCodecs.given
+
 import org.json4s._
 import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
@@ -68,14 +72,18 @@ case class ProductAttributeCommons(
                                     attributeType : ProductAttributeType.Value,
                                     value :String, 
                                     isActive: Option[Boolean] = None) extends ProductAttribute
-object ProductAttributeCommons extends Converter[ProductAttribute, ProductAttributeCommons]
+object ProductAttributeCommons extends Converter[ProductAttribute, ProductAttributeCommons] {
+  given jsonCodec: JsonValueCodec[ProductAttributeCommons] = JsonCodecs.derived
+}
 
 
 case class ProductCollectionCommons(
                                      collectionCode :String,
                                      productCode :String) extends ProductCollection
 
-object ProductCollectionCommons extends Converter[ProductCollection, ProductCollectionCommons]
+object ProductCollectionCommons extends Converter[ProductCollection, ProductCollectionCommons] {
+  given jsonCodec: JsonValueCodec[ProductCollectionCommons] = JsonCodecs.derived
+}
 
 
 case class AccountAttributeCommons(
@@ -88,7 +96,9 @@ case class AccountAttributeCommons(
                                     value :String,
                                     productInstanceCode: Option[String] = None) extends AccountAttribute
 
-object AccountAttributeCommons extends Converter[AccountAttribute, AccountAttributeCommons]
+object AccountAttributeCommons extends Converter[AccountAttribute, AccountAttributeCommons] {
+  given jsonCodec: JsonValueCodec[AccountAttributeCommons] = JsonCodecs.derived
+}
 
 
 case class AccountApplicationCommons(
@@ -99,7 +109,9 @@ case class AccountApplicationCommons(
                                       dateOfApplication :Date,
                                       status :String) extends AccountApplication
 
-object AccountApplicationCommons extends Converter[AccountApplication, AccountApplicationCommons]
+object AccountApplicationCommons extends Converter[AccountApplication, AccountApplicationCommons] {
+  given jsonCodec: JsonValueCodec[AccountApplicationCommons] = JsonCodecs.derived
+}
 
 
 case class UserAuthContextCommons(
@@ -110,7 +122,9 @@ case class UserAuthContextCommons(
                                    timeStamp :Date,
                                    consumerId :String) extends UserAuthContext
 
-object UserAuthContextCommons extends Converter[UserAuthContext, UserAuthContextCommons]
+object UserAuthContextCommons extends Converter[UserAuthContext, UserAuthContextCommons] {
+  given jsonCodec: JsonValueCodec[UserAuthContextCommons] = JsonCodecs.derived
+}
 
 
 case class BankAccountCommons(
@@ -132,7 +146,9 @@ case class BankAccountCommons(
                                accountHolder :String,
                                override val attributes : Option[List[Attribute]] = None) extends BankAccount
 
-object BankAccountCommons extends Converter[BankAccount, BankAccountCommons]
+object BankAccountCommons extends Converter[BankAccount, BankAccountCommons] {
+  given jsonCodec: JsonValueCodec[BankAccountCommons] = JsonCodecs.derived
+}
 
 case class BankAccountBalanceTraitCommons(
   bankId :BankId,
@@ -144,13 +160,17 @@ case class BankAccountBalanceTraitCommons(
   referenceDate: Option[String],
 ) extends BankAccountBalanceTrait
 
-object BankAccountBalanceTraitCommons extends Converter[BankAccountBalanceTrait, BankAccountBalanceTraitCommons]
+object BankAccountBalanceTraitCommons extends Converter[BankAccountBalanceTrait, BankAccountBalanceTraitCommons] {
+  given jsonCodec: JsonValueCodec[BankAccountBalanceTraitCommons] = JsonCodecs.derived
+}
 
 case class ProductCollectionItemCommons(
                                          collectionCode :String,
                                          memberProductCode :String) extends ProductCollectionItem
 
-object ProductCollectionItemCommons extends Converter[ProductCollectionItem, ProductCollectionItemCommons]
+object ProductCollectionItemCommons extends Converter[ProductCollectionItem, ProductCollectionItemCommons] {
+  given jsonCodec: JsonValueCodec[ProductCollectionItemCommons] = JsonCodecs.derived
+}
 
 
 case class CustomerCommons(
@@ -174,10 +194,12 @@ case class CustomerCommons(
                             title :String,
                             branchId :String,
                             nameSuffix :String,
-                            customerType :Option[String] = Some("INDIVIDUAL"),
-                            parentCustomerId :Option[String] = Some("")) extends Customer
+                            customerType :Option[String] = None,
+                            parentCustomerId :Option[String] = None) extends Customer
 
-object CustomerCommons extends Converter[Customer, CustomerCommons]
+object CustomerCommons extends Converter[Customer, CustomerCommons] {
+  given jsonCodec: JsonValueCodec[CustomerCommons] = JsonCodecs.derived
+}
 
 case class AgentCommons(
   agentId: String,
@@ -188,7 +210,9 @@ case class AgentCommons(
   isConfirmedAgent: Boolean,
   isPendingAgent: Boolean,
 ) extends Agent
-object AgentCommons extends Converter[Agent, AgentCommons]
+object AgentCommons extends Converter[Agent, AgentCommons] {
+  given jsonCodec: JsonValueCodec[AgentCommons] = JsonCodecs.derived
+}
 
 case class CustomerAddressCommons(
                                    customerId :String,
@@ -205,7 +229,9 @@ case class CustomerAddressCommons(
                                    tags :String,
                                    insertDate :Date) extends CustomerAddress
 
-object CustomerAddressCommons extends Converter[CustomerAddress, CustomerAddressCommons]
+object CustomerAddressCommons extends Converter[CustomerAddress, CustomerAddressCommons] {
+  given jsonCodec: JsonValueCodec[CustomerAddressCommons] = JsonCodecs.derived
+}
 
 //This class is only used for connector.getBankAccountsForUser method. Not the used for accounts relevant endpoints.
 //It will get the bankId, accountId and viewsToGenerate to create the OBP side data, such as views, accountHolder.
@@ -238,7 +264,9 @@ case class InboundAccountCommons(
                                         @optional
                                         accountRoutingAddress :String) extends InboundAccount
 
-object InboundAccountCommons extends Converter[InboundAccount, InboundAccountCommons]
+object InboundAccountCommons extends Converter[InboundAccount, InboundAccountCommons] {
+  given jsonCodec: JsonValueCodec[InboundAccountCommons] = JsonCodecs.derived
+}
 
 
 case class AtmTCommons(
@@ -291,7 +319,9 @@ case class AtmTCommons(
                         phone: Option[String] = None,
 ) extends AtmT
 
-object AtmTCommons extends Converter[AtmT, AtmTCommons]
+object AtmTCommons extends Converter[AtmT, AtmTCommons] {
+  given jsonCodec: JsonValueCodec[AtmTCommons] = JsonCodecs.derived
+}
 
 
 case class BankCommons(
@@ -331,7 +361,9 @@ case class BankCommons(
 }
 
 
-object BankCommons extends Converter[Bank, BankCommons]
+object BankCommons extends Converter[Bank, BankCommons] {
+  given jsonCodec: JsonValueCodec[BankCommons] = JsonCodecs.derived
+}
 
 case class CounterpartyTraitCommons(
                                      createdByUserId :String,
@@ -353,7 +385,9 @@ case class CounterpartyTraitCommons(
                                      isBeneficiary :Boolean,
                                      bespoke :List[CounterpartyBespoke]) extends CounterpartyTrait
 
-object CounterpartyTraitCommons extends Converter[CounterpartyTrait, CounterpartyTraitCommons]
+object CounterpartyTraitCommons extends Converter[CounterpartyTrait, CounterpartyTraitCommons] {
+  given jsonCodec: JsonValueCodec[CounterpartyTraitCommons] = JsonCodecs.derived
+}
 
 
 case class TaxResidenceCommons(
@@ -362,7 +396,9 @@ case class TaxResidenceCommons(
                                 domain :String,
                                 taxNumber :String) extends TaxResidence
 
-object TaxResidenceCommons extends Converter[TaxResidence, TaxResidenceCommons]
+object TaxResidenceCommons extends Converter[TaxResidence, TaxResidenceCommons] {
+  given jsonCodec: JsonValueCodec[TaxResidenceCommons] = JsonCodecs.derived
+}
 
 
 case class BranchTCommons(
@@ -384,7 +420,9 @@ case class BranchTCommons(
                            phoneNumber : Option[String],
                            isDeleted : Option[Boolean]) extends BranchT
 
-object BranchTCommons extends Converter[BranchT, BranchTCommons]
+object BranchTCommons extends Converter[BranchT, BranchTCommons] {
+  given jsonCodec: JsonValueCodec[BranchTCommons] = JsonCodecs.derived
+}
 
 
 case class MeetingCommons(
@@ -398,7 +436,9 @@ case class MeetingCommons(
                            creator :ContactDetails,
                            invitees :List[Invitee]) extends Meeting
 
-object MeetingCommons extends Converter[Meeting, MeetingCommons]
+object MeetingCommons extends Converter[Meeting, MeetingCommons] {
+  given jsonCodec: JsonValueCodec[MeetingCommons] = JsonCodecs.derived
+}
 
 case class ProductCommons(bankId: BankId,
                        code : ProductCode,
@@ -413,14 +453,18 @@ case class ProductCommons(bankId: BankId,
                        description: String,
                        meta: Meta) extends Product
 
-object ProductCommons extends Converter[Product, ProductCommons]
+object ProductCommons extends Converter[Product, ProductCommons] {
+  given jsonCodec: JsonValueCodec[ProductCommons] = JsonCodecs.derived
+}
 
 case class TransactionRequestCommonBodyJSONCommons(
   value: AmountOfMoneyJsonV121,
   description: String,
 ) extends TransactionRequestCommonBodyJSON
 
-object TransactionRequestCommonBodyJSONCommons extends Converter[TransactionRequestCommonBodyJSON, TransactionRequestCommonBodyJSONCommons]
+object TransactionRequestCommonBodyJSONCommons extends Converter[TransactionRequestCommonBodyJSON, TransactionRequestCommonBodyJSONCommons] {
+  given jsonCodec: JsonValueCodec[TransactionRequestCommonBodyJSONCommons] = JsonCodecs.derived
+}
 
 case class BerlinGroupTransactionRequestCommonBodyJsonCommons(
   endToEndIdentification:  Option[String],
@@ -451,14 +495,18 @@ case class BerlinGroupTransactionRequestCommonBodyJsonCommons(
   requestedExecutionTime: Option[String],
 ) extends BerlinGroupTransactionRequestCommonBodyJson
 
-object BerlinGroupTransactionRequestCommonBodyJsonCommons extends Converter[BerlinGroupTransactionRequestCommonBodyJson, BerlinGroupTransactionRequestCommonBodyJsonCommons]
+object BerlinGroupTransactionRequestCommonBodyJsonCommons extends Converter[BerlinGroupTransactionRequestCommonBodyJson, BerlinGroupTransactionRequestCommonBodyJsonCommons] {
+  given jsonCodec: JsonValueCodec[BerlinGroupTransactionRequestCommonBodyJsonCommons] = JsonCodecs.derived
+}
 
 case class TransactionRequestStatusCommons(
                                             transactionRequestId: String,
                                             bulkTransactionsStatus: List[TransactionStatus]
                                           ) extends TransactionRequestStatus
 
-object TransactionRequestStatusCommons extends Converter[TransactionRequestStatus, TransactionRequestStatusCommons]
+object TransactionRequestStatusCommons extends Converter[TransactionRequestStatus, TransactionRequestStatusCommons] {
+  given jsonCodec: JsonValueCodec[TransactionRequestStatusCommons] = JsonCodecs.derived
+}
 
 
 
@@ -475,7 +523,9 @@ case class KycCheckCommons(
                             override val comments : String
                           ) extends KycCheck
 
-object KycCheckCommons extends Converter[KycCheck, KycCheckCommons]
+object KycCheckCommons extends Converter[KycCheck, KycCheckCommons] {
+  given jsonCodec: JsonValueCodec[KycCheckCommons] = JsonCodecs.derived
+}
 
 case class KycDocumentCommons(
   override val bankId: String,
@@ -489,7 +539,9 @@ case class KycDocumentCommons(
   override val expiryDate : Date
 ) extends KycDocument
 
-object KycDocumentCommons extends Converter[KycDocument, KycDocumentCommons]
+object KycDocumentCommons extends Converter[KycDocument, KycDocumentCommons] {
+  given jsonCodec: JsonValueCodec[KycDocumentCommons] = JsonCodecs.derived
+}
 
 case class KycMediaCommons (
   override val bankId: String,
@@ -503,7 +555,9 @@ case class KycMediaCommons (
   override val relatesToKycCheckId : String
 ) extends KycMedia
 
-object KycMediaCommons extends Converter[KycMedia, KycMediaCommons]
+object KycMediaCommons extends Converter[KycMedia, KycMediaCommons] {
+  given jsonCodec: JsonValueCodec[KycMediaCommons] = JsonCodecs.derived
+}
 
 case class KycStatusCommons (
   override val bankId: String,
@@ -513,7 +567,9 @@ case class KycStatusCommons (
   override val date : Date
 ) extends KycStatus
 
-object KycStatusCommons extends Converter[KycStatus, KycStatusCommons]
+object KycStatusCommons extends Converter[KycStatus, KycStatusCommons] {
+  given jsonCodec: JsonValueCodec[KycStatusCommons] = JsonCodecs.derived
+}
 
 case class CustomerMessageCommons(
   override val messageId: String,
@@ -523,7 +579,9 @@ case class CustomerMessageCommons(
   override val fromPerson: String,
   override val transport: Option[String] = None,
 ) extends CustomerMessage
-object CustomerMessageCommons extends Converter[CustomerMessage, CustomerMessageCommons]
+object CustomerMessageCommons extends Converter[CustomerMessage, CustomerMessageCommons] {
+  given jsonCodec: JsonValueCodec[CustomerMessageCommons] = JsonCodecs.derived
+}
 
 case class CustomerAttributeCommons (
   override val bankId: BankId,
@@ -533,7 +591,9 @@ case class CustomerAttributeCommons (
   override val name: String,
   override val value: String,
 ) extends CustomerAttribute
-object CustomerAttributeCommons extends Converter[CustomerAttribute, CustomerAttributeCommons]
+object CustomerAttributeCommons extends Converter[CustomerAttribute, CustomerAttributeCommons] {
+  given jsonCodec: JsonValueCodec[CustomerAttributeCommons] = JsonCodecs.derived
+}
 
 case class TransactionAttributeCommons (
     override val  bankId: BankId,
@@ -543,7 +603,9 @@ case class TransactionAttributeCommons (
     override val  name: String,
     override val  value: String,
 ) extends TransactionAttribute
-object TransactionAttributeCommons extends Converter[TransactionAttribute, TransactionAttributeCommons]
+object TransactionAttributeCommons extends Converter[TransactionAttribute, TransactionAttributeCommons] {
+  given jsonCodec: JsonValueCodec[TransactionAttributeCommons] = JsonCodecs.derived
+}
 
 case class BankAttributeTraitCommons (
     override val bankId: BankId,
@@ -553,7 +615,9 @@ case class BankAttributeTraitCommons (
     override val value: String,
     override val isActive: Option[Boolean]
 ) extends BankAttributeTrait
-object BankAttributeTraitCommons extends Converter[BankAttributeTrait, BankAttributeTraitCommons]
+object BankAttributeTraitCommons extends Converter[BankAttributeTrait, BankAttributeTraitCommons] {
+  given jsonCodec: JsonValueCodec[BankAttributeTraitCommons] = JsonCodecs.derived
+}
 
 case class FXRateCommons (
   override val bankId : BankId,
@@ -563,7 +627,9 @@ case class FXRateCommons (
   override val inverseConversionValue: Double,
   override val effectiveDate: Date
 ) extends FXRate
-object FXRateCommons extends Converter[FXRate, FXRateCommons]
+object FXRateCommons extends Converter[FXRate, FXRateCommons] {
+  given jsonCodec: JsonValueCodec[FXRateCommons] = JsonCodecs.derived
+}
 
 
 case class TransactionRequestTypeChargeCommons (
@@ -573,7 +639,9 @@ case class TransactionRequestTypeChargeCommons (
    override val chargeAmount: String,
    override val chargeSummary: String
 ) extends TransactionRequestTypeCharge
-object TransactionRequestTypeChargeCommons extends Converter[TransactionRequestTypeCharge, TransactionRequestTypeChargeCommons]
+object TransactionRequestTypeChargeCommons extends Converter[TransactionRequestTypeCharge, TransactionRequestTypeChargeCommons] {
+  given jsonCodec: JsonValueCodec[TransactionRequestTypeChargeCommons] = JsonCodecs.derived
+}
 
 case class DirectDebitTraitCommons (
     override val directDebitId: String,
@@ -588,14 +656,18 @@ case class DirectDebitTraitCommons (
     override val dateExpires: Date,
     override val active: Boolean
 ) extends DirectDebitTrait
-object DirectDebitTraitCommons extends Converter[DirectDebitTrait, DirectDebitTraitCommons]
+object DirectDebitTraitCommons extends Converter[DirectDebitTrait, DirectDebitTraitCommons] {
+  given jsonCodec: JsonValueCodec[DirectDebitTraitCommons] = JsonCodecs.derived
+}
 
 case class TransactionStatusCommons(
    override val transactionId : String,
    override val transactionStatus: String,
    override val transactionTimestamp: String
 ) extends TransactionStatus
-object TransactionStatusCommons extends Converter[TransactionStatus, TransactionStatusCommons]
+object TransactionStatusCommons extends Converter[TransactionStatus, TransactionStatusCommons] {
+  given jsonCodec: JsonValueCodec[TransactionStatusCommons] = JsonCodecs.derived
+}
 
 case class ChallengeCommons(
   override val challengeId : String,
@@ -616,7 +688,9 @@ case class ChallengeCommons(
   override val challengeContextHash: Option[String] = None,
   override val challengeContextStructure: Option[String] = None
 ) extends ChallengeTrait
-object ChallengeCommons extends Converter[ChallengeTrait, ChallengeCommons]
+object ChallengeCommons extends Converter[ChallengeTrait, ChallengeCommons] {
+  given jsonCodec: JsonValueCodec[ChallengeCommons] = JsonCodecs.derived
+}
 
 case class ProductFeeTraitCommons(
   bankId: BankId,
@@ -630,7 +704,9 @@ case class ProductFeeTraitCommons(
   frequency: String,
   `type`: String) extends ProductFeeTrait
 
-object ProductFeeTraitCommons extends Converter[ProductFeeTrait, ProductFeeTraitCommons]
+object ProductFeeTraitCommons extends Converter[ProductFeeTrait, ProductFeeTraitCommons] {
+  given jsonCodec: JsonValueCodec[ProductFeeTraitCommons] = JsonCodecs.derived
+}
 
 
 case class CustomerAccountLinkTraitCommons(
@@ -640,7 +716,9 @@ case class CustomerAccountLinkTraitCommons(
   accountId: String,
   relationshipType: String) extends CustomerAccountLinkTrait
 
-object CustomerAccountLinkTraitCommons extends Converter[CustomerAccountLinkTrait, CustomerAccountLinkTraitCommons]
+object CustomerAccountLinkTraitCommons extends Converter[CustomerAccountLinkTrait, CustomerAccountLinkTraitCommons] {
+  given jsonCodec: JsonValueCodec[CustomerAccountLinkTraitCommons] = JsonCodecs.derived
+}
 
 case class AgentAccountLinkTraitCommons(
   agentAccountLinkId: String,
@@ -649,7 +727,9 @@ case class AgentAccountLinkTraitCommons(
   accountId: String
 ) extends AgentAccountLinkTrait
 
-object AgentAccountLinkTraitCommons extends Converter[AgentAccountLinkTrait, AgentAccountLinkTraitCommons]
+object AgentAccountLinkTraitCommons extends Converter[AgentAccountLinkTrait, AgentAccountLinkTraitCommons] {
+  given jsonCodec: JsonValueCodec[AgentAccountLinkTraitCommons] = JsonCodecs.derived
+}
 
 
 case class CounterpartyLimitTraitCommons(
@@ -687,7 +767,9 @@ case class CounterpartyLimitTraitCommons(
   }
 }
 
-object CounterpartyLimitTraitCommons extends Converter[CounterpartyLimitTrait, CounterpartyLimitTraitCommons]
+object CounterpartyLimitTraitCommons extends Converter[CounterpartyLimitTrait, CounterpartyLimitTraitCommons] {
+  given jsonCodec: JsonValueCodec[CounterpartyLimitTraitCommons] = JsonCodecs.derived
+}
 
 case class ChallengeTraitCommons(
   challengeId: String,
@@ -707,7 +789,9 @@ case class ChallengeTraitCommons(
   challengeContextHash: Option[String] = None,
   challengeContextStructure: Option[String] = None) extends ChallengeTrait with JsonFieldReName
 
-object ChallengeTraitCommons extends Converter[ChallengeTrait, ChallengeTraitCommons]
+object ChallengeTraitCommons extends Converter[ChallengeTrait, ChallengeTraitCommons] {
+  given jsonCodec: JsonValueCodec[ChallengeTraitCommons] = JsonCodecs.derivedInSnakeCase
+}
 
 
 case class PhysicalCardTraitCommons(
@@ -736,7 +820,9 @@ case class PhysicalCardTraitCommons(
   brand: Option[String]
 ) extends PhysicalCardTrait
 
-object PhysicalCardTraitCommons extends Converter[PhysicalCardTrait, PhysicalCardTraitCommons]
+object PhysicalCardTraitCommons extends Converter[PhysicalCardTrait, PhysicalCardTraitCommons] {
+  given jsonCodec: JsonValueCodec[PhysicalCardTraitCommons] = JsonCodecs.derived
+}
 
 case class TransactionRequestAttributeTraitCommons(
   bankId: BankId,
@@ -748,7 +834,9 @@ case class TransactionRequestAttributeTraitCommons(
   isPersonal: Boolean
 ) extends TransactionRequestAttributeTrait
 
-object TransactionRequestAttributeTraitCommons extends Converter[TransactionRequestAttributeTrait, TransactionRequestAttributeTraitCommons]
+object TransactionRequestAttributeTraitCommons extends Converter[TransactionRequestAttributeTrait, TransactionRequestAttributeTraitCommons] {
+  given jsonCodec: JsonValueCodec[TransactionRequestAttributeTraitCommons] = JsonCodecs.derived
+}
 
 
 case class EndpointTagTCommons(
@@ -757,7 +845,9 @@ case class EndpointTagTCommons(
   tagName: String,
   bankId: Option[String]) extends EndpointTagT
 
-object EndpointTagTCommons extends Converter[EndpointTagT, EndpointTagTCommons]
+object EndpointTagTCommons extends Converter[EndpointTagT, EndpointTagTCommons] {
+  given jsonCodec: JsonValueCodec[EndpointTagTCommons] = JsonCodecs.derived
+}
 
 case class StandingOrderTraitCommons(
   standingOrderId: String,
@@ -776,7 +866,9 @@ case class StandingOrderTraitCommons(
   dateExpires: Date,
   active: Boolean) extends StandingOrderTrait
 
-object StandingOrderTraitCommons extends Converter[StandingOrderTrait, StandingOrderTraitCommons]
+object StandingOrderTraitCommons extends Converter[StandingOrderTrait, StandingOrderTraitCommons] {
+  given jsonCodec: JsonValueCodec[StandingOrderTraitCommons] = JsonCodecs.derived
+}
 
 case class UserAuthContextUpdateCommons(
   userAuthContextUpdateId: String,
@@ -787,13 +879,17 @@ case class UserAuthContextUpdateCommons(
   status: String,
   consumerId: String) extends UserAuthContextUpdate
 
-object UserAuthContextUpdateCommons extends Converter[UserAuthContextUpdate, UserAuthContextUpdateCommons]
+object UserAuthContextUpdateCommons extends Converter[UserAuthContextUpdate, UserAuthContextUpdateCommons] {
+  given jsonCodec: JsonValueCodec[UserAuthContextUpdateCommons] = JsonCodecs.derived
+}
 
 case class ConsentImplicitSCATCommons(
   scaMethod: StrongCustomerAuthentication,
   recipient: String) extends ConsentImplicitSCAT
 
-object ConsentImplicitSCATCommons extends Converter[ConsentImplicitSCAT, ConsentImplicitSCATCommons]
+object ConsentImplicitSCATCommons extends Converter[ConsentImplicitSCAT, ConsentImplicitSCATCommons] {
+  given jsonCodec: JsonValueCodec[ConsentImplicitSCATCommons] = JsonCodecs.derived
+}
 
 
 case class CardAttributeCommons(
@@ -805,7 +901,9 @@ case class CardAttributeCommons(
   value: String
 ) extends CardAttribute with JsonFieldReName
 
-object CardAttributeCommons extends Converter[CardAttribute, CardAttributeCommons]
+object CardAttributeCommons extends Converter[CardAttribute, CardAttributeCommons] {
+  given jsonCodec: JsonValueCodec[CardAttributeCommons] = JsonCodecs.derivedInSnakeCase
+}
 
   //----------------obp-api moved to here case classes
 
@@ -813,21 +911,37 @@ case class BankRoutingJson(
   scheme: String,
   address: String
 )
+
+object BankRoutingJson {
+  given jsonCodec: JsonValueCodec[BankRoutingJson] = JsonCodecs.derived
+}
 case class BranchRoutingJsonV141(
                                   scheme: String,
                                   address: String
                                 )
+
+object BranchRoutingJsonV141 {
+  given jsonCodec: JsonValueCodec[BranchRoutingJsonV141] = JsonCodecs.derived
+}
 
 case class AccountRoutingJsonV121(
                                    scheme: String,
                                    address: String
                                  )
 
+object AccountRoutingJsonV121 {
+  given jsonCodec: JsonValueCodec[AccountRoutingJsonV121] = JsonCodecs.derived
+}
+
 case class BankAccountRoutings(
   bank:BankRoutingJson,
   account:BranchRoutingJsonV141,
   branch:AccountRoutingJsonV121
 )
+
+object BankAccountRoutings {
+  given jsonCodec: JsonValueCodec[BankAccountRoutings] = JsonCodecs.derived
+}
 
 case class AccountV310Json(
                             bank_id: String ,
@@ -837,12 +951,24 @@ case class AccountV310Json(
                             branch_routings: List[BranchRoutingJsonV141]
                           )
 
+object AccountV310Json {
+  given jsonCodec: JsonValueCodec[AccountV310Json] = JsonCodecs.derived
+}
+
 case class CheckbookOrdersJson(
                                 account: AccountV310Json ,
                                 orders: List[OrderJson]
                               )
 
+object CheckbookOrdersJson {
+  given jsonCodec: JsonValueCodec[CheckbookOrdersJson] = JsonCodecs.derived
+}
+
 case class OrderJson(order: OrderObjectJson)
+
+object OrderJson {
+  given jsonCodec: JsonValueCodec[OrderJson] = JsonCodecs.derived
+}
 
 case class OrderObjectJson(
                             order_id: String,
@@ -854,11 +980,19 @@ case class OrderObjectJson(
                             shipping_code: String
                           )
 
+object OrderObjectJson {
+  given jsonCodec: JsonValueCodec[OrderObjectJson] = JsonCodecs.derived
+}
+
 case class ObpApiLoopback(
                           connectorVersion: String,
                           gitCommit: String,
                           durationTime: String
                          ) extends TopicTrait
+
+object ObpApiLoopback {
+  given jsonCodec: JsonValueCodec[ObpApiLoopback] = JsonCodecs.derived
+}
 
 case class CardObjectJson(
                            card_type: String,
@@ -866,28 +1000,52 @@ case class CardObjectJson(
                            use_type: String
                          )
 
+object CardObjectJson {
+  given jsonCodec: JsonValueCodec[CardObjectJson] = JsonCodecs.derived
+}
+
 case class TransactionRequestAccount (
                                        bank_id: String,
                                        account_id : String
                                      )
 
+object TransactionRequestAccount {
+  given jsonCodec: JsonValueCodec[TransactionRequestAccount] = JsonCodecs.derived
+}
+
 //For SEPA, it needs the iban to find the toCounterpaty--> toBankAccount
 case class TransactionRequestIban (iban : String)
+
+object TransactionRequestIban {
+  given jsonCodec: JsonValueCodec[TransactionRequestIban] = JsonCodecs.derived
+}
 
 case class AmountOfMoneyJsonV121(
                                   currency : String,
                                   amount : String
                                 )
 
+object AmountOfMoneyJsonV121 {
+  given jsonCodec: JsonValueCodec[AmountOfMoneyJsonV121] = JsonCodecs.derived
+}
+
 case class ToAccountTransferToAccountAccount(
                                               number: String,
                                               iban: String
                                             )
 
+object ToAccountTransferToAccountAccount {
+  given jsonCodec: JsonValueCodec[ToAccountTransferToAccountAccount] = JsonCodecs.derived
+}
+
 case class FromAccountTransfer(
                                 mobile_phone_number: String,
                                 nickname: String
                               )
+
+object FromAccountTransfer {
+  given jsonCodec: JsonValueCodec[FromAccountTransfer] = JsonCodecs.derived
+}
 
 case class TransactionRequestAttributeJsonV400(
   name: String,
@@ -895,10 +1053,18 @@ case class TransactionRequestAttributeJsonV400(
   value: String,
 ) 
 
+object TransactionRequestAttributeJsonV400 {
+  given jsonCodec: JsonValueCodec[TransactionRequestAttributeJsonV400] = JsonCodecs.derived
+}
+
 case class ToAccountTransferToAtmKycDocument(
                                               `type`: String,
                                               number: String
                                             )
+
+object ToAccountTransferToAtmKycDocument {
+  given jsonCodec: JsonValueCodec[ToAccountTransferToAtmKycDocument] = JsonCodecs.derived
+}
 
 case class ToAccountTransferToAccount(
                                        name: String,
@@ -907,9 +1073,17 @@ case class ToAccountTransferToAccount(
                                        account: ToAccountTransferToAccountAccount
                                      )
 
+object ToAccountTransferToAccount {
+  given jsonCodec: JsonValueCodec[ToAccountTransferToAccount] = JsonCodecs.derived
+}
+
 case class ToAccountTransferToPhone(
                                      mobile_phone_number: String
                                    )
+
+object ToAccountTransferToPhone {
+  given jsonCodec: JsonValueCodec[ToAccountTransferToPhone] = JsonCodecs.derived
+}
 
 case class TransactionRequestTransferToPhone(
                                               value: AmountOfMoneyJsonV121,
@@ -919,12 +1093,20 @@ case class TransactionRequestTransferToPhone(
                                               to: ToAccountTransferToPhone
                                             ) extends TransactionRequestCommonBodyJSON
 
+object TransactionRequestTransferToPhone {
+  given jsonCodec: JsonValueCodec[TransactionRequestTransferToPhone] = JsonCodecs.derived
+}
+
 case class ToAccountTransferToAtm(
                                    legal_name: String,
                                    date_of_birth: String,
                                    mobile_phone_number: String,
                                    kyc_document: ToAccountTransferToAtmKycDocument
                                  )
+
+object ToAccountTransferToAtm {
+  given jsonCodec: JsonValueCodec[ToAccountTransferToAtm] = JsonCodecs.derived
+}
 
 case class TransactionRequestTransferToAtm(
                                             value: AmountOfMoneyJsonV121,
@@ -933,6 +1115,10 @@ case class TransactionRequestTransferToAtm(
                                             from: FromAccountTransfer,
                                             to: ToAccountTransferToAtm
                                           ) extends TransactionRequestCommonBodyJSON
+
+object TransactionRequestTransferToAtm {
+  given jsonCodec: JsonValueCodec[TransactionRequestTransferToAtm] = JsonCodecs.derived
+}
 
 case class RegulatedEntityTraitCommons(
   entityId :String,
@@ -950,13 +1136,23 @@ case class RegulatedEntityTraitCommons(
   attributes :Option[List[RegulatedEntityAttributeSimple]]
 ) extends RegulatedEntityTrait
 
-object RegulatedEntityTraitCommons extends Converter[RegulatedEntityTrait, RegulatedEntityTraitCommons]
+object RegulatedEntityTraitCommons extends Converter[RegulatedEntityTrait, RegulatedEntityTraitCommons] {
+  given jsonCodec: JsonValueCodec[RegulatedEntityTraitCommons] = JsonCodecs.derived
+}
 
 //For COUNTERPARTY, it needs the counterparty_id to find the toCounterparty--> toBankAccount
 case class TransactionRequestCounterpartyId (counterparty_id : String)
 
+object TransactionRequestCounterpartyId {
+  given jsonCodec: JsonValueCodec[TransactionRequestCounterpartyId] = JsonCodecs.derived
+}
+
 //For AGENT_CASH_WITHDRAWAL, it needs the agent_number to find the toAgent--> toBankAccount
 case class TransactionRequestAgentCashWithdrawal (bank_id: String , agent_number : String)
+
+object TransactionRequestAgentCashWithdrawal {
+  given jsonCodec: JsonValueCodec[TransactionRequestAgentCashWithdrawal] = JsonCodecs.derived
+}
 
 case class TransactionRequestSimple (
   otherBankRoutingScheme: String,
@@ -969,6 +1165,10 @@ case class TransactionRequestSimple (
   otherAccountSecondaryRoutingAddress: String
 )
 
+object TransactionRequestSimple {
+  given jsonCodec: JsonValueCodec[TransactionRequestSimple] = JsonCodecs.derived
+}
+
 case class TransactionRequestTransferToAccount(
                                                 value: AmountOfMoneyJsonV121,
                                                 description: String,
@@ -976,11 +1176,23 @@ case class TransactionRequestTransferToAccount(
                                                 future_date: String,
                                                 to: ToAccountTransferToAccount
                                               ) extends TransactionRequestCommonBodyJSON
+
+object TransactionRequestTransferToAccount {
+  given jsonCodec: JsonValueCodec[TransactionRequestTransferToAccount] = JsonCodecs.derived
+}
 case class PaymentAccount( //This is from berlinGroup
   iban: String
 )
 
+object PaymentAccount {
+  given jsonCodec: JsonValueCodec[PaymentAccount] = JsonCodecs.derived
+}
+
 case class CancelPayment(canBeCancelled: Boolean, startSca: Option[Boolean])
+
+object CancelPayment {
+  given jsonCodec: JsonValueCodec[CancelPayment] = JsonCodecs.derived
+}
 
 case class SepaCreditTransfers( //This is from berlinGroup
   debtorAccount: PaymentAccount,
@@ -988,6 +1200,10 @@ case class SepaCreditTransfers( //This is from berlinGroup
   creditorAccount: PaymentAccount,
   creditorName: String
 )
+
+object SepaCreditTransfers {
+  given jsonCodec: JsonValueCodec[SepaCreditTransfers] = JsonCodecs.derived
+}
 
 case class SepaCreditTransfersBerlinGroupV13(
   endToEndIdentification: Option[String] = None,
@@ -1017,6 +1233,10 @@ case class SepaCreditTransfersBerlinGroupV13(
   requestedExecutionDate: Option[String] = None,
   requestedExecutionTime: Option[String] = None
 ) extends  BerlinGroupTransactionRequestCommonBodyJson
+
+object SepaCreditTransfersBerlinGroupV13 {
+  given jsonCodec: JsonValueCodec[SepaCreditTransfersBerlinGroupV13] = JsonCodecs.derived
+}
 
 case class PeriodicSepaCreditTransfersBerlinGroupV13( 
   endToEndIdentification: Option[String] = None,
@@ -1052,6 +1272,10 @@ case class PeriodicSepaCreditTransfersBerlinGroupV13(
   dayOfExecution: Option[String] = None,
 ) extends BerlinGroupTransactionRequestCommonBodyJson
 
+object PeriodicSepaCreditTransfersBerlinGroupV13 {
+  given jsonCodec: JsonValueCodec[PeriodicSepaCreditTransfersBerlinGroupV13] = JsonCodecs.derived
+}
+
 case class TransactionRequestBodyAllTypes (
                                             @optional
                                             to_sandbox_tan: Option[TransactionRequestAccount],
@@ -1076,16 +1300,28 @@ case class TransactionRequestBodyAllTypes (
                                             description: String
                                           )
 
+object TransactionRequestBodyAllTypes {
+  given jsonCodec: JsonValueCodec[TransactionRequestBodyAllTypes] = JsonCodecs.derived
+}
+
 case class TransactionRequestCharge(
                                      summary: String,
                                      value : AmountOfMoney
                                    )
+
+object TransactionRequestCharge {
+  given jsonCodec: JsonValueCodec[TransactionRequestCharge] = JsonCodecs.derived
+}
 
 case class TransactionRequestChallenge (
                                          id: String,
                                          allowed_attempts : Int,
                                          challenge_type: String
                                        )
+
+object TransactionRequestChallenge {
+  given jsonCodec: JsonValueCodec[TransactionRequestChallenge] = JsonCodecs.derived
+}
 case class TransactionRequest (
                                 id: TransactionRequestId,
                                 `type` : String,
@@ -1139,6 +1375,10 @@ case class TransactionRequest (
                                 originator :Option[TransactionRequestOriginator] = None,
                               )
 
+object TransactionRequest {
+  given jsonCodec: JsonValueCodec[TransactionRequest] = JsonCodecs.derived
+}
+
 // FATF Recommendation 16 "Travel Rule" originator block (who the payment is from).
 // Optional on the TR model; required by the OPEN_CORRIDOR_PROMISE Transaction Request type.
 // When not explicitly stored, the v7 JSON response layer virtually fills it from
@@ -1149,21 +1389,37 @@ case class TransactionRequestOriginator(
                                          account_routing: TransactionRequestOriginatorAccountRouting
                                        )
 
+object TransactionRequestOriginator {
+  given jsonCodec: JsonValueCodec[TransactionRequestOriginator] = JsonCodecs.derived
+}
+
 case class TransactionRequestOriginatorAccountRouting(
                                                        scheme: String,
                                                        address: String
                                                      )
+
+object TransactionRequestOriginatorAccountRouting {
+  given jsonCodec: JsonValueCodec[TransactionRequestOriginatorAccountRouting] = JsonCodecs.derived
+}
 
 case class TransactionRequestBGV1(
   id: TransactionRequestId,
   status: String,
 )
 
+object TransactionRequestBGV1 {
+  given jsonCodec: JsonValueCodec[TransactionRequestBGV1] = JsonCodecs.derived
+}
+
 case class TransactionRequestBody (
                                     val to: TransactionRequestAccount,
                                     val value : AmountOfMoney,
                                     val description : String
                                   )
+
+object TransactionRequestBody {
+  given jsonCodec: JsonValueCodec[TransactionRequestBody] = JsonCodecs.derived
+}
 
 case class TransactionRequestReason(
                                      code: String,
@@ -1172,6 +1428,10 @@ case class TransactionRequestReason(
                                      currency: Option[String],
                                      description: Option[String]
                                    )
+
+object TransactionRequestReason {
+  given jsonCodec: JsonValueCodec[TransactionRequestReason] = JsonCodecs.derived
+}
 
 case class Transaction(
                    //A universally unique id
@@ -1201,6 +1461,10 @@ case class Transaction(
   val accountId = thisAccount.accountId
 }
 
+object Transaction {
+  given jsonCodec: JsonValueCodec[Transaction] = JsonCodecs.derived
+}
+
 case class UserCommons(userPrimaryKey : UserPrimaryKey, 
                        userId: String,
                        idGivenByProvider: String, 
@@ -1212,11 +1476,19 @@ case class UserCommons(userPrimaryKey : UserPrimaryKey,
                        isDeleted: Option[Boolean] = None,
                        lastMarketingAgreementSignedDate: Option[Date] = None) extends User
 
+object UserCommons {
+  given jsonCodec: JsonValueCodec[UserCommons] = JsonCodecs.derived
+}
+
 case class InternalBasicUser(
   userId:String,
   emailAddress: String,
   name: String
 )
+
+object InternalBasicUser {
+  given jsonCodec: JsonValueCodec[InternalBasicUser] = JsonCodecs.derived
+}
 
 
 case class BasicUserAuthContext(
@@ -1224,16 +1496,28 @@ case class BasicUserAuthContext(
   value: String
 )
 
+object BasicUserAuthContext {
+  given jsonCodec: JsonValueCodec[BasicUserAuthContext] = JsonCodecs.derived
+}
+
 case class ViewBasic(
   id: String,
   name: String,
   description: String,
 )
+
+object ViewBasic {
+  given jsonCodec: JsonValueCodec[ViewBasic] = JsonCodecs.derived
+}
 case class BasicLinkedCustomer(
   customerId: String,
   customerNumber: String,
   legalName: String,
 )
+
+object BasicLinkedCustomer {
+  given jsonCodec: JsonValueCodec[BasicLinkedCustomer] = JsonCodecs.derived
+}
 case class InternalBasicCustomer(
   bankId:String,
   customerId: String,
@@ -1241,9 +1525,21 @@ case class InternalBasicCustomer(
   legalName: String,
   dateOfBirth: Date
 )
+
+object InternalBasicCustomer {
+  given jsonCodec: JsonValueCodec[InternalBasicCustomer] = JsonCodecs.derived
+}
 case class InternalBasicCustomers(customers: List[InternalBasicCustomer])
 
+object InternalBasicCustomers {
+  given jsonCodec: JsonValueCodec[InternalBasicCustomers] = JsonCodecs.derived
+}
+
 case class InternalBasicUsers(users: List[InternalBasicUser])
+
+object InternalBasicUsers {
+  given jsonCodec: JsonValueCodec[InternalBasicUsers] = JsonCodecs.derived
+}
 
 case class AccountBasic(
   id: String,
@@ -1252,10 +1548,18 @@ case class AccountBasic(
   userOwners: List[InternalBasicUser]
 )
 
+object AccountBasic {
+  given jsonCodec: JsonValueCodec[AccountBasic] = JsonCodecs.derived
+}
+
 case class AuthView(
   view: ViewBasic,
   account:AccountBasic,
 )
+
+object AuthView {
+  given jsonCodec: JsonValueCodec[AuthView] = JsonCodecs.derived
+}
 
 case class OutboundAdapterCallContext(
   correlationId: String = "",
@@ -1266,10 +1570,18 @@ case class OutboundAdapterCallContext(
   outboundAdapterConsenterInfo: Option[OutboundAdapterAuthInfo] = None, //Here consentInfo object structure is the same as AuthInfo. so share the same class
 )
 
+object OutboundAdapterCallContext {
+  given jsonCodec: JsonValueCodec[OutboundAdapterCallContext] = JsonCodecs.derived
+}
+
 case class BasicGeneralContext(
   key: String,
   value: String
 )
+
+object BasicGeneralContext {
+  given jsonCodec: JsonValueCodec[BasicGeneralContext] = JsonCodecs.derived
+}
 
 case class OutboundAdapterAuthInfo(
   userId: Option[String]= None, 
@@ -1279,17 +1591,29 @@ case class OutboundAdapterAuthInfo(
   authViews: Option[List[AuthView]] = None,
 )
 
+object OutboundAdapterAuthInfo {
+  given jsonCodec: JsonValueCodec[OutboundAdapterAuthInfo] = JsonCodecs.derived
+}
+
 case class InboundAdapterCallContext(
   correlationId: String = "",
   sessionId: Option[String] = None,
   generalContext: Option[List[BasicGeneralContext]]= None,  //be set by backend, send it back to the header? not finish yet.
 )
 
+object InboundAdapterCallContext {
+  given jsonCodec: JsonValueCodec[InboundAdapterCallContext] = JsonCodecs.derived
+}
+
 case class BasicCustomer(
   customerId: String,
   customerNumber: String,
   legalName: String,
 )
+
+object BasicCustomer {
+  given jsonCodec: JsonValueCodec[BasicCustomer] = JsonCodecs.derived
+}
 
 case class AuthInfo(
   userId: String = "",
@@ -1302,6 +1626,10 @@ case class AuthInfo(
   userAuthContexts: List[BasicUserAuthContext]= Nil,
   authViews: List[AuthView] = Nil,
 )
+
+object AuthInfo {
+  given jsonCodec: JsonValueCodec[AuthInfo] = JsonCodecs.derived
+}
 
 case class InternalCustomer(
   customerId: String,
@@ -1323,6 +1651,10 @@ case class InternalCustomer(
   lastOkDate: Date
 )
 
+object InternalCustomer {
+  given jsonCodec: JsonValueCodec[InternalCustomer] = JsonCodecs.derived
+}
+
 case class Bank2(r: InboundBank) extends Bank {
   def fullName = r.name
   def shortName = r.name
@@ -1335,6 +1667,10 @@ case class Bank2(r: InboundBank) extends Bank {
   def bankRoutingAddress = "None"
 }
 
+object Bank2 {
+  given jsonCodec: JsonValueCodec[Bank2] = JsonCodecs.derived
+}
+
 case class InboundBank(
   bankId: String,
   name: String,
@@ -1342,12 +1678,20 @@ case class InboundBank(
   url: String
 )
 
+object InboundBank {
+  given jsonCodec: JsonValueCodec[InboundBank] = JsonCodecs.derived
+}
+
 case class InboundValidatedUser(
   errorCode: String,
   backendMessages: List[InboundStatusMessage],
   email: String,
   displayName: String
 ) extends InboundMessageBase
+
+object InboundValidatedUser {
+  given jsonCodec: JsonValueCodec[InboundValidatedUser] = JsonCodecs.derived
+}
 
 case class OutboundChallengeBase(
   messageFormat: String,
@@ -1360,12 +1704,20 @@ case class OutboundChallengeBase(
   transactionRequestId: String
 ) extends OutboundMessageBase
 
+object OutboundChallengeBase {
+  given jsonCodec: JsonValueCodec[OutboundChallengeBase] = JsonCodecs.derived
+}
+
 //Note: this is used for connector method: 'def getUser(name: String, password: String): Box[InboundUser]'
 case class InboundUser(
                         email: String,
                         password: String,
                         displayName: String
                       )
+
+object InboundUser {
+  given jsonCodec: JsonValueCodec[InboundUser] = JsonCodecs.derived
+}
 
 case class InboundExternalUser(
                                 aud: String,
@@ -1380,10 +1732,15 @@ case class InboundExternalUser(
                                 userAuthContext: Option[List[BasicUserAuthContext]] = None
                               )
 
+object InboundExternalUser {
+  given jsonCodec: JsonValueCodec[InboundExternalUser] = JsonCodecs.derived
+}
+
 
 case class ErrorMessage(code: Int, message: String)
 
 object ErrorMessage {
+  given jsonCodec: JsonValueCodec[ErrorMessage] = JsonCodecs.derived
 
   def isErrorMessage(jValue: JValue) = jValue match {
     case jObj @JObject(fields) =>
@@ -1427,6 +1784,10 @@ case class TradingOffer(
   updatedAt: Date
 )
 
+object TradingOffer {
+  given jsonCodec: JsonValueCodec[TradingOffer] = JsonCodecs.derived
+}
+
 case class TradingOfferDetails(
   assetCode: String,
   assetAmount: BigDecimal,
@@ -1437,11 +1798,19 @@ case class TradingOfferDetails(
   minimumFill: Option[BigDecimal]
 )
 
+object TradingOfferDetails {
+  given jsonCodec: JsonValueCodec[TradingOfferDetails] = JsonCodecs.derived
+}
+
 case class TradingAccountInfo(
   bankId: String,
   accountId: String,
   viewId: String
 )
+
+object TradingAccountInfo {
+  given jsonCodec: JsonValueCodec[TradingAccountInfo] = JsonCodecs.derived
+}
 
 case class OfferExecution(
   executionId: String,
@@ -1450,6 +1819,10 @@ case class OfferExecution(
   executedAt: Date,
   counterpartOfferId: String
 )
+
+object OfferExecution {
+  given jsonCodec: JsonValueCodec[OfferExecution] = JsonCodecs.derived
+}
 
 // Market Trading Models
 case class MarketOrder(
@@ -1465,6 +1838,10 @@ case class MarketOrder(
   updatedAt: Date
 )
 
+object MarketOrder {
+  given jsonCodec: JsonValueCodec[MarketOrder] = JsonCodecs.derived
+}
+
 case class MarketMatch(
   matchId: String,
   orderId: String,
@@ -1475,6 +1852,10 @@ case class MarketMatch(
   consentId: Option[String], // Audit: Consent ID if applicable
   createdAt: Date
 )
+
+object MarketMatch {
+  given jsonCodec: JsonValueCodec[MarketMatch] = JsonCodecs.derived
+}
 
 case class MarketTrade(
   tradeId: String,
@@ -1488,6 +1869,10 @@ case class MarketTrade(
   createdAt: Date
 )
 
+object MarketTrade {
+  given jsonCodec: JsonValueCodec[MarketTrade] = JsonCodecs.derived
+}
+
 case class Settlement(
   settlementId: String,
   tradeId: String,
@@ -1498,6 +1883,10 @@ case class Settlement(
   createdAt: Date,
   completedAt: Option[Date]
 )
+
+object Settlement {
+  given jsonCodec: JsonValueCodec[Settlement] = JsonCodecs.derived
+}
 
 case class Deposit(
   depositId: String,
@@ -1516,6 +1905,10 @@ case class Deposit(
   createdAt: Date
 )
 
+object Deposit {
+  given jsonCodec: JsonValueCodec[Deposit] = JsonCodecs.derived
+}
+
 // TCC (Try-Confirm-Cancel) Payment Authorization for atomic settlement
 case class PaymentAuth(
   authId: String,
@@ -1533,6 +1926,10 @@ case class PaymentAuth(
   updatedAt: Date
 )
 
+object PaymentAuth {
+  given jsonCodec: JsonValueCodec[PaymentAuth] = JsonCodecs.derived
+}
+
 case class Withdrawal(
   withdrawalId: String,
   accountId: String,
@@ -1549,3 +1946,7 @@ case class Withdrawal(
   consentId: Option[String],   // Audit: Consent ID if applicable
   createdAt: Date
 )
+
+object Withdrawal {
+  given jsonCodec: JsonValueCodec[Withdrawal] = JsonCodecs.derived
+}

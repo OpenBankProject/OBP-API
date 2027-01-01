@@ -26,6 +26,10 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.model
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.openbankproject.commons.util.JsonCodecs
+import com.openbankproject.commons.util.JsonCodecs.given
+
 import java.util.Date
 
 import com.openbankproject.commons.model.enums.{SimpleEnum, SimpleEnumCollection}
@@ -91,7 +95,9 @@ case class PhysicalCard  (
   override val brand: Option[String] = None
 ) extends PhysicalCardTrait
 
-object PhysicalCard extends Converter[PhysicalCardTrait, PhysicalCard]
+object PhysicalCard extends Converter[PhysicalCardTrait, PhysicalCard] {
+  given jsonCodec: JsonValueCodec[PhysicalCard] = JsonCodecs.derived
+}
 
 sealed trait CardAction extends SimpleEnum
 
@@ -117,6 +123,10 @@ object Network extends SimpleEnumCollection[Network] {
 
 case class CardReplacementInfo(requestedDate : Date, reasonRequested: CardReplacementReason)
 
+object CardReplacementInfo {
+  given jsonCodec: JsonValueCodec[CardReplacementInfo] = JsonCodecs.derived
+}
+
 sealed trait CardReplacementReason extends SimpleEnum
 
 case object CardReplacementReason  extends SimpleEnumCollection[CardReplacementReason] {
@@ -136,6 +146,10 @@ case object CardReplacementReason  extends SimpleEnumCollection[CardReplacementR
 
 case class PinResetInfo(requestedDate: Date, reasonRequested: PinResetReason)
 
+object PinResetInfo {
+  given jsonCodec: JsonValueCodec[PinResetInfo] = JsonCodecs.derived
+}
+
 sealed trait PinResetReason extends SimpleEnum
 
 case object PinResetReason  extends SimpleEnumCollection[PinResetReason]{
@@ -151,4 +165,12 @@ case object PinResetReason  extends SimpleEnumCollection[PinResetReason]{
 
 case class CardCollectionInfo(date : Date)
 
+object CardCollectionInfo {
+  given jsonCodec: JsonValueCodec[CardCollectionInfo] = JsonCodecs.derived
+}
+
 case class CardPostedInfo(date: Date)
+
+object CardPostedInfo {
+  given jsonCodec: JsonValueCodec[CardPostedInfo] = JsonCodecs.derived
+}

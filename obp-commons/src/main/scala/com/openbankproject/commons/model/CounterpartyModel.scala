@@ -27,6 +27,10 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.model
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.openbankproject.commons.util.JsonCodecs
+import com.openbankproject.commons.util.JsonCodecs.given
+
 import scala.collection.immutable.List
 
 trait CounterpartyTrait {
@@ -69,3 +73,7 @@ case class CounterpartyInMemory(
                                  isBeneficiary : Boolean,
                                  bespoke: List[CounterpartyBespoke]
                                )
+
+object CounterpartyInMemory {
+  given jsonCodec: JsonValueCodec[CounterpartyInMemory] = JsonCodecs.derived
+}

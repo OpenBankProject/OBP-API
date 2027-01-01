@@ -28,16 +28,28 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.model
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.openbankproject.commons.util.JsonCodecs
+import com.openbankproject.commons.util.JsonCodecs.given
+
 class AliasType
 class Alias extends AliasType
 object PublicAlias extends Alias
 object PrivateAlias extends Alias
 object NoAlias extends AliasType
 case class AccountName(display: String, aliasType: AliasType)
+
+object AccountName {
+  given jsonCodec: JsonValueCodec[AccountName] = JsonCodecs.derived
+}
 case class Permission(
                        user : User,
                        views : List[View]
                      )
+
+object Permission {
+  given jsonCodec: JsonValueCodec[Permission] = JsonCodecs.derived
+}
 
 
 /*
@@ -71,6 +83,10 @@ case class CreateViewJson(
                            override val can_revoke_access_to_views : Option[List[String]] = None
                          ) extends ViewSpecification
 
+object CreateViewJson {
+  given jsonCodec: JsonValueCodec[CreateViewJson] = JsonCodecs.derived
+}
+
 
 /*
 The JSON that should be supplied to update a system view. Conforms to ViewSpecification
@@ -85,6 +101,10 @@ case class UpdateViewJSON(
                            allowed_actions: List[String],
                            override val can_grant_access_to_views : Option[List[String]] = None,
                            override val can_revoke_access_to_views : Option[List[String]] = None) extends ViewSpecification
+
+object UpdateViewJSON {
+  given jsonCodec: JsonValueCodec[UpdateViewJSON] = JsonCodecs.derived
+}
 
 
 trait View {
