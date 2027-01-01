@@ -497,8 +497,6 @@ object NewStyle extends MdcLoggable{
       pattern: java.util.regex.Pattern,
       callContext: Option[CallContext]
     ): Future[List[R]] = {
-      // Scala 3 makes no Manifest for List[R]; the type argument is erased at run time anyway
-      implicit val listManifest: Manifest[List[R]] = manifest[List[BankAccountRoutingTrait]].asInstanceOf[Manifest[List[R]]]
       tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
         val deadline = System.nanoTime() + 100L * 1000 * 1000
         accountRoutings.filter(routing =>
@@ -1012,14 +1010,13 @@ object NewStyle extends MdcLoggable{
      * @param failCode    HTTP status code to return on failure (default: 400).
      * @param callContext Optional call context for logging or metadata.
      * @param f           The computation to execute (call-by-name to defer evaluation).
-     * @param m           Implicit Manifest for type `T` (handled by Scala compiler).
      * @return Future[T]  Success: Result of `f`; Failure: Detailed error message.
      */
     def tryons[T](
       failMsg: String,
       failCode: Int = 400,
       callContext: Option[CallContext]
-    )(f: => T)(implicit m: Manifest[T]): Future[T] = {
+    )(f: => T): Future[T] = {
       Future {
         try {
           // Attempt to execute `f` and wrap the result in `Full` (success) or `Failure` (error)

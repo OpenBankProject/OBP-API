@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.dynamicResourceDoc
 
+import code.util.Inject
+
 import org.json4s._
 import com.openbankproject.commons.model.JsonFieldReName
 import com.openbankproject.commons.util.JsonAble
@@ -34,13 +36,12 @@ import net.liftweb.common.Box
 import com.openbankproject.commons.util.json
 import org.json4s.JsonAST.JNothing
 import org.json4s.{Formats, JValue, JsonAST}
-import net.liftweb.util.SimpleInjector
 import org.apache.commons.lang3.StringUtils
 
 import java.net.URLDecoder
 import scala.collection.immutable.List
 
-object DynamicResourceDocProvider extends SimpleInjector {
+object DynamicResourceDocProvider {
 
   val provider = new Inject(() => buildOne) {}
 
@@ -77,7 +78,7 @@ trait DynamicResourceDocProvider {
 
   def getAll(bankId: Option[String]): List[JsonDynamicResourceDoc] = getAllAndConvert(bankId, identity)
 
-  def getAllAndConvert[T: Manifest](bankId: Option[String], transform: JsonDynamicResourceDoc => T): List[T]
+  def getAllAndConvert[T](bankId: Option[String], transform: JsonDynamicResourceDoc => T): List[T]
 
   /**
    * The docs of one space (None for the system space), read from the database every time. Unlike

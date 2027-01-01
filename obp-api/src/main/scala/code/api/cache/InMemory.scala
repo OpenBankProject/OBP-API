@@ -91,7 +91,7 @@ object InMemory extends MdcLoggable {
     }
   }
 
-  def memoizeWithInMemory[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A])(implicit m: Manifest[A]): Future[A] = {
+  def memoizeWithInMemory[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A]): Future[A] = {
     logger.trace(s"InMemory.memoizeWithInMemory.underlyingGuavaCache size ${underlyingGuavaCache.size()}, current cache key is $cacheKey")
     val key = asyncKey(cacheKey)
     read[A](key) match {

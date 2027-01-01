@@ -1758,7 +1758,7 @@ object Http4s400 {
       }
     }
 
-    private def unboxResult[T: Manifest](box: Box[T], entityName: String): T = {
+    private def unboxResult[T](box: Box[T], entityName: String): T = {
       if (box.isInstanceOf[Failure]) {
         val failure = box.asInstanceOf[Failure]
         val msg = failure.msg.replace(

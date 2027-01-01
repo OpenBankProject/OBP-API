@@ -110,7 +110,7 @@ object Http4s700GroupMembershipRequests {
     )
   }
 
-  private def found[T: Manifest](box: Box[T], message: String, failCode: Int, cc: CallContext): T =
+  private def found[T](box: Box[T], message: String, failCode: Int, cc: CallContext): T =
     APIUtil.unboxFullOrFail(box, Some(cc), message, failCode)
 
   private val exampleRequest = GroupMembershipRequestJsonV700(

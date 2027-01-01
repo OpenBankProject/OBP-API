@@ -80,7 +80,7 @@ object Http4s700DynamicEntityWebhooks {
   private def space(bankIdInUrl: String): String =
     DynamicEntitySpace.bankIdOrSystem(DynamicEntitySpace.bankIdOrNoneForSystem(bankIdInUrl))
 
-  private def fullOrFail[T: Manifest](box: Box[T], cc: CallContext): T =
+  private def fullOrFail[T](box: Box[T], cc: CallContext): T =
     code.api.util.APIUtil.unboxFullOrFail(box, Some(cc), UnknownError, 400)
 
   /** The Dynamic Entity DYNAMIC_ENTITY_ID of the space BANK_ID, or a 404. */
