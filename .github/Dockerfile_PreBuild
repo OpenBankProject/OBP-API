@@ -20,7 +20,9 @@ USER obp
 # error, on a server that otherwise boots and looks healthy. Reproduced on this image: with -jar,
 # POST /obp/v2.1.0/sandbox/data-import returned 500 from the staging compiler; with the -cp form
 # below and nothing else changed, 201.
+# Scala 3.3 lazy vals use sun.misc.Unsafe, which Java 25 warns about at start-up. Allowed until Scala moves past 3.3.
 ENTRYPOINT ["java", \
+  "--sun-misc-unsafe-memory-access=allow", \
   "--add-opens", "java.base/java.lang=ALL-UNNAMED", \
   "--add-opens", "java.base/java.lang.reflect=ALL-UNNAMED", \
   "--add-opens", "java.base/java.io=ALL-UNNAMED", \

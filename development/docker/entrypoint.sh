@@ -1,7 +1,9 @@
 #!/bin/bash
 set -e
 
+# Scala 3.3 lazy vals use sun.misc.Unsafe, which Java 25 warns about at start-up. Allowed until Scala moves past 3.3.
 export JAVA_OPTS="-Xss128m \
+ --sun-misc-unsafe-memory-access=allow \
  --add-opens=java.base/java.util.jar=ALL-UNNAMED \
  --add-opens=java.base/java.lang=ALL-UNNAMED \
  --add-opens=java.base/java.lang.reflect=ALL-UNNAMED"

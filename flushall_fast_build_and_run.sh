@@ -363,7 +363,9 @@ echo "=========================================="
 
 # Java options for runtime
 # - Module opens for Kryo serialization and reflection
-JAVA_OPTS="--add-opens java.base/java.lang=ALL-UNNAMED \
+# Scala 3.3 lazy vals use sun.misc.Unsafe, which Java 25 warns about at start-up. Allowed until Scala moves past 3.3.
+JAVA_OPTS="--sun-misc-unsafe-memory-access=allow \
+--add-opens java.base/java.lang=ALL-UNNAMED \
 --add-opens java.base/java.lang.reflect=ALL-UNNAMED \
 --add-opens java.base/java.util=ALL-UNNAMED \
 --add-opens java.base/java.lang.invoke=ALL-UNNAMED \

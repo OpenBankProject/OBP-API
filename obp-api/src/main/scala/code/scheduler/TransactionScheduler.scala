@@ -50,7 +50,7 @@ object TransactionScheduler extends MdcLoggable {
         SchedulerUtil.startTask(interval = interval, () => outdatedBerlinGroupTransactions(time)) // Runs periodically
         initialDelay = initialDelay + 10
       case _ =>
-        logger.warn("|---> Skipping outdatedBerlinGroupTransactions task: berlin_group_outdated_transactions_interval_in_seconds not set or invalid")
+        logger.info("|---> Skipping outdatedBerlinGroupTransactions task: berlin_group_outdated_transactions_interval_in_seconds not set or invalid")
     }
   }
 

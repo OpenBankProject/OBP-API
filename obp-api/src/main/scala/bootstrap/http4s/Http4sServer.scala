@@ -36,19 +36,20 @@ import org.http4s.ember.server._
 
 object Http4sServer extends IOApp with MdcLoggable {
 
-  //Start OBP relevant objects and settings; this step MUST be executed first
-  // new bootstrap.http4s.Http4sBoot().boot
-  new bootstrap.liftweb.Boot().boot
+  // Boot runs here, not in the object body. Boot creates Cats Effect values on IORuntime.global, and
+  // creating them before IOApp had installed its own runtime made Cats Effect warn at every start.
+  override def run(args: List[String]): IO[ExitCode] =
+    IO.blocking(new bootstrap.liftweb.Boot().boot) >> serve
 
-  // Get bind address: use bind_address prop if set, otherwise parse from hostname
-  // Note: hostname prop must remain unchanged as it may be used for local_provider_name fallback
-  val host =  Http4sConfigUtil.parseHostname(APIUtil.getPropsValue("bind_address",code.api.Constant.HostName))
-  val port = APIUtil.getPropsAsIntValue("dev.port",8080)
+  private def serve: IO[ExitCode] = {
+    // Get bind address: use bind_address prop if set, otherwise parse from hostname
+    // Note: hostname prop must remain unchanged as it may be used for local_provider_name fallback
+    val host =  Http4sConfigUtil.parseHostname(APIUtil.getPropsValue("bind_address",code.api.Constant.HostName))
+    val port = APIUtil.getPropsAsIntValue("dev.port",8080)
 
-  // Use shared httpApp configuration (same as tests)
-  val httpApp = Http4sApp.httpApp
+    // Use shared httpApp configuration (same as tests)
+    val httpApp = Http4sApp.httpApp
 
-  override def run(args: List[String]): IO[ExitCode] = {
     // Force the peer-trust configuration at boot. It is a lazy val first needed when a request
     // carries certificate material, so without this an unparseable mtls.trusted_proxy.N DN (logged
     // at ERROR, proxy silently untrusted) would surface mid-traffic instead of in the boot log.
