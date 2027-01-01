@@ -219,8 +219,8 @@ object Functions {
             }
           }
 
-          def findByType[B <: A : Manifest]: Option[B] = {
-            val clazz = manifest[B].runtimeClass
+          def findByType[B <: A : scala.reflect.ClassTag]: Option[B] = {
+            val clazz = scala.reflect.classTag[B].runtimeClass
             iterable.find(clazz.isInstance(_)).asInstanceOf[Option[B]]
           }
 

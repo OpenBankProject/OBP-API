@@ -50,7 +50,7 @@ class FunctionsTest extends AnyFlatSpec with Matchers {
   }
 
   "addIfAbsent" should "add element to collection if not contains." taggedAs FunctionsTag in {
-     var list = List("hello", "world")
+    var list = List("hello", "world")
 
     (list ?+ "good") should contain theSameElementsAs  "good":: list
 
@@ -61,7 +61,7 @@ class FunctionsTest extends AnyFlatSpec with Matchers {
   }
 
   "removeIfAbsent" should "add element to collection if not contains." taggedAs FunctionsTag in {
-     var list = List("hello", "world")
+    var list = List("hello", "world")
 
     (list ?- "good") should contain theSameElementsAs list
 

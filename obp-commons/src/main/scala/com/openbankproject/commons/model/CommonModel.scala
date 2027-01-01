@@ -39,6 +39,7 @@ import net.liftweb.common.Box
 
 import java.lang
 import java.util.Date
+import scala.language.implicitConversions
 import scala.reflect.ClassTag
 
 

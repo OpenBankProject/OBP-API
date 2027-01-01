@@ -120,7 +120,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
       )
       val value = requiredInfo.validateAndExtract[LevelFirst](json, v3_1_0)
       value shouldBe a [Left[_, _]]
-      val Left(left) = value
+      val Left(left) = value: @unchecked
       left should contain theSameElementsAs List("name", "age", "email")
     }
 
@@ -130,7 +130,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
       )
       val value = requiredInfo.validateAndExtract[LevelFirst](json, v2_0_0)
       value shouldBe a [Left[_, _]]
-      val Left(left) = value
+      val Left(left) = value: @unchecked
       left should contain theSameElementsAs List("name")
     }
 
@@ -141,7 +141,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
       )
       val value = requiredInfo.validateAndExtract[LevelFirst](json, v3_1_0)
       value shouldBe a [Left[_, _]]
-      val Left(left) = value
+      val Left(left) = value: @unchecked
       left should contain theSameElementsAs  List("second.name", "second.age", "second.email")
     }
     {
@@ -150,7 +150,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
       )
       val value = requiredInfo.validateAndExtract[LevelFirst](json, v2_0_0)
       value shouldBe a [Left[_, _]]
-      val Left(left) = value
+      val Left(left) = value: @unchecked
       left should contain theSameElementsAs  List("second.name")
     }
 
@@ -160,7 +160,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
       )
       val value = requiredInfo.validateAndExtract[LevelFirst](json, v1_2_1)
       value shouldBe a [Left[_, _]]
-      val Left(left) = value
+      val Left(left) = value: @unchecked
       left should contain theSameElementsAs  List("name", "second.name", "second.email")
     }
 
@@ -172,7 +172,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
       )
       val value = requiredInfo.validateAndExtract[LevelFirst](json, v1_2_1)
       value shouldBe a [Left[_, _]]
-      val Left(left) = value
+      val Left(left) = value: @unchecked
       left should contain theSameElementsAs  List("name", "second.email", "second.third.name", "second.third.email")
     }
 
@@ -188,7 +188,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
       )
       val value = requiredInfo.validateAndExtract[LevelFirst](json, v1_2_1)
       value shouldBe a [Left[_, _]]
-      val Left(left) = value
+      val Left(left) = value: @unchecked
       left should contain theSameElementsAs  List("name", "second.email", "second.third.name", "second.third.forth.email", "second.third.forth.name")
     }
 
@@ -204,7 +204,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
       )
       val value = requiredInfo.validateAndExtract[LevelFirst](json, v1_2_1)
       value shouldBe a [Left[_, _]]
-      val Left(left) = value
+      val Left(left) = value: @unchecked
       left should contain theSameElementsAs  List("name", "second.email", "second.third.name", "second.third.forth.email", "second.third.forth.name")
     }
 
@@ -263,8 +263,8 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
       value shouldBe a [Left[_, _]]
       value2 shouldBe a [Left[_, _]]
 
-      val Left(left) = value
-      val Left(left2) = value2
+      val Left(left) = value: @unchecked
+      val Left(left2) = value2: @unchecked
 
       left should contain theSameElementsAs expected
       left2 should contain theSameElementsAs expected
