@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant.{INCOMING_SETTLEMENT_ACCOUNT_ID, OUTGOING_SETTLEMENT_ACCOUNT_ID}
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.postBankJson500
@@ -78,7 +79,7 @@ class BankTests extends V500ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("We try to consume endpoint createBank without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
@@ -88,7 +89,7 @@ class BankTests extends V500ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanCreateBank entitlement required")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateBank)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateBank)
     }
 
     Scenario("We try to consume endpoint createBank with proper role - Authorized access", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
@@ -127,13 +128,13 @@ class BankTests extends V500ServerSetup with DefaultUsers {
       defaultIncomingAccount._1.accountId.value should equal(INCOMING_SETTLEMENT_ACCOUNT_ID)
       Then("We should get a 200")
       responseGet.code should equal(200)
-      responseGet.body.extract[BankJson500].bank_code should equal(postBank.bank_code)
+      responseGet.body.extractAs[BankJson500].bank_code should equal(postBank.bank_code)
       secondResponse.code should equal(400)
-      secondResponse.body.extract[ErrorMessage].message should equal(ErrorMessages.bankIdAlreadyExists)
+      secondResponse.body.extractAs[ErrorMessage].message should equal(ErrorMessages.bankIdAlreadyExists)
       putResponse.code should equal(200)
-      putResponse.body.extract[BankJson500].full_name should equal(firstFullName)
+      putResponse.body.extractAs[BankJson500].full_name should equal(firstFullName)
       secondPutResponse.code should equal(200)
-      secondPutResponse.body.extract[BankJson500].full_name should equal(secondFullName)
+      secondPutResponse.body.extractAs[BankJson500].full_name should equal(secondFullName)
     }
 
     Scenario("We create a bank without an id - creator Roles are held at the new bank id", ApiEndpoint1, VersionOfApi) {
@@ -143,7 +144,7 @@ class BankTests extends V500ServerSetup with DefaultUsers {
       val response = makePostRequest(request, write(postBankJson500.copy(id = None, bank_routings = None)))
       Then("We should get a 201 and the Roles at the generated bank id, none at the empty one")
       response.code should equal(201)
-      val createdBankId = response.body.extract[BankJson500].id
+      val createdBankId = response.body.extractAs[BankJson500].id
       createdBankId should not be empty
       val entitlements = Await.result(
         NewStyle.function.getEntitlementsByUserId(resourceUser1.userId, None), 10.seconds)
@@ -165,11 +166,11 @@ class BankTests extends V500ServerSetup with DefaultUsers {
         write(postBankJson500.copy(id = Some(bankId), full_name = Some("Taken over"), bank_routings = Some(Nil))))
       Then("We should get a 403 naming the Update Bank Roles")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(
+      response.body.extractAs[ErrorMessage].message should equal(
         s"$UserHasMissingRoles ${ApiRole.canUpdateBank} or ${ApiRole.canUpdateBankAtOneBank}")
       And("the bank keeps its BIC")
       val read = makeGetRequest((v5_0_0_Request / "banks" / bankId).GET <@ (user1))
-      read.body.extract[BankJson500].bank_routings should contain(BankRoutingJsonV121("BIC", bic))
+      read.body.extractAs[BankJson500].bank_routings should contain(BankRoutingJsonV121("BIC", bic))
     }
 
     Scenario("Update Bank without bank_routings keeps the bank's routings", ApiEndpoint3, VersionOfApi) {
@@ -184,8 +185,8 @@ class BankTests extends V500ServerSetup with DefaultUsers {
         write(postBankJson500.copy(id = Some(bankId), full_name = Some("Renamed"), bank_routings = None)))
       Then("We should get a 200 and the BIC is still there")
       response.code should equal(200)
-      response.body.extract[BankJson500].full_name should equal("Renamed")
-      response.body.extract[BankJson500].bank_routings should contain(BankRoutingJsonV121("BIC", bic))
+      response.body.extractAs[BankJson500].full_name should equal("Renamed")
+      response.body.extractAs[BankJson500].bank_routings should contain(BankRoutingJsonV121("BIC", bic))
     }
 
     Scenario("A bank Role held at the empty bank id does not count", ApiEndpoint1, VersionOfApi) {

@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.{Constant, RequestHeader}
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -94,7 +95,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val response500 = makePostRequest(createConsentRequestWithoutLoginUrl, write(postConsentRequestJson))
       Then("We should get a 401")
       response500.code should equal(401)
-      response500.body.extract[ErrorMessage].message should equal (ApplicationNotIdentified)
+      response500.body.extractAs[ErrorMessage].message should equal (ApplicationNotIdentified)
     }
 
     Scenario("We will call the Create, Get and Delete endpoints with user credentials ", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
@@ -102,14 +103,14 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val createConsentResponse = makePostRequest(createConsentRequestUrl, write(postConsentRequestJson))
       Then("We should get a 201")
       createConsentResponse.code should equal(201)
-      val createConsentRequestResponseJson = createConsentResponse.body.extract[ConsentRequestResponseJson]
+      val createConsentRequestResponseJson = createConsentResponse.body.extractAs[ConsentRequestResponseJson]
       val consentRequestId = createConsentRequestResponseJson.consent_request_id
 
       When("We try to make the GET request v5.0.0")
       val successGetRes = makeGetRequest(getConsentRequestUrl(consentRequestId))
       Then("We should get a 200")
       successGetRes.code should equal(200)
-      val getConsentRequestResponseJson = successGetRes.body.extract[ConsentRequestResponseJson]
+      val getConsentRequestResponseJson = successGetRes.body.extractAs[ConsentRequestResponseJson]
       getConsentRequestResponseJson.payload should not be("")
 
       When("We try to make the GET request v5.0.0")
@@ -118,8 +119,8 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val createConsentByRequestResponse = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
       Then("We should get a 200")
       createConsentByRequestResponse.code should equal(201)
-      val consentId = createConsentByRequestResponse.body.extract[ConsentJsonV500].consent_id
-      val consentJwt = createConsentByRequestResponse.body.extract[ConsentJsonV500].jwt
+      val consentId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].consent_id
+      val consentJwt = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].jwt
 
       setPropsValues("consumer_validation_method_for_consent"->"CONSUMER_KEY_VALUE")
       val requestWhichFails = (v5_0_0_Request / "users").GET
@@ -140,7 +141,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val getConsentByRequestResponse = makeGetRequest(getConsentByRequestIdUrl(consentRequestId))
       Then("We should get a 200")
       getConsentByRequestResponse.code should equal(200)
-      val getConsentByRequestResponseJson = getConsentByRequestResponse.body.extract[ConsentJsonV500]
+      val getConsentByRequestResponseJson = getConsentByRequestResponse.body.extractAs[ConsentJsonV500]
       getConsentByRequestResponseJson.consent_request_id.head should be(consentRequestId)
       getConsentByRequestResponseJson.status should be(ConsentStatus.ACCEPTED.toString)
 
@@ -152,7 +153,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val responseGetUsers = makeGetRequest(requestGetUsers, List(consentRequestHeader) ::: validHeaderConsumerKey)
       Then("We get successful response")
       responseGetUsers.code should equal(200)
-      val users = responseGetUsers.body.extract[UsersJsonV400].users
+      val users = responseGetUsers.body.extractAs[UsersJsonV400].users
       users.size should be > 0
 
       // Test Request Header "Consent-Id:SOME_VALUE"
@@ -160,7 +161,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val responseGetUsersSecond = makeGetRequest(requestGetUsers, List(consentIdRequestHeader) ::: validHeaderConsumerKey)
       Then("We get successful response")
       responseGetUsersSecond.code should equal(200)
-      val usersSecond = responseGetUsersSecond.body.extract[UsersJsonV400].users
+      val usersSecond = responseGetUsersSecond.body.extractAs[UsersJsonV400].users
       usersSecond.size should be > 0
       users.size should equal(usersSecond.size)
 
@@ -169,7 +170,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val responseGetUsersWrong = makeGetRequest(requestGetUsers, List(wrongRequestHeader))
       Then("We get successful response")
       responseGetUsersWrong.code should equal(401)
-      responseGetUsersWrong.body.extract[ErrorMessage].message contains (ConsentHeaderValueInvalid) should be (true)
+      responseGetUsersWrong.body.extractAs[ErrorMessage].message contains (ConsentHeaderValueInvalid) should be (true)
     }
 
     Scenario("We will call the Create (IMPLICIT), Get and Delete endpoints with user credentials ", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, ApiEndpoint6, VersionOfApi) {
@@ -177,14 +178,14 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val createConsentResponse = makePostRequest(createConsentRequestUrl, write(postConsentRequestJson))
       Then("We should get a 201")
       createConsentResponse.code should equal(201)
-      val createConsentRequestResponseJson = createConsentResponse.body.extract[ConsentRequestResponseJson]
+      val createConsentRequestResponseJson = createConsentResponse.body.extractAs[ConsentRequestResponseJson]
       val consentRequestId = createConsentRequestResponseJson.consent_request_id
 
       When("We try to make the GET request v5.0.0")
       val successGetRes = makeGetRequest(getConsentRequestUrl(consentRequestId))
       Then("We should get a 200")
       successGetRes.code should equal(200)
-      val getConsentRequestResponseJson = successGetRes.body.extract[ConsentRequestResponseJson]
+      val getConsentRequestResponseJson = successGetRes.body.extractAs[ConsentRequestResponseJson]
       getConsentRequestResponseJson.payload should not be("")
       
       When("We try to make the GET request v5.0.0")
@@ -193,8 +194,8 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val createConsentByRequestResponse = makePostRequest(createConsentByConsentRequestIdImplicit(consentRequestId), write(""))
       Then("We should get a 200")
       createConsentByRequestResponse.code should equal(201)
-      val consentId = createConsentByRequestResponse.body.extract[ConsentJsonV500].consent_id
-      val consentJwt = createConsentByRequestResponse.body.extract[ConsentJsonV500].jwt
+      val consentId = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].consent_id
+      val consentJwt = createConsentByRequestResponse.body.extractAs[ConsentJsonV500].jwt
       
       setPropsValues("consumer_validation_method_for_consent"->"CONSUMER_KEY_VALUE")
       val requestWhichFails = (v5_0_0_Request / "users").GET
@@ -214,7 +215,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val getConsentByRequestResponse = makeGetRequest(getConsentByRequestIdUrl(consentRequestId))
       Then("We should get a 200")
       getConsentByRequestResponse.code should equal(200)
-      val getConsentByRequestResponseJson = getConsentByRequestResponse.body.extract[ConsentJsonV500]
+      val getConsentByRequestResponseJson = getConsentByRequestResponse.body.extractAs[ConsentJsonV500]
       getConsentByRequestResponseJson.consent_request_id.head should be(consentRequestId)
       getConsentByRequestResponseJson.status should be(ConsentStatus.ACCEPTED.toString)
 
@@ -226,7 +227,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val responseGetUsers = makeGetRequest(requestGetUsers, List(consentRequestHeader) ::: validHeaderConsumerKey)
       Then("We get successful response")
       responseGetUsers.code should equal(200)
-      val users = responseGetUsers.body.extract[UsersJsonV400].users
+      val users = responseGetUsers.body.extractAs[UsersJsonV400].users
       users.size should be > 0
       
       // Test Request Header "Consent-Id:SOME_VALUE"
@@ -234,7 +235,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val responseGetUsersSecond = makeGetRequest(requestGetUsers, List(consentIdRequestHeader) ::: validHeaderConsumerKey)
       Then("We get successful response")
       responseGetUsersSecond.code should equal(200)
-      val usersSecond = responseGetUsersSecond.body.extract[UsersJsonV400].users
+      val usersSecond = responseGetUsersSecond.body.extractAs[UsersJsonV400].users
       usersSecond.size should be > 0
       users.size should equal(usersSecond.size)
       
@@ -243,7 +244,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val responseGetUsersWrong = makeGetRequest(requestGetUsers, List(wrongRequestHeader))
       Then("We get successful response")
       responseGetUsersWrong.code should equal(401)
-      responseGetUsersWrong.body.extract[ErrorMessage].message contains (ConsentHeaderValueInvalid) should be (true)
+      responseGetUsersWrong.body.extractAs[ErrorMessage].message contains (ConsentHeaderValueInvalid) should be (true)
     }
 
     Scenario(s"Check the forbidden roles ${CanCreateEntitlementAtAnyBank.toString()}", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
@@ -252,7 +253,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val createConsentResponse = makePostRequest(createConsentRequestUrl, write(postJsonForbiddenEntitlementAtAnyBank))
       Then("We should get a 201")
       createConsentResponse.code should equal(201)
-      val createConsentRequestResponseJson = createConsentResponse.body.extract[ConsentRequestResponseJson]
+      val createConsentRequestResponseJson = createConsentResponse.body.extractAs[ConsentRequestResponseJson]
       val consentRequestId = createConsentRequestResponseJson.consent_request_id
 
       // Role CanCreateEntitlementAtAnyBank MUST be forbidden
@@ -260,7 +261,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       Then("We should get a 400")
       forbiddenRoleResponse.code should equal(400)
       forbiddenRoleResponse.code should equal(400)
-      forbiddenRoleResponse.body.extract[ErrorMessage].message should equal (RolesForbiddenInConsent)
+      forbiddenRoleResponse.body.extractAs[ErrorMessage].message should equal (RolesForbiddenInConsent)
     }
 
     Scenario(s"Check the role ${CanCreateEntitlementAtOneBank.toString()} is allowed in a consent", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
@@ -272,14 +273,14 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val createConsentResponse = makePostRequest(createConsentRequestUrl, write(postJsonEntitlementAtOneBank))
       Then("We should get a 201")
       createConsentResponse.code should equal(201)
-      val createConsentRequestResponseJson = createConsentResponse.body.extract[ConsentRequestResponseJson]
+      val createConsentRequestResponseJson = createConsentResponse.body.extractAs[ConsentRequestResponseJson]
       val consentRequestId = createConsentRequestResponseJson.consent_request_id
 
       val allowedRoleResponse = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
       Then("We should get a 201")
       allowedRoleResponse.code should equal(201)
       // The role must actually be in the consent, not silently dropped
-      val jwt = allowedRoleResponse.body.extract[ConsentJsonV500].jwt
+      val jwt = allowedRoleResponse.body.extractAs[ConsentJsonV500].jwt
       code.api.util.JwtUtil.getSignedPayloadAsJson(jwt).openOrThrowException("cannot read consent JWT") should include (CanCreateEntitlementAtOneBank.toString)
     }
 
@@ -288,13 +289,13 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val createConsentResponse = makePostRequest(createConsentRequestUrl,
         write(postConsentRequestJson.copy(consumer_id = Some(testConsumer3.consumerId))))
       createConsentResponse.code should equal(201)
-      val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val consentRequestId = createConsentResponse.body.extractAs[ConsentRequestResponseJson].consent_request_id
       val getUrl = v5_0_0_Request / "consumer" / "consent-requests" / consentRequestId
 
       Then("Another consumer gets the same answer as for an id that does not exist")
       val otherConsumerResponse = makeGetRequest(getUrl.GET <@ (user2))
       otherConsumerResponse.code should equal(400)
-      otherConsumerResponse.body.extract[ErrorMessage].message should equal(ConsentRequestNotFound)
+      otherConsumerResponse.body.extractAs[ErrorMessage].message should equal(ConsentRequestNotFound)
 
       And("The creating consumer and the consumer it names can read it")
       makeGetRequest(getConsentRequestUrl(consentRequestId)).code should equal(200)
@@ -306,7 +307,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       val createConsentResponse = makePostRequest(createConsentRequestUrl,
         write(postConsentRequestJson.copy(consumer_id = Some(testConsumer3.consumerId))))
       createConsentResponse.code should equal(201)
-      val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val consentRequestId = createConsentResponse.body.extractAs[ConsentRequestResponseJson].consent_request_id
       val getUrl = v5_0_0_Request / "consumer" / "consent-requests" / consentRequestId
 
       Then("The consumer of user2 cannot read it while it is not declared as the SCA front end")
@@ -317,7 +318,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       setPropsValues("sca_front_end_consumer_ids" -> testConsumer2.consumerId)
       val frontEndResponse = makeGetRequest(getUrl.GET <@ (user2))
       frontEndResponse.code should equal(200)
-      frontEndResponse.body.extract[ConsentRequestResponseJson].consent_request_id should equal(consentRequestId)
+      frontEndResponse.body.extractAs[ConsentRequestResponseJson].consent_request_id should equal(consentRequestId)
     }
 
   }
@@ -339,7 +340,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       val createConsentRequestResponse = makePostRequest(createConsentRequestUrl, write(consentRequest))
       createConsentRequestResponse.code should equal(201)
-      val consentRequestId = createConsentRequestResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val consentRequestId = createConsentRequestResponse.body.extractAs[ConsentRequestResponseJson].consent_request_id
       (consentRequestId, makePostRequest(createConsentUrl(consentRequestId), write("")))
     }
 
@@ -365,13 +366,13 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
         createConsent(createConsentByConsentRequestIdEmail, postConsentRequestJson.copy(email = None), sendDelayMillis = 0)
       Then("We get a 400, as from the other Create Consent endpoints, and no challenge is sent")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should include ("email")
+      response.body.extractAs[ErrorMessage].message should include ("email")
       CommonsEmailWrapper.testModeSentMail.filter(_.subject == "OBP Consent Challenge") shouldBe empty
       And("No consent was kept for the consent request")
       // Get Consent By CONSENT_REQUEST_ID answers ConsentRequestNotFound when no consent was created from the request.
       val getConsent = makeGetRequest(getConsentByRequestIdUrl(consentRequestId))
       getConsent.code should equal(400)
-      getConsent.body.extract[ErrorMessage].message should equal(ConsentRequestNotFound)
+      getConsent.body.extractAs[ErrorMessage].message should equal(ConsentRequestNotFound)
     }
 
     Scenario("A send that throws before it starts: the consent is rejected as well", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
@@ -384,13 +385,13 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       val createConsentRequestResponse = makePostRequest(createConsentRequestUrl, write(postConsentRequestJson))
       createConsentRequestResponse.code should equal(201)
-      val consentRequestId = createConsentRequestResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val consentRequestId = createConsentRequestResponse.body.extractAs[ConsentRequestResponseJson].consent_request_id
       val response = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
       Then("The request fails and the consent it wrote is rejected, not left INITIATED")
       response.code should not equal(201)
       val getConsent = makeGetRequest(getConsentByRequestIdUrl(consentRequestId))
       getConsent.code should equal(200)
-      getConsent.body.extract[ConsentJsonV500].status should equal(ConsentStatus.REJECTED.toString)
+      getConsent.body.extractAs[ConsentJsonV500].status should equal(ConsentStatus.REJECTED.toString)
       }
     }
 
@@ -404,7 +405,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       And("The consent written before the send is rejected, so no one is left with a consent they cannot answer")
       val getConsent = makeGetRequest(getConsentByRequestIdUrl(consentRequestId))
       getConsent.code should equal(200)
-      getConsent.body.extract[ConsentJsonV500].status should equal(ConsentStatus.REJECTED.toString)
+      getConsent.body.extractAs[ConsentJsonV500].status should equal(ConsentStatus.REJECTED.toString)
     }
   }
 

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID
@@ -67,7 +68,7 @@ trait BerlinGroupServerSetupV1_3 extends ServerSetupWithTestData {
     val response = makePostRequest(request, write(postJson))
     Then("We should get a 201 and check the response body")
     response.code should equal(201)
-    response.body.extract[ViewJsonV300]
+    response.body.extractAs[ViewJsonV300]
   }
   
 }

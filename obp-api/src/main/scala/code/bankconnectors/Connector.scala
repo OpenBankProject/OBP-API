@@ -27,6 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
+import org.json4s.MappingException
+import com.openbankproject.commons.model.TopicTrait
+import com.openbankproject.commons.util.JsonCodecs
+import com.github.plokhotnyuk.jsoniter_scala.core.{JsonReaderException, readFromString, writeToString}
+import scala.reflect.{ClassTag, ManifestFactory}
+import java.util.concurrent.ConcurrentHashMap
+import code.util.Inject
+
 import org.json4s._
 import scala.language.implicitConversions
 import org.apache.pekko.http.scaladsl.model.HttpMethod
@@ -57,7 +66,6 @@ import net.liftweb.common._
 import com.openbankproject.commons.util.json
 import org.json4s.{Formats, JObject, JValue}
 import net.liftweb.util.Helpers.tryo
-import net.liftweb.util.SimpleInjector
 
 import java.util.Date
 import scala.collection.immutable.{List, Nil}
@@ -79,7 +87,7 @@ Could consider a Map of ("resourceType" -> "provider") - this could tell us whic
  initialise MongoDB etc. resourceType might be sub devided to allow for different account types coming from different internal APIs, MQs.
  */
 
-object Connector extends SimpleInjector {
+object Connector extends MdcLoggable {
   // An object is a class that has exactly one instance. It is created lazily when it is referenced, like a lazy val.
   // As a top-level value, an object is a singleton.
   // As a member of an enclosing class or as a local value, it behaves exactly like a lazy val.
@@ -116,15 +124,17 @@ object Connector extends SimpleInjector {
   }
 
   /** Reads an adapter's answer. `messageName` says in an error which procedure or message gave it. */
-  def extractAdapterResponse[T: Manifest](responseJson: String, inBoundMapping: Box[JObject], messageName: String): Box[T] = {
-    val clazz = manifest[T].runtimeClass
+  def extractAdapterResponse[T](responseJson: String, inBoundMapping: Box[JObject], messageName: String)(implicit inBoundTag: ClassTag[T]): Box[T] = {
+    val clazz = inBoundTag.runtimeClass
+    // The InBound classes are not generic, so their class is all json4s needs to know.
+    implicit val inBoundManifest: Manifest[T] = ManifestFactory.classType[T](clazz)
     val boxJValue: Box[Box[JValue]] = tryo {
       val jValue = inBoundMapping match {
         case Full(m) => JsonUtils.buildJson(json.parse(responseJson), m)
         case _ => json.parse(responseJson)
       }
       if (ErrorMessage.isErrorMessage(jValue)) {
-        val ErrorMessage(code, message) = jValue.extract[ErrorMessage]
+        val ErrorMessage(code, message) = jValue.extractAs[ErrorMessage]
         ParamFailure(message, Empty, Empty, APIFailure(message, code))
       } else {
         Box !! jValue
@@ -134,11 +144,11 @@ object Connector extends SimpleInjector {
     boxJValue match {
       case Full(Full(jValue)) =>
         // a problem in describing the answer must not stop it from being read
-        lazy val deviations = tryo(AdapterAnswerShape.deviations[T](jValue)).getOrElse(Nil)
+        lazy val deviations = tryo(AdapterAnswerShape.deviations(jValue, clazz)).getOrElse(Nil)
         if (APIUtil.getPropsAsBoolValue("connector.log_answer_deviations", false) && deviations.nonEmpty)
           AdapterAnswerShape.warn(messageName, deviations)
         tryo {
-          jValue.extract[T](CustomJsonFormats.nullTolerateFormats, manifest[T])
+          readInBound[T](clazz, jValue, if (inBoundMapping.isDefined) json.compactRender(jValue) else responseJson, messageName)
         } match {
           case read: Full[T] => read
           case failure =>
@@ -150,6 +160,33 @@ object Connector extends SimpleInjector {
       case empty: EmptyBox => empty
     }
   }
+
+  private val messagesReadAsBefore = ConcurrentHashMap.newKeySet[String]()
+
+  /**
+   * Reads an adapter's answer with the codec of its InBound class. The answer must follow its message doc. So each field must be there, unless its class gives it a default or makes it an Option, a list or a map. Text must be sent as text. Unless connector.is_strict is true, an answer that does not follow its doc is read as json4s always read it. Each missing field is then null, zero or false, and a warning names the message, once.
+   */
+  private def readInBound[T](clazz: Class[_], jValue: JValue, answerJson: String, messageName: String)(implicit inBoundManifest: Manifest[T]): T =
+    JsonCodecs.forClass(clazz) match {
+      case Some(codec) =>
+        try readFromString[AnyRef](answerJson)(codec).asInstanceOf[T]
+        catch {
+          case e: JsonReaderException if !APIUtil.getPropsAsBoolValue("connector.is_strict", false) =>
+            if (messagesReadAsBefore.add(messageName))
+              logger.warn(s"$messageName: the adapter's answer does not follow the message doc (${e.getMessage.takeWhile(_ != ',')}), so it was read with each missing field null, zero or false. This is logged once for each message. Set connector.is_strict=true to reject such answers.")
+            jValue.extract[T](CustomJsonFormats.nullTolerateFormats, inBoundManifest)
+          case e: JsonReaderException =>
+            throw new MappingException(e.getMessage.takeWhile(_ != ','))
+        }
+      case None => jValue.extract[T](CustomJsonFormats.nullTolerateFormats, inBoundManifest)
+    }
+
+  /** Writes a message to an adapter. */
+  def writeOutBound(outBound: TopicTrait): String =
+    JsonCodecs.forClass(outBound.getClass) match {
+      case Some(codec) => writeToString[AnyRef](outBound)(codec)
+      case None => org.json4s.native.Serialization.write(outBound)(CustomJsonFormats.nullTolerateFormats)
+    }
 }
 
 trait Connector extends MdcLoggable {

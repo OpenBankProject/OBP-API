@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v2_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.postPhysicalCardJSON
 import code.api.util.APIUtil.OAuth._
@@ -63,7 +64,7 @@ class CreateCreditCardTest extends V210ServerSetup with DefaultUsers {
       val responsePost = makePostRequest(requestPost, write(physicalCardJson))
       Then("We should get a 201 and check all the fields")
       responsePost.code should equal(201)
-      val responseJson: PhysicalCardJSON = responsePost.body.extract[PhysicalCardJSON]
+      val responseJson: PhysicalCardJSON = responsePost.body.extractAs[PhysicalCardJSON]
       responseJson.bank_id should equal(bankId.value)
       responseJson.bank_card_number should equal(physicalCardJson.bank_card_number)
       responseJson.name_on_card should equal(physicalCardJson.name_on_card)

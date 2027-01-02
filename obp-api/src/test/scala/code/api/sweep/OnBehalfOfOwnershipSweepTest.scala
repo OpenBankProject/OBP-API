@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.sweep
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.io.File
 
 import cats.effect.unsafe.IORuntime
@@ -376,7 +377,7 @@ class OnBehalfOfOwnershipSweepTest extends ServerSetupWithTestData with DefaultU
     val (createdStatus, createdBody) = callApi(
       "POST", "/obp/v6.0.0/my/consents/IMPLICIT", humanHeaders, consentBody(entitlements))
     withClue(s"could not create the Consent: $createdBody ") { createdStatus should equal(201) }
-    val consent = createdBody.extract[ConsentJsonV310]
+    val consent = createdBody.extractAs[ConsentJsonV310]
 
     val (answeredStatus, answeredBody) = callApi(
       "POST", s"/obp/v5.1.0/banks/$bankId/consents/${consent.consent_id}/challenge", humanHeaders,
@@ -390,7 +391,7 @@ class OnBehalfOfOwnershipSweepTest extends ServerSetupWithTestData with DefaultU
   private def currentUserIdOf(headers: Map[String, String]): String = {
     val (status, body) = callApi("GET", "/obp/v7.0.0/users/current", headers)
     withClue(s"could not read the consent user's own id: $body ") { status should equal(200) }
-    (body \ "user_id").extract[String]
+    (body \ "user_id").extractAs[String]
   }
 
   private def primaryKeyOf(userId: String): String =
@@ -478,7 +479,7 @@ class OnBehalfOfOwnershipSweepTest extends ServerSetupWithTestData with DefaultU
           account_routings = Some(Nil))))
       withClue(s"the consent user could not create an account: $body ") { status should equal(201) }
 
-      val accountId = (body \ "account_id").extract[String]
+      val accountId = (body \ "account_id").extractAs[String]
       val holders   = AccountHolders.accountHolders.vend
         .getAccountHolders(BankId(bankId), AccountId(accountId)).map(_.userId)
 
@@ -489,8 +490,8 @@ class OnBehalfOfOwnershipSweepTest extends ServerSetupWithTestData with DefaultU
 
       // AccountCreation_CreatedByUserId records both: the agent made the call, for resourceUser1.
       withClue(s"metadata.created of the account the agent created: ${compact(render(body \ "metadata"))} ") {
-        (body \ "metadata" \ "created" \ "user_id").extract[String] should equal(agentId)
-        (body \ "metadata" \ "created" \ "on_behalf_of_user_id").extract[String] should equal(resourceUser1.userId)
+        (body \ "metadata" \ "created" \ "user_id").extractAs[String] should equal(agentId)
+        (body \ "metadata" \ "created" \ "on_behalf_of_user_id").extractAs[String] should equal(resourceUser1.userId)
       }
 
       // ... and names the Consent it acted under, by the reference id the metrics record for the call.
@@ -500,7 +501,7 @@ class OnBehalfOfOwnershipSweepTest extends ServerSetupWithTestData with DefaultU
         .flatMap(consentId => code.consent.Consents.consentProvider.vend.getConsentByConsentId(consentId))
         .map(_.consentReferenceId)
       agentConsentReferenceId.isDefined should be(true)
-      (body \ "metadata" \ "created" \ "consent_reference_id").extractOpt[String] should equal(agentConsentReferenceId.toOption)
+      (body \ "metadata" \ "created" \ "consent_reference_id").extractOptAs[String] should equal(agentConsentReferenceId.toOption)
 
       val leaked = referencesOwnedBy(agentId, agentKey).filterNot(notYetWired.contains)
       withClue(

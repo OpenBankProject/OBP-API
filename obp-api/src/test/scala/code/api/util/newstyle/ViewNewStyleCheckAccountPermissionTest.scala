@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util.newstyle
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant._
 import code.api.util.ErrorMessages._
 import code.api.v5_1_0.V510ServerSetup
@@ -50,7 +51,7 @@ class ViewNewStyleCheckAccountPermissionTest extends V510ServerSetup {
   // The helper fails with the API failure as JSON: read back its code and message
   private def failureOf(result: Try[View]): (Int, String) = {
     val json = parse(result.failed.get.getMessage)
-    ((json \ "failCode").extract[Int], (json \ "failMsg").extract[String])
+    ((json \ "failCode").extractAs[Int], (json \ "failMsg").extractAs[String])
   }
 
   Feature("ViewNewStyle.checkAccountPermission") {

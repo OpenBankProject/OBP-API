@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Base64
 
 import code.api.util.APIUtil.OAuth._
@@ -122,7 +123,7 @@ class PersonalFilesTest extends V600ServerSetup {
     val response = makePostRequest((v7 / "banks" / bankId / "dynamic-entities" / "my" / personalEntity).POST <@ (caller),
       compact(render("title" -> "my application")))
     withClue(response.body) { response.code should equal(201) }
-    (response.body \ personalEntity \ s"${personalEntity}_id").extract[String]
+    (response.body \ personalEntity \ s"${personalEntity}_id").extractAs[String]
   }
 
   private def myFiles = v7 / "banks" / bankId / "my" / "files"
@@ -132,7 +133,7 @@ class PersonalFilesTest extends V600ServerSetup {
                    bytes: Array[Byte] = pdfBytes): String =
     write(PostMyFileJsonV700("pitch_deck.pdf", mediaType, Base64.getEncoder.encodeToString(bytes), None, recordType, recordId))
 
-  private def message(response: APIResponse): String = response.body.extract[ErrorMessage].message
+  private def message(response: APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   /** The status of a content request. A served file is the file itself, which the JSON client cannot read. */
   private def contentStatus(req: OBPReq): Int = {
@@ -143,7 +144,7 @@ class PersonalFilesTest extends V600ServerSetup {
   private def uploaded(recordId: String): FileJsonV700 = {
     val response = makePostRequest(myFiles.POST <@ (user1), body(recordId))
     withClue(response.body) { response.code should equal(201) }
-    response.body.extract[FileJsonV700]
+    response.body.extractAs[FileJsonV700]
   }
 
   private def setStatus(fileId: String, status: String): APIResponse =
@@ -183,7 +184,7 @@ class PersonalFilesTest extends V600ServerSetup {
 
       And("it is attached to the record")
       val attachments = makeGetRequest((file(stored.file_id) / "attachments").GET <@ (user1))
-      attachments.body.extract[FileAttachmentsJsonV700].attachments.map(a => (a.record_type, a.record_id)) should
+      attachments.body.extractAs[FileAttachmentsJsonV700].attachments.map(a => (a.record_type, a.record_id)) should
         equal(List((personalEntity, recordId)))
     }
 
@@ -238,7 +239,7 @@ class PersonalFilesTest extends V600ServerSetup {
         When("the scanner marks it clean")
         val cleaned = setStatus(stored.file_id, "clean")
         withClue(cleaned.body) { cleaned.code should equal(200) }
-        cleaned.body.extract[FileJsonV700].scan_status should equal("clean")
+        cleaned.body.extractAs[FileJsonV700].scan_status should equal("clean")
         Then("staff who may read files get its content")
         contentStatus(content <@ (user2)) should equal(200)
       }
@@ -273,8 +274,8 @@ class PersonalFilesTest extends V600ServerSetup {
       withEntitlements((bankId, resourceUser2.userId, CanUpdateFileScanStatusAtOneBank.toString)) {
         val pending = makeGetRequest((space <<? List("scan_status" -> "pending")).GET <@ (user2))
         withClue(pending.body) { pending.code should equal(200) }
-        pending.body.extract[FilesPageJsonV700].files.map(_.file_id) should contain(stored.file_id)
-        pending.body.extract[FilesPageJsonV700].files.map(_.scan_status).distinct should equal(List("pending"))
+        pending.body.extractAs[FilesPageJsonV700].files.map(_.file_id) should contain(stored.file_id)
+        pending.body.extractAs[FilesPageJsonV700].files.map(_.scan_status).distinct should equal(List("pending"))
         makeGetRequest(space.GET <@ (user2)).code should equal(403)
         And("the scanner may read a pending file's content to scan it")
         contentStatus(file(stored.file_id) / "content" <@ (user2)) should equal(200)

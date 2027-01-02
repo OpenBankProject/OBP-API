@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.webhook
 
+import code.util.Inject
+
 import code.api.util.OBPQueryParam
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 import scala.concurrent.Future
 
-object AccountWebhook extends SimpleInjector {
+object AccountWebhook {
   val accountWebhook = new Inject(() => buildOne) {}
 
   def buildOne: AccountWebhookProvider = MappedAccountWebhookProvider

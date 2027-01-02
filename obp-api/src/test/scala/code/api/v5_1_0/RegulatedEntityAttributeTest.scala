@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
 import code.api.util.APIUtil.OAuth._
@@ -59,7 +60,7 @@ class RegulatedEntityAttributeTest extends V510ServerSetup with DefaultUsers {
     val request = (v5_1_0_Request / "regulated-entities").POST <@ user1
     val response = makePostRequest(request, write(json))
     Entitlement.entitlement.vend.deleteEntitlement(entitlement)
-    (response.body.extract[RegulatedEntityJsonV510].entity_id)
+    (response.body.extractAs[RegulatedEntityJsonV510].entity_id)
   }
 
   def createMockAttribute(entityId: String): String = {
@@ -67,7 +68,7 @@ class RegulatedEntityAttributeTest extends V510ServerSetup with DefaultUsers {
     val request = (v5_1_0_Request / "regulated-entities" / entityId / "attributes").POST <@ user1
     val response = makePostRequest(request, write(regulatedEntityAttributeRequestJsonV510))
     Entitlement.entitlement.vend.deleteEntitlement(entitlement)
-    response.body.extract[RegulatedEntityAttributeResponseJsonV510].regulated_entity_attribute_id
+    response.body.extractAs[RegulatedEntityAttributeResponseJsonV510].regulated_entity_attribute_id
   }
   
   Feature("Create Regulated Entity Attribute") {
@@ -76,14 +77,14 @@ class RegulatedEntityAttributeTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "regulated-entities" / entityId / "attributes").POST
       val response = makePostRequest(request, write(regulatedEntityAttributeRequestJsonV510))
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("403 Forbidden (no role)", Create, VersionOfApi) {
       val request = (v5_1_0_Request / "regulated-entities" / entityId / "attributes").POST <@ user1
       val response = makePostRequest(request, write(regulatedEntityAttributeRequestJsonV510))
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.UserHasMissingRoles + CanCreateRegulatedEntityAttribute)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.UserHasMissingRoles + CanCreateRegulatedEntityAttribute)
     }
 
     Scenario("201 Success + Field Echo", Create, VersionOfApi) {
@@ -91,7 +92,7 @@ class RegulatedEntityAttributeTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "regulated-entities" / entityId / "attributes").POST <@ user1
       val response = makePostRequest(request, write(regulatedEntityAttributeRequestJsonV510))
       response.code should equal(201)
-      val created = response.body.extract[RegulatedEntityAttributeResponseJsonV510]
+      val created = response.body.extractAs[RegulatedEntityAttributeResponseJsonV510]
       created.name should equal(regulatedEntityAttributeRequestJsonV510.name)
       created.attribute_type should equal(regulatedEntityAttributeRequestJsonV510.attribute_type)
       created.value should equal(regulatedEntityAttributeRequestJsonV510.value)
@@ -104,7 +105,7 @@ class RegulatedEntityAttributeTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "regulated-entities" / entityId / "attributes").POST <@ user1
       val response = makePostRequest(request, write(badJson))
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should include("field can only accept")
+      response.body.extractAs[ErrorMessage].message should include("field can only accept")
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
   }

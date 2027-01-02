@@ -27,19 +27,20 @@ TESOBE (http://www.tesobe.com/)
 
 package code.customer
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.{APIUtil, OBPQueryParam}
 import com.openbankproject.commons.model.{User, _}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 import org.apache.pekko.pattern.pipe
 
 import scala.collection.immutable.List
 import scala.concurrent.Future
 
 
-object CustomerX extends SimpleInjector {
+object CustomerX {
 
   val customerProvider = new Inject(() => buildOne) {}
 

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
@@ -73,7 +74,7 @@ class JustInTimeEntitlementsTest extends V510ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("error should be " + UserHasMissingRoles + CanGetAnyUser)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
+      response.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
     }
     Scenario("Test create_just_in_time_entitlements=false", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateEntitlementAtAnyBank.toString)
@@ -83,7 +84,7 @@ class JustInTimeEntitlementsTest extends V510ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("error should be " + UserHasMissingRoles + CanGetAnyUser)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
+      response.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
     }
     Scenario("Test create_just_in_time_entitlements=true", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateEntitlementAtAnyBank.toString)
@@ -93,7 +94,7 @@ class JustInTimeEntitlementsTest extends V510ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("We get successful response")
       response.code should equal(200)
-      response.body.extract[UserJsonV400].user_id should equal(resourceUser3.userId)
+      response.body.extractAs[UserJsonV400].user_id should equal(resourceUser3.userId)
     }
   }
   
@@ -110,7 +111,7 @@ class JustInTimeEntitlementsTest extends V510ServerSetup with DefaultUsers {
       val response = getMetrics(user1, bankId)
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message contains (UserHasMissingRoles + CanGetMetricsAtOneBank) should be (true)
+      response.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles + CanGetMetricsAtOneBank) should be (true)
     }
     Scenario("Test create_just_in_time_entitlements=false", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
@@ -119,7 +120,7 @@ class JustInTimeEntitlementsTest extends V510ServerSetup with DefaultUsers {
       val response = getMetrics(user1, bankId)
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message contains (UserHasMissingRoles + CanGetMetricsAtOneBank) should be (true)
+      response.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles + CanGetMetricsAtOneBank) should be (true)
     }
     Scenario("Test create_just_in_time_entitlements=true", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
@@ -128,7 +129,7 @@ class JustInTimeEntitlementsTest extends V510ServerSetup with DefaultUsers {
       val response = getMetrics(user1, bankId)
       Then("We should get a 200")
       response.code should equal(200)
-      response.body.extract[MetricsJsonV510]
+      response.body.extractAs[MetricsJsonV510]
     }
   }
 

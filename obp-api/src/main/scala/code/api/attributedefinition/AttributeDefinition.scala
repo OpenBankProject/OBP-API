@@ -27,16 +27,17 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.attributedefinition
 
+import code.util.Inject
+
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.BankId
 import com.openbankproject.commons.model.enums.{AttributeCategory, AttributeType}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 import scala.concurrent.Future
 
-object AttributeDefinitionDI extends SimpleInjector {
+object AttributeDefinitionDI {
   val attributeDefinition = new Inject(() => buildOne) {}
   def buildOne: AttributeDefinitionProviderTrait = DoobieAttributeDefinitionProvider
 }

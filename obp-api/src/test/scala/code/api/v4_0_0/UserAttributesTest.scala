@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -71,7 +72,7 @@ class UserAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postUserAttributeJsonV400))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -82,7 +83,7 @@ class UserAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postUserAttributeJsonV400))
       Then("We should get a 201")
       response400.code should equal(201)
-      val jsonResponse = response400.body.extract[UserAttributeResponseJsonV400]
+      val jsonResponse = response400.body.extractAs[UserAttributeResponseJsonV400]
       jsonResponse.name should be (batteryLevel)
     }
   }
@@ -95,7 +96,7 @@ class UserAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postUserAttributeJsonV400))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access") {
@@ -110,7 +111,7 @@ class UserAttributesTest extends V400ServerSetup {
       val getResponse400 = makeGetRequest(getRequest400)
       Then("We should get a 200")
       getResponse400.code should equal(200)
-      val jsonResponse = getResponse400.body.extract[UserAttributesResponseJson]
+      val jsonResponse = getResponse400.body.extractAs[UserAttributesResponseJson]
       jsonResponse.user_attributes.exists(_.name == batteryLevel) should be (true)
     }
   }
@@ -124,7 +125,7 @@ class UserAttributesTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putUserAttributeJsonV400))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint3 version $VersionOfApi - authorized access") {
@@ -140,16 +141,16 @@ class UserAttributesTest extends V400ServerSetup {
       val getResponse400 = makeGetRequest(getRequest400)
       Then("We should get a 200")
       getResponse400.code should equal(200)
-      val jsonResponse = getResponse400.body.extract[UserAttributesResponseJson]
+      val jsonResponse = getResponse400.body.extractAs[UserAttributesResponseJson]
       jsonResponse.user_attributes.exists(_.name == batteryLevel) should be (true)
 
       When("We make a request v4.0.0")
-      val userAttributeId = response400.body.extract[UserAttributeResponseJsonV400].user_attribute_id
+      val userAttributeId = response400.body.extractAs[UserAttributeResponseJsonV400].user_attribute_id
       val putRequest400 = (v4_0_0_Request / "my" / "user" / "attributes" / userAttributeId).PUT <@ (user1)
       val putResponse400 = makePutRequest(putRequest400, write(putUserAttributeJsonV400))
       Then("We should get a 200")
       putResponse400.code should equal(200)
-      putResponse400.body.extract[UserAttributeResponseJsonV400].name equals  ("ROLE_2")
+      putResponse400.body.extractAs[UserAttributeResponseJsonV400].name equals  ("ROLE_2")
     }
   }
   // Another user's attribute id must be refused as not found, not updated and reassigned to the caller
@@ -159,19 +160,19 @@ class UserAttributesTest extends V400ServerSetup {
       val request400 = (v4_0_0_Request / "my" / "user" / "attributes").POST <@ (user1)
       val response400 = makePostRequest(request400, write(postUserAttributeJsonV400))
       response400.code should equal(201)
-      val userAttributeId = response400.body.extract[UserAttributeResponseJsonV400].user_attribute_id
+      val userAttributeId = response400.body.extractAs[UserAttributeResponseJsonV400].user_attribute_id
 
       When("user2 tries to update it")
       val putRequest400 = (v4_0_0_Request / "my" / "user" / "attributes" / userAttributeId).PUT <@ (user2)
       val putResponse400 = makePutRequest(putRequest400, write(putUserAttributeJsonV400))
       Then("We should get a 404")
       putResponse400.code should equal(404)
-      putResponse400.body.extract[ErrorMessage].message should equal(UserAttributeNotFound)
+      putResponse400.body.extractAs[ErrorMessage].message should equal(UserAttributeNotFound)
 
       Then("user1 still has the attribute, unchanged")
       val getRequest400 = (v4_0_0_Request / "my" / "user" / "attributes").GET <@ (user1)
       val getResponse400 = makeGetRequest(getRequest400)
-      getResponse400.body.extract[UserAttributesResponseJson].user_attributes
+      getResponse400.body.extractAs[UserAttributesResponseJson].user_attributes
         .exists(a => a.user_attribute_id == userAttributeId && a.name == batteryLevel) should be (true)
     }
   }

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
@@ -68,7 +69,7 @@ class MetricsTopConsumersTest extends V310ServerSetup {
       val response = makeGetRequest(request)
       Then("user1's consumer is listed with its calls")
       response.code should equal(200)
-      val topConsumers = response.body.extract[TopConsumersJson].top_consumers
+      val topConsumers = response.body.extractAs[TopConsumersJson].top_consumers
       topConsumers.map(_.app_name) should contain(testConsumer.name)
       topConsumers.find(_.app_name == testConsumer.name).map(_.count).getOrElse(0) should be >= 3
 
@@ -79,7 +80,7 @@ class MetricsTopConsumersTest extends V310ServerSetup {
       val injectedResponse = makeGetRequest(injected)
       Then("No metric has that url, so no consumer is listed")
       injectedResponse.code should equal(200)
-      injectedResponse.body.extract[TopConsumersJson].top_consumers shouldBe empty
+      injectedResponse.body.extractAs[TopConsumersJson].top_consumers shouldBe empty
     }
   }
 }

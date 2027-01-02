@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 
 /**
@@ -41,7 +42,7 @@ class WellKnownTest extends V510ServerSetup {
 
   // The provider names and URLs of an answer, or of the ResourceDoc's example
   private def providers(json: JValue): List[(String, String)] =
-    (json \ "well_known_uris").children.map(entry => ((entry \ "provider").extract[String], (entry \ "url").extract[String]))
+    (json \ "well_known_uris").children.map(entry => ((entry \ "provider").extractAs[String], (entry \ "url").extractAs[String]))
 
   private def fieldNames(json: JValue): Set[String] = json match {
     case JObject(fields) => fields.map(_._1).toSet

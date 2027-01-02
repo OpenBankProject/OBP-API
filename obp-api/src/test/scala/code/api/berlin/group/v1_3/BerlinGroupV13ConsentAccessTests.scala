@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.berlin.group.ConstantsBG
 import org.json4s.jvalue2extractable
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3._
@@ -439,7 +440,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       // caller themselves put in the URL. That is not a leak -- they already knew it -- and
       // comparing it would make this scenario impossible to satisfy for the wrong reason.
       def answers(consentId: String) = consentReads(consentId, user2).map { case (what, r) =>
-        val message = r.body.extract[ErrorMessagesBG].tppMessages.head
+        val message = r.body.extractAs[ErrorMessagesBG].tppMessages.head
         what -> (r.code, message.code, message.text)
       }
 
@@ -498,7 +499,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       Then("user2 carries testConsumer2, which did not create this consent")
       val response = startAuthorisation(consentId, user2)
       response.code should equal(403)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should include(ConsentDoesNotMatchConsumer)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(ConsentDoesNotMatchConsumer)
 
       Then("The consent is untouched: no PSU was bound and no challenge was minted for the caller")
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
@@ -513,12 +514,12 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
       val started = startAuthorisation(consentId, user1)
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartConsentAuthorisationJson].authorisationId
 
       Then("Answering it from a second TPP's session is refused before the OTP is even checked")
       val response = answerAuthorisation(consentId, authorisationId, user2, "123")
       response.code should equal(403)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should include(ConsentDoesNotMatchConsumer)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(ConsentDoesNotMatchConsumer)
 
       Then("The consent stays unclaimed")
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
@@ -533,7 +534,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       Then("resourceUser1 authorises it")
       val started = startAuthorisation(consentId, user1)
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartConsentAuthorisationJson].authorisationId
       answerAuthorisation(consentId, authorisationId, user1, "123").code should equal(200)
       Consents.consentProvider.vend.getConsentByConsentId(consentId)
         .openOrThrowException("test consent lookup failed").userId should be (resourceUser1.userId)
@@ -541,7 +542,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       Then("resourceUser2, on the same Consumer, is refused on the PSU half of the rule")
       val response = startAuthorisation(consentId, secondPsuOfTestConsumerSession)
       response.code should equal(403)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should include(ConsentDoesNotMatchUser)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(ConsentDoesNotMatchUser)
 
       Then("The consent still belongs to the PSU that authorised it")
       Consents.consentProvider.vend.getConsentByConsentId(consentId)
@@ -557,11 +558,11 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
       val started = startAuthorisation(consentId, user1)
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartConsentAuthorisationJson].authorisationId
 
       val answered = answerAuthorisation(consentId, authorisationId, user1, "123")
       answered.code should equal(200)
-      answered.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
+      answered.body.extractAs[ScaStatusResponse].scaStatus should be ("finalised")
 
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
         .openOrThrowException("test consent lookup failed")
@@ -580,7 +581,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
       val started = startAuthorisation(consentId, user1)
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartConsentAuthorisationJson].authorisationId
       answerAuthorisation(consentId, authorisationId, user1, "123").code should equal(200)
 
       Then("A client-credentials session of the same Consumer is not mistaken for a foreign PSU")
@@ -674,7 +675,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       Then("The TPP starts the authorisation on its own client-credentials session")
       val started = startAuthorisation(consentId, clientCredentialsSession, psuIdHeader(resourceUser1Name))
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartConsentAuthorisationJson].authorisationId
 
       Then("The challenge is minted for the named PSU, so the OTP reaches them and not the TPP")
       Challenges.ChallengeProvider.vend.getChallenge(authorisationId)
@@ -684,7 +685,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       Then("The TPP relays the PSU's OTP and the consent binds to the PSU")
       val answered = answerAuthorisation(consentId, authorisationId, clientCredentialsSession, "123")
       answered.code should equal(200)
-      answered.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
+      answered.body.extractAs[ScaStatusResponse].scaStatus should be ("finalised")
 
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
         .openOrThrowException("test consent lookup failed")
@@ -698,7 +699,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
       val response = startAuthorisation(consentId, clientCredentialsSession)
       response.code should equal(401)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.code should be ("PSU_CREDENTIALS_INVALID")
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.code should be ("PSU_CREDENTIALS_INVALID")
 
       Then("The consent is untouched")
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
@@ -713,7 +714,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
       val response = startAuthorisation(consentId, clientCredentialsSession, psuIdHeader("no-such-psu-at-this-aspsp"))
       response.code should equal(401)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.code should be ("PSU_CREDENTIALS_INVALID")
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.code should be ("PSU_CREDENTIALS_INVALID")
 
       Option(Consents.consentProvider.vend.getConsentByConsentId(consentId)
         .openOrThrowException("test consent lookup failed").userId).forall(_.isBlank) should be (true)
@@ -731,13 +732,13 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       val started = startAuthorisation(consentId, user1)
       started.code should equal(201)
       answerAuthorisation(
-        consentId, started.body.extract[StartConsentAuthorisationJson].authorisationId, user1, "123"
+        consentId, started.body.extractAs[StartConsentAuthorisationJson].authorisationId, user1, "123"
       ).code should equal(200)
 
       Then("The creating TPP may not now name a different PSU")
       val response = startAuthorisation(consentId, clientCredentialsSession, psuIdHeader(resourceUser2Name))
       response.code should equal(403)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should include(ConsentDoesNotMatchUser)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(ConsentDoesNotMatchUser)
 
       Consents.consentProvider.vend.getConsentByConsentId(consentId)
         .openOrThrowException("test consent lookup failed").userId should be (resourceUser1.userId)
@@ -752,13 +753,13 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       val started = startAuthorisation(consentId, user1)
       started.code should equal(201)
       answerAuthorisation(
-        consentId, started.body.extract[StartConsentAuthorisationJson].authorisationId, user1, "123"
+        consentId, started.body.extractAs[StartConsentAuthorisationJson].authorisationId, user1, "123"
       ).code should equal(200)
 
       val restarted = startAuthorisation(consentId, clientCredentialsSession)
       restarted.code should equal(201)
       Challenges.ChallengeProvider.vend
-        .getChallenge(restarted.body.extract[StartConsentAuthorisationJson].authorisationId)
+        .getChallenge(restarted.body.extractAs[StartConsentAuthorisationJson].authorisationId)
         .openOrThrowException("test challenge lookup failed")
         .expectedUserId should be (resourceUser1.userId)
     }
@@ -770,7 +771,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
       val started = startAuthorisation(firstConsentId, user1)
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartConsentAuthorisationJson].authorisationId
 
       val response = answerAuthorisation(secondConsentId, authorisationId, user1, "123")
       response.code should equal(400)

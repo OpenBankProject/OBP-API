@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.data.{Kleisli, OptionT}
 import cats.effect._
@@ -82,7 +83,7 @@ object Http4sBGv13PIIS extends MdcLoggable {
         for {
           _ <- passesPsd2Aisp(callContext)
           checkAvailabilityOfFundsJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $CheckAvailabilityOfFundsJson ", 400, callContext) {
-            json.parse(cc.httpBody.getOrElse("")).extract[CheckAvailabilityOfFundsJson]
+            json.parse(cc.httpBody.getOrElse("")).extractAs[CheckAvailabilityOfFundsJson]
           }
 
           requestAccountAmount <- NewStyle.function.tryons(s"$InvalidNumber Current input is  ${checkAvailabilityOfFundsJson.instructedAmount.amount} ", 400, callContext) {

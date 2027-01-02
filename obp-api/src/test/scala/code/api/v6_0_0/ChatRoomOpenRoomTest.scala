@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{canSetBankChatRoomIsOpenRoom, canSetSystemChatRoomIsOpenRoom}
 import code.api.util.ErrorMessages.ChatRoomNotFound
@@ -65,7 +66,7 @@ class ChatRoomOpenRoomTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "open-room").PUT <@ (user1)
       val response = makePutRequest(request, openBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomNotFound)
       isOpen(room.chatRoomId) should equal(false)
     }
 
@@ -75,7 +76,7 @@ class ChatRoomOpenRoomTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "open-room").PUT <@ (user1)
       val response = makePutRequest(request, openBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomNotFound)
       isOpen(room.chatRoomId) should equal(false)
     }
 
@@ -97,7 +98,7 @@ class ChatRoomOpenRoomTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "chat-rooms" / room.chatRoomId / "open-room").PUT <@ (user1)
       val response = makePutRequest(request, openBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomNotFound)
       isOpen(room.chatRoomId) should equal(false)
     }
 

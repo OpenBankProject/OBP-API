@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util.http4s
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.effect._
 import code.api.APIFailureNewStyle
@@ -89,9 +90,9 @@ object ErrorResponseConverter {
     if (msg.startsWith("{") && msg.contains("\"failCode\"") && msg.contains("\"failMsg\"")) {
       try {
         val jsonValue = parse(msg)
-        val failCode  = (jsonValue \ "failCode").extract[Int]
-        val failMsg   = (jsonValue \ "failMsg").extract[String]
-        Some(APIFailureNewStyle(failMsg, failCode, (jsonValue \ "callContextLight").extractOpt[CallContextLight]))
+        val failCode  = (jsonValue \ "failCode").extractAs[Int]
+        val failMsg   = (jsonValue \ "failMsg").extractAs[String]
+        Some(APIFailureNewStyle(failMsg, failCode, (jsonValue \ "callContextLight").extractOptAs[CallContextLight]))
       } catch {
         case _: Throwable => None
       }

@@ -26,6 +26,10 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.model
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.openbankproject.commons.util.JsonCodecs
+import com.openbankproject.commons.util.JsonCodecs.given
+
 import java.util.Date
 
 /**
@@ -81,6 +85,10 @@ trait User {
 
 case class UserPrimaryKey(val value : Long) {
   override def toString = value.toString
+}
+
+object UserPrimaryKey {
+  given jsonCodec: JsonValueCodec[UserPrimaryKey] = JsonCodecs.derived
 }
 
 trait UserAuthContextUpdate {

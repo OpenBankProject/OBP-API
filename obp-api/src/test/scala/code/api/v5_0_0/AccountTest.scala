@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -91,7 +92,7 @@ class AccountTest extends V500ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature(s"Create Account $VersionOfApi - Authorized access") {
@@ -103,7 +104,7 @@ class AccountTest extends V500ServerSetup with DefaultUsers {
       Then("We should get a 201")
       response.code should equal(201)
       
-      val account = response.body.extract[CreateAccountResponseJsonV310]
+      val account = response.body.extractAs[CreateAccountResponseJsonV310]
       account.product_code should be (putCreateAccountJSONV310.product_code)
       account.`label` should be (putCreateAccountJSONV310.`label`)
       account.balance.amount.toDouble should be (putCreateAccountJSONV310.balance.amount.toDouble)
@@ -121,7 +122,7 @@ class AccountTest extends V500ServerSetup with DefaultUsers {
       
 
       responseApiEndpoint4.code should equal(200)
-      val accounts = responseApiEndpoint4.body.extract[CoreAccountsJsonV300].accounts
+      val accounts = responseApiEndpoint4.body.extractAs[CoreAccountsJsonV300].accounts
       accounts.map(_.id).toList.toString() contains(account.account_id) should be (true)
       
       Then(s"we call $ApiEndpoint5 to get the account back")
@@ -152,7 +153,7 @@ class AccountTest extends V500ServerSetup with DefaultUsers {
       Entitlement.entitlement.vend.addEntitlement(testBankId.value, resourceUser2.userId, ApiRole.canCreateAccount.toString)
       val responseWithOtherUserV500 = makePutRequest(request500WithNewAccountId, write(putCreateAccountOtherUserJsonV310))
       
-      val account2 = responseWithOtherUserV500.body.extract[CreateAccountResponseJsonV310]
+      val account2 = responseWithOtherUserV500.body.extractAs[CreateAccountResponseJsonV310]
       account2.product_code should be (putCreateAccountOtherUserJsonV310.product_code)
       account2.`label` should be (putCreateAccountOtherUserJsonV310.`label`)
       account2.balance.amount.toDouble should be (putCreateAccountOtherUserJsonV310.balance.amount.toDouble)
@@ -173,7 +174,7 @@ class AccountTest extends V500ServerSetup with DefaultUsers {
       Then("We should get a 201")
       response500.code should equal(201)
       
-      val account = response500.body.extract[CreateAccountResponseJsonV310]
+      val account = response500.body.extractAs[CreateAccountResponseJsonV310]
       account.product_code should be (putCreateAccountJson.product_code)
       account.`label` should be (putCreateAccountJson.`label`)
       account.balance.amount.toDouble should be (putCreateAccountJson.balance.amount.toDouble)
@@ -189,7 +190,7 @@ class AccountTest extends V500ServerSetup with DefaultUsers {
       val responseApiEndpoint6 = makeGetRequest(requestApiEndpoint6)
 
       responseApiEndpoint6.code should equal(200)
-      val accountEndpoint6 = responseApiEndpoint6.body.extract[ModeratedCoreAccountJsonV400]
+      val accountEndpoint6 = responseApiEndpoint6.body.extractAs[ModeratedCoreAccountJsonV400]
       accountEndpoint6.id should be (userAccountId)
       accountEndpoint6.label should be (account.label)
 
@@ -216,7 +217,7 @@ class AccountTest extends V500ServerSetup with DefaultUsers {
       Then("We should get a 201")
       response310_1.code should equal(201)
 
-      val account = response310_1.body.extract[CreateAccountResponseJsonV310]
+      val account = response310_1.body.extractAs[CreateAccountResponseJsonV310]
       account.product_code should be (putCreateAccountJSONV310.product_code)
       account.`label` should be (putCreateAccountJSONV310.`label`)
       account.balance.amount.toDouble should be (putCreateAccountJSONV310.balance.amount.toDouble)

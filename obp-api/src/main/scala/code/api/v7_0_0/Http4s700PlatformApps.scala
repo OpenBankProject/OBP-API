@@ -272,6 +272,6 @@ object Http4s700PlatformApps {
     http4sPartialFunction = Some(updateCurrentConsumerPlatformApp)
   )
 
-  private def fullOrFail[T: Manifest](box: Box[T], cc: code.api.util.CallContext): T =
+  private def fullOrFail[T](box: Box[T], cc: code.api.util.CallContext): T =
     code.api.util.APIUtil.unboxFullOrFail(box, Some(cc), UnknownError, 400)
 }

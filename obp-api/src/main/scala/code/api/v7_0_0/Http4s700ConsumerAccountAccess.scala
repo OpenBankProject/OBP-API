@@ -64,7 +64,7 @@ object Http4s700ConsumerAccountAccess {
 
   private def provider = ConsumerAccountAccesses.consumerAccountAccessProvider.vend
 
-  private def fullOrFail[T: Manifest](box: Box[T], cc: CallContext): T =
+  private def fullOrFail[T](box: Box[T], cc: CallContext): T =
     code.api.util.APIUtil.unboxFullOrFail(box, Some(cc), UnknownError, 400)
 
   private def callerAndView(cc: CallContext) = (

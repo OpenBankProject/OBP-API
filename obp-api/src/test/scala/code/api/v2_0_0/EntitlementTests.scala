@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v2_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import com.openbankproject.commons.model.ErrorMessage
@@ -125,7 +126,7 @@ class EntitlementTests extends V200ServerSetup with DefaultUsers {
       
       Then("We should get a 201")
       responsePost3.code should equal(201)
-      responsePost3.body.extract[EntitlementJSON].bank_id should equal(testBankId1.value) 
+      responsePost3.body.extractAs[EntitlementJSON].bank_id should equal(testBankId1.value) 
     }
 
     Scenario("We try to create entitlement - addEntitlement-canCreateEntitlementAtAnyBank") {
@@ -152,7 +153,7 @@ class EntitlementTests extends V200ServerSetup with DefaultUsers {
 
       Then("We should get a 201")
       responsePost3.code should equal(201)
-      responsePost3.body.extract[EntitlementJSON].bank_id should equal(testBankId1.value)
+      responsePost3.body.extractAs[EntitlementJSON].bank_id should equal(testBankId1.value)
     }
 
     // SYS is the system space of Dynamic Entities, where their Roles are granted although no Bank has
@@ -169,7 +170,7 @@ class EntitlementTests extends V200ServerSetup with DefaultUsers {
 
       Then("it is granted, not refused as an unknown bank")
       responsePost.code should equal(201)
-      responsePost.body.extract[EntitlementJSON].bank_id should equal(code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
+      responsePost.body.extractAs[EntitlementJSON].bank_id should equal(code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
 
       And("a bank id that is neither SYS nor a Bank is still refused")
       val unknownBank = makePostRequest(requestPost, write(requestBody.copy(bank_id = "no-such-bank")))

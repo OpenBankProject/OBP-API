@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
@@ -75,7 +76,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 200")
       responseGet.code should equal(200)
-      val webUiPropJson = responseGet.body.extract[WebUiPropsCommons]
+      val webUiPropJson = responseGet.body.extractAs[WebUiPropsCommons]
       webUiPropJson.name should equal(rightEntity.name)
       webUiPropJson.value should equal(rightEntity.value)
     }
@@ -94,7 +95,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 200")
       responseGet.code should equal(200)
-      val webUiPropJson = responseGet.body.extract[WebUiPropsCommons]
+      val webUiPropJson = responseGet.body.extractAs[WebUiPropsCommons]
       webUiPropJson.name should equal(anotherEntity.name)
       webUiPropJson.value should equal(anotherEntity.value)
     }
@@ -105,7 +106,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 400")
       responseGet.code should equal(400)
-      val error = responseGet.body.extract[ErrorMessage]
+      val error = responseGet.body.extractAs[ErrorMessage]
       error.message should include(WebUiPropsNotFoundByName)
     }
 
@@ -117,7 +118,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 200 with implicit prop")
       responseGet.code should equal(200)
-      val webUiPropJson = responseGet.body.extract[WebUiPropsCommons]
+      val webUiPropJson = responseGet.body.extractAs[WebUiPropsCommons]
       webUiPropJson.name should equal("webui_sandbox_introduction")
       webUiPropJson.webUiPropsId should equal(Some("default"))
     }
@@ -128,7 +129,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 400")
       responseGet.code should equal(400)
-      val error = responseGet.body.extract[ErrorMessage]
+      val error = responseGet.body.extractAs[ErrorMessage]
       error.message should include(InvalidFilterParameterFormat)
     }
 
@@ -147,7 +148,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get the database value, not the config value")
       responseGet.code should equal(200)
-      val webUiPropJson = responseGet.body.extract[WebUiPropsCommons]
+      val webUiPropJson = responseGet.body.extractAs[WebUiPropsCommons]
       webUiPropJson.name should equal(customValue.name)
       webUiPropJson.value should equal(customValue.value)
       webUiPropJson.webUiPropsId should not equal(Some("default"))
@@ -164,7 +165,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut = makePutRequest(requestPut, putValue)
       Then("We should get a 201 Created")
       responsePut.code should equal(201)
-      val webUiProp = responsePut.body.extract[WebUiPropsCommons]
+      val webUiProp = responsePut.body.extractAs[WebUiPropsCommons]
       webUiProp.name should equal("webui_test_new_prop")
       webUiProp.value should equal("https://new-api-explorer.com")
       webUiProp.webUiPropsId.isDefined should equal(true)
@@ -185,7 +186,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut2 = makePutRequest(requestPut2, putValue2)
       Then("We should get a 200 OK")
       responsePut2.code should equal(200)
-      val webUiProp = responsePut2.body.extract[WebUiPropsCommons]
+      val webUiProp = responsePut2.body.extractAs[WebUiPropsCommons]
       webUiProp.name should equal("webui_test_update_prop")
       webUiProp.value should equal("updated value")
     }
@@ -199,14 +200,14 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut1 = makePutRequest(requestPut1, putValue)
       Then("We should get a 201 Created")
       responsePut1.code should equal(201)
-      val webUiPropsId1 = responsePut1.body.extract[WebUiPropsCommons].webUiPropsId
+      val webUiPropsId1 = responsePut1.body.extractAs[WebUiPropsCommons].webUiPropsId
       
       When("We PUT the same value again")
       val requestPut2 = (v6_0_0_Request / "management" / "webui_props" / "webui_test_idempotent").PUT <@(user1)
       val responsePut2 = makePutRequest(requestPut2, putValue)
       Then("We should get a 200 OK with same ID")
       responsePut2.code should equal(200)
-      val webUiPropsId2 = responsePut2.body.extract[WebUiPropsCommons].webUiPropsId
+      val webUiPropsId2 = responsePut2.body.extractAs[WebUiPropsCommons].webUiPropsId
       webUiPropsId1 should equal(webUiPropsId2)
     }
 
@@ -218,7 +219,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut = makePutRequest(requestPut, putValue)
       Then("We should get a 201 and name should be lowercase")
       responsePut.code should equal(201)
-      val webUiProp = responsePut.body.extract[WebUiPropsCommons]
+      val webUiProp = responsePut.body.extractAs[WebUiPropsCommons]
       webUiProp.name should equal("webui_uppercase_test")
     }
 
@@ -236,9 +237,9 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut = makePutRequest(requestPut, """{"value": "updated value"}""")
       Then("We should get a 200 and the prop keeps its name")
       responsePut.code should equal(200)
-      responsePut.body.extract[WebUiPropsCommons].name should equal(localeProp.name)
+      responsePut.body.extractAs[WebUiPropsCommons].name should equal(localeProp.name)
       val responseGet = makeGetRequest((v6_0_0_Request / "webui-props" / localeProp.name).GET)
-      responseGet.body.extract[WebUiPropsCommons].value should equal("updated value")
+      responseGet.body.extractAs[WebUiPropsCommons].value should equal("updated value")
     }
 
     Scenario("PUT WebUiProp - dot allowed in name", VersionOfApi, ApiEndpoint2) {
@@ -249,7 +250,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut = makePutRequest(requestPut, putValue)
       Then("We should get a 201")
       responsePut.code should equal(201)
-      val webUiProp = responsePut.body.extract[WebUiPropsCommons]
+      val webUiProp = responsePut.body.extractAs[WebUiPropsCommons]
       webUiProp.name should equal("webui_api.v1.endpoint")
     }
 
@@ -261,7 +262,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut = makePutRequest(requestPut, putValue)
       Then("We should get a 400")
       responsePut.code should equal(400)
-      val error = responsePut.body.extract[ErrorMessage]
+      val error = responsePut.body.extractAs[ErrorMessage]
       error.message should include(InvalidWebUiProps)
       error.message should include("must start with webui_")
     }
@@ -274,7 +275,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut = makePutRequest(requestPut, putValue)
       Then("We should get a 400")
       responsePut.code should equal(400)
-      val error = responsePut.body.extract[ErrorMessage]
+      val error = responsePut.body.extractAs[ErrorMessage]
       error.message should include(InvalidWebUiProps)
       error.message should include("alphanumeric characters, underscore, and dot")
     }
@@ -287,7 +288,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut = makePutRequest(requestPut, putValue)
       Then("We should get a 400")
       responsePut.code should equal(400)
-      val error = responsePut.body.extract[ErrorMessage]
+      val error = responsePut.body.extractAs[ErrorMessage]
       error.message should include(InvalidWebUiProps)
     }
 
@@ -307,7 +308,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut = makePutRequest(requestPut, putValue)
       Then("We should get a 403")
       responsePut.code should equal(403)
-      val error = responsePut.body.extract[ErrorMessage]
+      val error = responsePut.body.extractAs[ErrorMessage]
       error.message should include(UserHasMissingRoles)
     }
 
@@ -319,7 +320,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut = makePutRequest(requestPut, putValue)
       Then("We should get a 400")
       responsePut.code should equal(400)
-      val error = responsePut.body.extract[ErrorMessage]
+      val error = responsePut.body.extractAs[ErrorMessage]
       error.message should include(InvalidJsonFormat)
     }
 
@@ -332,7 +333,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responsePut = makePutRequest(requestPut, putValue)
       Then("We should get a 400")
       responsePut.code should equal(400)
-      val error = responsePut.body.extract[ErrorMessage]
+      val error = responsePut.body.extractAs[ErrorMessage]
       error.message should include(InvalidWebUiProps)
       error.message should include("255 characters")
     }
@@ -435,7 +436,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseDelete = makeDeleteRequest(requestDelete)
       Then("We should get a 400")
       responseDelete.code should equal(400)
-      val error = responseDelete.body.extract[ErrorMessage]
+      val error = responseDelete.body.extractAs[ErrorMessage]
       error.message should include(InvalidWebUiProps)
       error.message should include("must start with webui_")
     }
@@ -447,7 +448,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseDelete = makeDeleteRequest(requestDelete)
       Then("We should get a 400")
       responseDelete.code should equal(400)
-      val error = responseDelete.body.extract[ErrorMessage]
+      val error = responseDelete.body.extractAs[ErrorMessage]
       error.message should include(InvalidWebUiProps)
     }
 
@@ -465,7 +466,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseDelete = makeDeleteRequest(requestDelete)
       Then("We should get a 403")
       responseDelete.code should equal(403)
-      val error = responseDelete.body.extract[ErrorMessage]
+      val error = responseDelete.body.extractAs[ErrorMessage]
       error.message should include(UserHasMissingRoles)
     }
 
@@ -485,7 +486,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseGet1 = makeGetRequest(requestGet1)
       Then("We should get a 200 with correct value")
       responseGet1.code should equal(200)
-      responseGet1.body.extract[WebUiPropsCommons].value should equal("initial value")
+      responseGet1.body.extractAs[WebUiPropsCommons].value should equal("initial value")
       
       When("We update the webui prop")
       val putValue2 = """{"value": "updated value"}"""
@@ -499,7 +500,7 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseGet2 = makeGetRequest(requestGet2)
       Then("We should get the updated value")
       responseGet2.code should equal(200)
-      responseGet2.body.extract[WebUiPropsCommons].value should equal("updated value")
+      responseGet2.body.extractAs[WebUiPropsCommons].value should equal("updated value")
       
       When("We delete the webui prop")
       val requestDelete = (v6_0_0_Request / "management" / "webui_props" / "webui_test_crud").DELETE <@(user1)

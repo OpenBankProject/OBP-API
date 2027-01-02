@@ -1,5 +1,6 @@
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.DynamicData.DynamicDataProvider
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import cats.effect.unsafe.implicits.global
@@ -68,7 +69,7 @@ class DynamicQueryTest extends V400ServerSetup with code.setup.EnvVarOverride {
   private def create(doc: code.dynamicResourceDoc.JsonDynamicResourceDoc) =
     makePostRequest((v4_0_0_Request / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))
 
-  private def messageOf(response: code.setup.APIResponse): String = response.body.extract[ErrorMessage].message
+  private def messageOf(response: code.setup.APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   private val activitiesQuery =
     s"""{
@@ -208,11 +209,11 @@ class DynamicQueryTest extends V400ServerSetup with code.setup.EnvVarOverride {
         "url" -> s"/obp/dynamic-endpoint/banks/SYS/dynamic-resource-doc/dq_audited_$sfx", "limit" -> "10"))
       metrics.code should equal(200)
       val rows = (metrics.body \ "metrics").children
-      rows.map(row => (row \ "status_code").extract[Int]).sorted shouldBe List(200, 403)
+      rows.map(row => (row \ "status_code").extractAs[Int]).sorted shouldBe List(200, 403)
       rows.foreach { row =>
-        (row \ "verb").extract[String] shouldBe "GET"
-        (row \ "user_id").extract[String] shouldBe resourceUser1.userId
-        (row \ "implemented_by_partial_function").extract[String] should startWith(s"dynamicQueryDq_audited_$sfx")
+        (row \ "verb").extractAs[String] shouldBe "GET"
+        (row \ "user_id").extractAs[String] shouldBe resourceUser1.userId
+        (row \ "implemented_by_partial_function").extractAs[String] should startWith(s"dynamicQueryDq_audited_$sfx")
       }
     }
 

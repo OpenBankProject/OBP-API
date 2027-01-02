@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v1_4_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.CustomJsonFormats
 import code.util.Helper.MdcLoggable
 import org.json4s._
@@ -84,16 +85,16 @@ class JSONFactory1_4_0NestedArrayTest extends AnyFeatureSpec
       val parsedSchema = parse(schema)
       
       val coordinatesField = (parsedSchema \ "properties" \ "coordinates")
-      (coordinatesField \ "type").extract[String] shouldBe "array"
+      (coordinatesField \ "type").extractAs[String] shouldBe "array"
       
       val itemsLevel1 = (coordinatesField \ "items")
-      (itemsLevel1 \ "type").extract[String] shouldBe "array"
+      (itemsLevel1 \ "type").extractAs[String] shouldBe "array"
       
       // Should NOT contain "properties" with "arr" key
       (itemsLevel1 \ "properties" \ "arr") shouldBe JNothing
       
       val itemsLevel2 = (itemsLevel1 \ "items")
-      (itemsLevel2 \ "type").extract[String] shouldBe "integer"
+      (itemsLevel2 \ "type").extractAs[String] shouldBe "integer"
     }
     
     Scenario("3-level nested array should generate correct nested array schema") {
@@ -113,18 +114,18 @@ class JSONFactory1_4_0NestedArrayTest extends AnyFeatureSpec
       val parsedSchema = parse(schema)
       
       val dataField = (parsedSchema \ "properties" \ "data")
-      (dataField \ "type").extract[String] shouldBe "array"
+      (dataField \ "type").extractAs[String] shouldBe "array"
       
       val itemsLevel1 = (dataField \ "items")
-      (itemsLevel1 \ "type").extract[String] shouldBe "array"
+      (itemsLevel1 \ "type").extractAs[String] shouldBe "array"
       (itemsLevel1 \ "properties" \ "arr") shouldBe JNothing
       
       val itemsLevel2 = (itemsLevel1 \ "items")
-      (itemsLevel2 \ "type").extract[String] shouldBe "array"
+      (itemsLevel2 \ "type").extractAs[String] shouldBe "array"
       (itemsLevel2 \ "properties" \ "arr") shouldBe JNothing
       
       val itemsLevel3 = (itemsLevel2 \ "items")
-      (itemsLevel3 \ "type").extract[String] shouldBe "string"
+      (itemsLevel3 \ "type").extractAs[String] shouldBe "string"
     }
     
     Scenario("4-level GeoJSON MultiPolygon coordinates should generate correct nested array schema") {
@@ -154,22 +155,22 @@ class JSONFactory1_4_0NestedArrayTest extends AnyFeatureSpec
       val parsedSchema = parse(schema)
       
       val coordinatesField = (parsedSchema \ "properties" \ "coordinates")
-      (coordinatesField \ "type").extract[String] shouldBe "array"
+      (coordinatesField \ "type").extractAs[String] shouldBe "array"
       
       val itemsLevel1 = (coordinatesField \ "items")
-      (itemsLevel1 \ "type").extract[String] shouldBe "array"
+      (itemsLevel1 \ "type").extractAs[String] shouldBe "array"
       (itemsLevel1 \ "properties" \ "arr") shouldBe JNothing
       
       val itemsLevel2 = (itemsLevel1 \ "items")
-      (itemsLevel2 \ "type").extract[String] shouldBe "array"
+      (itemsLevel2 \ "type").extractAs[String] shouldBe "array"
       (itemsLevel2 \ "properties" \ "arr") shouldBe JNothing
       
       val itemsLevel3 = (itemsLevel2 \ "items")
-      (itemsLevel3 \ "type").extract[String] shouldBe "array"
+      (itemsLevel3 \ "type").extractAs[String] shouldBe "array"
       (itemsLevel3 \ "properties" \ "arr") shouldBe JNothing
       
       val itemsLevel4 = (itemsLevel3 \ "items")
-      (itemsLevel4 \ "type").extract[String] shouldBe "number"
+      (itemsLevel4 \ "type").extractAs[String] shouldBe "number"
       
       // Verify that position arrays (innermost arrays) have minItems and maxItems constraints
       // For cadastral data, we enforce 2D coordinates only (longitude, latitude)
@@ -179,8 +180,8 @@ class JSONFactory1_4_0NestedArrayTest extends AnyFeatureSpec
       // 3. RFC 7946 requires all positions in a geometry to have the same number of coordinates,
       //    but JSON Schema cannot enforce this cross-element constraint
       // 4. Restricting to 2D simplifies API mocking and client implementation
-      (itemsLevel3 \ "minItems").extractOpt[Int] shouldBe Some(2)
-      (itemsLevel3 \ "maxItems").extractOpt[Int] shouldBe Some(2)
+      (itemsLevel3 \ "minItems").extractOptAs[Int] shouldBe Some(2)
+      (itemsLevel3 \ "maxItems").extractOptAs[Int] shouldBe Some(2)
     }
     
     Scenario("Empty nested array should be handled gracefully") {
@@ -197,10 +198,10 @@ class JSONFactory1_4_0NestedArrayTest extends AnyFeatureSpec
       val parsedSchema = parse(schema)
       
       val emptyField = (parsedSchema \ "properties" \ "empty")
-      (emptyField \ "type").extract[String] shouldBe "array"
+      (emptyField \ "type").extractAs[String] shouldBe "array"
       
       val itemsLevel1 = (emptyField \ "items")
-      (itemsLevel1 \ "type").extract[String] shouldBe "array"
+      (itemsLevel1 \ "type").extractAs[String] shouldBe "array"
       
       // Should NOT contain "properties" with "arr" key
       (itemsLevel1 \ "properties" \ "arr") shouldBe JNothing

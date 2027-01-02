@@ -27,18 +27,19 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankattribute
 
+import code.util.Inject
+
 /* For ProductAttribute */
 
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.{BankAttributeTrait, BankId}
 import com.openbankproject.commons.model.enums.BankAttributeType
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
 import scala.concurrent.Future
 
-object BankAttributeX extends SimpleInjector {
+object BankAttributeX {
 
   val bankAttributeProvider = new Inject(() => buildOne) {}
 

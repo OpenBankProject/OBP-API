@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.signing
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.berlin.group.v1_3.BerlinGroupServerSetupV1_3
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG
 import code.api.util.APIUtil.HTTPParam
@@ -112,13 +113,13 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
   private def passesTheSignatureCheck(headers: List[(String, String)]): Unit = {
     val response = post(headers)
     response.code should equal(401)
-    response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("CERTIFICATE_BLOCKED")
+    response.body.extractAs[ErrorMessagesBG].tppMessages.head.code should equal("CERTIFICATE_BLOCKED")
   }
 
   private def isSignatureInvalid(headers: List[(String, String)], textIncludes: String): Unit = {
     val response = post(headers)
     response.code should equal(401)
-    val message = response.body.extract[ErrorMessagesBG].tppMessages.head
+    val message = response.body.extractAs[ErrorMessagesBG].tppMessages.head
     message.code should equal("SIGNATURE_INVALID")
     message.text should include(X509PublicKeyCannotVerify)
     message.text should include(textIncludes)
@@ -176,7 +177,7 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
     Scenario("a Signature and a certificate without a Digest is 400 FORMAT_ERROR naming Digest") {
       val response = post(signedConsentRequest(List("digest", SignedXRequestId)).filterNot(_._1 == "Digest"))
       response.code should equal(400)
-      val message = response.body.extract[ErrorMessagesBG].tppMessages.head
+      val message = response.body.extractAs[ErrorMessagesBG].tppMessages.head
       message.code should equal("FORMAT_ERROR")
       message.text should include("Digest")
     }
@@ -214,7 +215,7 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
     Scenario("a Digest with another algorithm is 400 FORMAT_ERROR") {
       val response = post(signedConsentRequest(List("digest", SignedXRequestId), digest = Some("MD5=1B2M2Y8AsgTpgAmY7PhCfg==")))
       response.code should equal(400)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("FORMAT_ERROR")
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.code should equal("FORMAT_ERROR")
     }
   }
 

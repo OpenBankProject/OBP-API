@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.UKOpenBanking.v2_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.UKOpenBanking.v2_0_0.JSONFactory_UKOpenBanking_200.{AccountBalancesUKV200, Accounts, TransactionsJsonUKV200}
 import org.json4s.jvalue2extractable
 import code.api.Constant.{CAN_SEE_BANK_ACCOUNT_BALANCE, CAN_SEE_BANK_ACCOUNT_LABEL, CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT}
@@ -54,7 +55,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
       Then("We should get a 200 ")
       response.code should equal(200)
-      val accounts = response.body.extract[Accounts]
+      val accounts = response.body.extractAs[Accounts]
       accounts.Links.Self contains ("open-banking/v2.0/accounts") should be (true)
     }
 
@@ -74,7 +75,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
       Then("We should get a 200 ")
       response.code should equal(200)
-      val accounts = response.body.extract[Accounts]
+      val accounts = response.body.extractAs[Accounts]
       accounts.Links.Self contains ("open-banking/v2.0/accounts") should be (true)
     }
 
@@ -93,7 +94,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
       Then("We should get a 404 ")
       response.code should equal(404)
-      (response.body \ "message").extract[String] should startWith(BankAccountNotFound)
+      (response.body \ "message").extractAs[String] should startWith(BankAccountNotFound)
     }
   }
 
@@ -104,7 +105,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
       Then("We should get a 200 ")
       response.code should equal(200)
-      val accountBalancesUKV200 = response.body.extract[AccountBalancesUKV200]
+      val accountBalancesUKV200 = response.body.extractAs[AccountBalancesUKV200]
       accountBalancesUKV200.Links.Self contains("balances")
 
     }
@@ -125,7 +126,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
       Then("We should get a 200 ")
       response.code should equal(200)
-      val accountBalancesUKV200 = response.body.extract[AccountBalancesUKV200]
+      val accountBalancesUKV200 = response.body.extractAs[AccountBalancesUKV200]
       accountBalancesUKV200.Links.Self contains("balances")
 
     }
@@ -149,7 +150,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
       Then("We should get a 200 with only the first account")
       response.code should equal(200)
-      response.body.extract[AccountBalancesUKV200].Data.Balance.map(_.AccountId) should equal(List(testAccountId0.value))
+      response.body.extractAs[AccountBalancesUKV200].Data.Balance.map(_.AccountId) should equal(List(testAccountId0.value))
     }
   }
 
@@ -178,7 +179,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
       Then("We should get a 200 ")
       response.code should equal(200)
 
-      val transactionsJsonUKV200 = response.body.extract[TransactionsJsonUKV200]
+      val transactionsJsonUKV200 = response.body.extractAs[TransactionsJsonUKV200]
       transactionsJsonUKV200.Links.Self contains("Transactions")
     }
 
@@ -190,7 +191,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
       Then("We should get a 200 with no transactions")
       response.code should equal(200)
-      val transactionsJsonUKV200 = response.body.extract[TransactionsJsonUKV200]
+      val transactionsJsonUKV200 = response.body.extractAs[TransactionsJsonUKV200]
       transactionsJsonUKV200.Data.Transaction should equal(Nil)
       transactionsJsonUKV200.Links.Self contains (s"/accounts/${testAccountId1.value}/transactions") should be (true)
     }

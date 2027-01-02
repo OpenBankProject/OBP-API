@@ -26,6 +26,7 @@
   */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant
 import code.api.berlin.group.ConstantsBG
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.ConsentAccessJson
@@ -1053,7 +1054,7 @@ object JSONFactory510 extends CustomJsonFormats with MdcLoggable {
   }
 
   def getConsentInfoJson(consent: MappedConsent): ConsentJsonV510 = {
-    val jsonWebTokenAsJValue: Box[ConsentJWT] = JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken).map(parse(_).extract[ConsentJWT])
+    val jsonWebTokenAsJValue: Box[ConsentJWT] = JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken).map(parse(_).extractAs[ConsentJWT])
     ConsentJsonV510(
       consent.consentId,
       consent.jsonWebToken,
@@ -1102,7 +1103,7 @@ object JSONFactory510 extends CustomJsonFormats with MdcLoggable {
         val jwtPayload = JwtUtil
           .getSignedPayloadAsJson(c.jsonWebToken)
           .flatMap { payload =>
-            Try(parse(payload).extract[ConsentJWT]).recover {
+            Try(parse(payload).extractAs[ConsentJWT]).recover {
               case e: MappingException =>
                 logger.warn(s"Invalid JWT payload: ${e.getMessage}")
                 null

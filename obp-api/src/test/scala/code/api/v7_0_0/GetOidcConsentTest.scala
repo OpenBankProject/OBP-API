@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetOidcConsent
@@ -69,7 +70,7 @@ class GetOidcConsentTest extends V600ServerSetup {
 
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("Authenticated user without role should fail with 403", ApiEndpoint, VersionOfApi) {
@@ -79,7 +80,7 @@ class GetOidcConsentTest extends V600ServerSetup {
 
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetOidcConsent)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetOidcConsent)
     }
 
     Scenario("An unknown CONSENT_ID should fail with 404", ApiEndpoint, VersionOfApi) {
@@ -89,7 +90,7 @@ class GetOidcConsentTest extends V600ServerSetup {
 
       Then("We should get a 404")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ConsentNotFound)
     }
 
     Scenario("An existing consent returns its own user, consumer and consent request", ApiEndpoint, VersionOfApi) {
@@ -105,7 +106,7 @@ class GetOidcConsentTest extends V600ServerSetup {
 
       Then("We get the facts from the stored consent, not from the caller")
       response.code should equal(200)
-      val body = response.body.extract[OpenIdConnectConsentJsonV700]
+      val body = response.body.extractAs[OpenIdConnectConsentJsonV700]
       body.consent_id should equal(consent.consentId)
       body.status should equal(consent.status)
       body.consent_request_id should equal(Some(consentRequestId))
@@ -144,7 +145,7 @@ class GetOidcConsentTest extends V600ServerSetup {
 
       Then("client_id is the Consumer Key, and consumer_azp and consumer_iss are the client and its issuer")
       response.code should equal(200)
-      val body = response.body.extract[OpenIdConnectConsentJsonV700]
+      val body = response.body.extractAs[OpenIdConnectConsentJsonV700]
       body.consumer_id should equal(consumer.consumerId)
       body.client_id should equal(Some(consumer.key))
       body.consumer_azp should equal(Some(azp))

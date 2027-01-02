@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
@@ -73,7 +74,7 @@ class OrganisationTest extends ServerSetupWithTestData {
 
   def v7 = baseRequest / "obp" / "v7.0.0"
 
-  def errorOf(response: code.setup.APIResponse): String = response.body.extract[ErrorMessage].message
+  def errorOf(response: code.setup.APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   def createOwnedConsumer(ownerUserId: String, label: String, enabled: Boolean = true): String = Consumers.consumers.vend.createConsumer(
     key = Some(UUID.randomUUID().toString.replace("-", "")),
@@ -92,7 +93,7 @@ class OrganisationTest extends ServerSetupWithTestData {
     val response = makePostRequest((v7 / "my" / "organisations").POST <@ (as),
       write(PostOrganisationJsonV700(name, Some("A test organisation"), None)))
     response.code should equal(201)
-    response.body.extract[MyOrganisationJsonV700]
+    response.body.extractAs[MyOrganisationJsonV700]
   }
 
   def addMember(organisationId: String, userId: String, memberRole: String, as: Option[(Consumer, Token)]) =
@@ -106,7 +107,7 @@ class OrganisationTest extends ServerSetupWithTestData {
   def myConsumerIds(as: Option[(Consumer, Token)]): List[String] = {
     val response = makeGetRequest((v7 / "my" / "consumers").GET <@ (as))
     response.code should equal(200)
-    response.body.extract[MyConsumersJsonV700].consumers.map(_.consumer_id)
+    response.body.extractAs[MyConsumersJsonV700].consumers.map(_.consumer_id)
   }
 
   Feature("Organisations and their members") {
@@ -124,7 +125,7 @@ class OrganisationTest extends ServerSetupWithTestData {
       And("sending SYS is accepted, since that is where it goes anyway")
       val atSys = makePostRequest((v7 / "my" / "organisations").POST <@ (user1), """{"bank_id":"SYS","name":"Fintech at SYS"}""")
       atSys.code should equal(201)
-      atSys.body.extract[MyOrganisationJsonV700].bank_id should equal("SYS")
+      atSys.body.extractAs[MyOrganisationJsonV700].bank_id should equal("SYS")
 
       val organisation = createOrganisation("Fintech A", user1)
       organisation.member_role should equal("admin")
@@ -133,7 +134,7 @@ class OrganisationTest extends ServerSetupWithTestData {
       organisation.created_by_user_id should equal(resourceUser1.userId)
 
       val mine = makeGetRequest((v7 / "my" / "organisations").GET <@ (user1))
-      mine.body.extract[MyOrganisationsJsonV700].organisations.map(_.organisation_id) should contain(organisation.organisation_id)
+      mine.body.extractAs[MyOrganisationsJsonV700].organisations.map(_.organisation_id) should contain(organisation.organisation_id)
       makeGetRequest((v7 / "my" / "organisations" / organisation.organisation_id).GET <@ (user1)).code should equal(200)
       val outsider = makeGetRequest((v7 / "my" / "organisations" / organisation.organisation_id).GET <@ (user3))
       outsider.code should equal(404)
@@ -154,7 +155,7 @@ class OrganisationTest extends ServerSetupWithTestData {
 
       val members = makeGetRequest((v7 / "my" / "organisations" / organisationId / "members").GET <@ (user2))
       members.code should equal(200)
-      members.body.extract[OrganisationMembersJsonV700].members.map(_.user_id) should contain theSameElementsAs
+      members.body.extractAs[OrganisationMembersJsonV700].members.map(_.user_id) should contain theSameElementsAs
         List(resourceUser1.userId, resourceUser2.userId)
 
       val memberAdds = addMember(organisationId, resourceUser3.userId, "member", user2)
@@ -165,7 +166,7 @@ class OrganisationTest extends ServerSetupWithTestData {
       val renamed = makePutRequest((v7 / "my" / "organisations" / organisationId).PUT <@ (user1),
         write(PutOrganisationJsonV700(Some("Fintech B Ltd"), None, None)))
       renamed.code should equal(200)
-      renamed.body.extract[MyOrganisationJsonV700].name should equal("Fintech B Ltd")
+      renamed.body.extractAs[MyOrganisationJsonV700].name should equal("Fintech B Ltd")
 
       val demoteLastAdmin = makePutRequest((v7 / "my" / "organisations" / organisationId / "members" / resourceUser1.userId).PUT <@ (user1),
         write(PutOrganisationMemberJsonV700("member")))
@@ -198,7 +199,7 @@ class OrganisationTest extends ServerSetupWithTestData {
       When("user1, the creator and an admin, moves it in")
       val moved = moveConsumer(consumerId, Some(organisationId), user1)
       moved.code should equal(200)
-      moved.body.extract[MyConsumerJsonV700].organisation_id should equal(Some(organisationId))
+      moved.body.extractAs[MyConsumerJsonV700].organisation_id should equal(Some(organisationId))
 
       Then("members see it, outsiders do not")
       myConsumerIds(user2) should contain(consumerId)
@@ -237,19 +238,19 @@ class OrganisationTest extends ServerSetupWithTestData {
       val consumerId = createOwnedConsumer(resourceUser1.userId, "disabled", enabled = false)
       val consumer = makeGetRequest((v7 / "my" / "consumers" / consumerId).GET <@ (user1))
       consumer.code should equal(200)
-      consumer.body.extract[MyConsumerJsonV700].enabled should equal(false)
+      consumer.body.extractAs[MyConsumerJsonV700].enabled should equal(false)
       (consumer.body \ "consumer_key") should equal(JNothing)
       (consumer.body \ "secret") should equal(JNothing)
 
       val usage = makeGetRequest((v7 / "my" / "consumers" / consumerId / "usage").GET <@ (user1))
       usage.code should equal(200)
-      (usage.body \ "consumer_id").extract[String] should equal(consumerId)
+      (usage.body \ "consumer_id").extractAs[String] should equal(consumerId)
       (usage.body \ "active_rate_limits") should not equal JNothing
       (usage.body \ "call_counters") should not equal JNothing
 
       val scopes = makeGetRequest((v7 / "my" / "consumers" / consumerId / "scopes").GET <@ (user1))
       scopes.code should equal(200)
-      scopes.body.extract[MyConsumerScopesJsonV700].scopes should equal(Nil)
+      scopes.body.extractAs[MyConsumerScopesJsonV700].scopes should equal(Nil)
 
       val subscriptions = makeGetRequest((v7 / "my" / "consumers" / consumerId / "api-product-subscriptions").GET <@ (user1))
       subscriptions.code should equal(200)
@@ -275,7 +276,7 @@ class OrganisationTest extends ServerSetupWithTestData {
       Entitlement.entitlement.vend.addEntitlement("SYS", resourceUser3.userId, CanGetOrganisationAtOneBank.toString)
       val all = makeGetRequest((v7 / "management" / "organisations").GET <@ (user3))
       all.code should equal(200)
-      all.body.extract[OrganisationsJsonV700].organisations.map(_.organisation_id) should contain(organisation.organisation_id)
+      all.body.extractAs[OrganisationsJsonV700].organisations.map(_.organisation_id) should contain(organisation.organisation_id)
 
       val statusPath = v7 / "management" / "organisations" / organisation.organisation_id / "status"
       makePutRequest(statusPath.PUT <@ (user3), write(PutOrganisationStatusJsonV700("suspended"))).code should equal(403)
@@ -297,12 +298,12 @@ class OrganisationTest extends ServerSetupWithTestData {
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanCreateOrganisationAtOneBank.toString)
       val created = makePostRequest((v7 / "management" / "organisations").POST <@ (user1), body)
       created.code should equal(201)
-      val organisation = created.body.extract[OrganisationJsonV700]
+      val organisation = created.body.extractAs[OrganisationJsonV700]
       organisation.bank_id should equal(testBankId2.value)
 
       Then("the named first admin, not the member of staff, is its admin")
       makeGetRequest((v7 / "my" / "organisations" / organisation.organisation_id).GET <@ (user2)).body
-        .extract[MyOrganisationJsonV700].member_role should equal("admin")
+        .extractAs[MyOrganisationJsonV700].member_role should equal("admin")
       makeGetRequest((v7 / "my" / "organisations" / organisation.organisation_id).GET <@ (user1)).code should equal(404)
 
       val membersPath = v7 / "management" / "organisations" / organisation.organisation_id / "members"
@@ -310,11 +311,11 @@ class OrganisationTest extends ServerSetupWithTestData {
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetOrganisationAtOneBank.toString)
       val members = makeGetRequest(membersPath.GET <@ (user1))
       members.code should equal(200)
-      members.body.extract[OrganisationMembersJsonV700].members.map(_.user_id) should equal(List(resourceUser2.userId))
+      members.body.extractAs[OrganisationMembersJsonV700].members.map(_.user_id) should equal(List(resourceUser2.userId))
 
       val listed = makeGetRequest((v7 / "management" / "organisations").GET <<? List("bank_id" -> testBankId2.value) <@ (user1))
       listed.code should equal(200)
-      listed.body.extract[OrganisationsJsonV700].organisations.map(_.organisation_id) should equal(List(organisation.organisation_id))
+      listed.body.extractAs[OrganisationsJsonV700].organisations.map(_.organisation_id) should equal(List(organisation.organisation_id))
       makeGetRequest((v7 / "management" / "organisations").GET <<? List("bank_id" -> "SYS") <@ (user1)).code should equal(403)
     }
   }

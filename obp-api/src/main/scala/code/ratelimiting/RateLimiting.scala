@@ -27,15 +27,16 @@ TESOBE (http://www.tesobe.com/)
 
 package code.ratelimiting
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.APIUtil
-import net.liftweb.util.SimpleInjector
 import net.liftweb.common.Box
 
 import scala.concurrent.Future
 
-object RateLimitingDI extends SimpleInjector {
+object RateLimitingDI {
   val rateLimiting = new Inject(() => buildOne) {}
   def buildOne: RateLimitingProviderTrait = MappedRateLimitingProvider
 }

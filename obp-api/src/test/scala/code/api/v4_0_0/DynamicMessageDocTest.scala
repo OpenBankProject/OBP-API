@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
  */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -84,7 +85,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
       Then("We should get a 201")
       response.code should equal(201)
 
-      val dynamicMessageDoc = response.body.extract[JsonDynamicMessageDoc]
+      val dynamicMessageDoc = response.body.extractAs[JsonDynamicMessageDoc]
 
       dynamicMessageDoc.dynamicMessageDocId shouldNot be (null)
       dynamicMessageDoc.process should be (postDynamicMessageDoc.process)
@@ -114,7 +115,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGet.code should equal(200)
 
-      val dynamicMessageDocJsonGet400 = responseGet.body.extract[JsonDynamicMessageDoc]
+      val dynamicMessageDocJsonGet400 = responseGet.body.extractAs[JsonDynamicMessageDoc]
 
       dynamicMessageDoc.dynamicMessageDocId shouldNot be (postDynamicMessageDoc.dynamicMessageDocId)
       dynamicMessageDoc.process should be (postDynamicMessageDoc.process)
@@ -169,7 +170,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGetAfterUpdated.code should equal(200)
 
-      val dynamicMessageDocJsonGetAfterUpdated = responseGetAfterUpdated.body.extract[JsonDynamicMessageDoc]
+      val dynamicMessageDocJsonGetAfterUpdated = responseGetAfterUpdated.body.extractAs[JsonDynamicMessageDoc]
 
       dynamicMessageDocJsonGetAfterUpdated.process should be (postDynamicMessageDocBody.process)
 
@@ -185,7 +186,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
       Then("We should get a 400")
       Then("We should get a 400")
       responseGetAfterDeleted.code should equal(400)
-      responseGetAfterDeleted.body.extract[ErrorMessage].message contains(DynamicMessageDocNotFound) should be (true)
+      responseGetAfterDeleted.body.extractAs[ErrorMessage].message contains(DynamicMessageDocNotFound) should be (true)
     }
   }
 
@@ -223,7 +224,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postDynamicMessageDoc))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanCreateDynamicMessageDoc}")
+      response.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanCreateDynamicMessageDoc}")
 
       Then(s"we test the $ApiEndpoint2")
       val requestGet = (v4_0_0_Request / "management" / "dynamic-message-docs" / "xx").GET <@ (user1)
@@ -232,7 +233,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 403")
       responseGet.code should equal(403)
-      responseGet.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetDynamicMessageDoc}")
+      responseGet.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetDynamicMessageDoc}")
 
 
       Then(s"we test the $ApiEndpoint3")
@@ -240,7 +241,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
 
       val responseGetAll = makeGetRequest(requestGetAll)
       responseGetAll.code should equal(403)
-      responseGetAll.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetAllDynamicMessageDocs}")
+      responseGetAll.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetAllDynamicMessageDocs}")
 
 
       Then(s"we test the $ApiEndpoint4")
@@ -249,7 +250,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
       val responseUpdate = makePutRequest(requestUpdate,write(postDynamicMessageDoc))
 
       responseUpdate.code should equal(403)
-      responseUpdate.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanUpdateDynamicMessageDoc}")
+      responseUpdate.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanUpdateDynamicMessageDoc}")
 
       Then(s"we test the $ApiEndpoint5")
 
@@ -257,7 +258,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
       val responseDelete = makeDeleteRequest(requestDelete)
 
       responseDelete.code should equal(403)
-      responseDelete.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanDeleteDynamicMessageDoc}")
+      responseDelete.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanDeleteDynamicMessageDoc}")
     }
 
     Scenario("We get another bank's DynamicMessageDoc under our own BANK_ID", ApiEndpoint6, VersionOfApi) {
@@ -274,7 +275,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
 
       Then("We should get a 400 and the doc is not found")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should include(DynamicMessageDocNotFound)
+      response.body.extractAs[ErrorMessage].message should include(DynamicMessageDocNotFound)
     }
 
     Scenario("We call the DynamicMessageDoc management endpoints without authentication", ApiEndpoint1, VersionOfApi) {
@@ -283,7 +284,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
       Then("POST without a token returns 401")
       val post = makePostRequest((v4_0_0_Request / "management" / "dynamic-message-docs").POST, body)
       post.code should equal(401)
-      post.body.extract[ErrorMessage].message should include(AuthenticatedUserIsRequired)
+      post.body.extractAs[ErrorMessage].message should include(AuthenticatedUserIsRequired)
 
       Then("GET (single) without a token returns 401")
       makeGetRequest((v4_0_0_Request / "management" / "dynamic-message-docs" / "xx").GET).code should equal(401)

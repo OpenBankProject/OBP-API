@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.counterpartyattribute
 
+import code.util.Inject
+
 import com.openbankproject.commons.model.{CounterpartyAttributeTrait, CounterpartyId}
 import com.openbankproject.commons.model.enums.CounterpartyAttributeType
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object CounterpartyAttributeX extends SimpleInjector {
+object CounterpartyAttributeX {
 
   val counterpartyAttributeProvider = new Inject(() => buildOne) {}
 

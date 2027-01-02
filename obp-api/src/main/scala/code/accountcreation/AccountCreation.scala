@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.accountcreation
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.DoobieUtil
@@ -37,7 +39,6 @@ import doobie.implicits._
 import doobie.implicits.javasql._
 import net.liftweb.common.{Box, Empty, Full}
 import net.liftweb.util.Helpers.tryo
-import net.liftweb.util.SimpleInjector
 
 /**
  * Who created a bank account, and for whom.
@@ -50,7 +51,7 @@ import net.liftweb.util.SimpleInjector
  * it also records the consent_reference_id of the Consent it acted under, the id the metrics record
  * for the same call.
  */
-object AccountCreations extends SimpleInjector {
+object AccountCreations {
   val accountCreationProvider = new Inject(() => buildOne) {}
   def buildOne: AccountCreationProvider = AccountCreationDbProvider
 }

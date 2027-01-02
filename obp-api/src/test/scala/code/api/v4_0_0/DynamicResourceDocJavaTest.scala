@@ -1,5 +1,6 @@
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.ApiRole
@@ -73,7 +74,7 @@ class DynamicResourceDocJavaTest extends V400ServerSetup {
       val createResp = makePostRequest(createReq, write(doc))
       Then("We should get a 201")
       createResp.code should equal(201)
-      createResp.body.extract[JsonDynamicResourceDoc].programmingLang should equal("Java")
+      createResp.body.extractAs[JsonDynamicResourceDoc].programmingLang should equal("Java")
 
       val callUrl = dynamicEndpoint_Request / "dynamic-resource-doc" / "my_java_role_user" / "user-1"
       val body = """{"name":"Jhon","age":12,"hobby":["coding"]}"""
@@ -101,7 +102,7 @@ class DynamicResourceDocJavaTest extends V400ServerSetup {
 
       Then("We should get a 400 DynamicCodeLangNotSupport, not a compile-failure error")
       resp.code should equal(400)
-      resp.body.extract[ErrorMessage].message should include(DynamicCodeLangNotSupport)
+      resp.body.extractAs[ErrorMessage].message should include(DynamicCodeLangNotSupport)
     }
 
     Scenario("Backward compatibility: a request body with programming_lang entirely omitted still creates a Scala-language doc") {
@@ -127,7 +128,7 @@ class DynamicResourceDocJavaTest extends V400ServerSetup {
 
       Then("We should get a 201 and the stored/served doc defaults to the Scala language")
       createResp.code should equal(201)
-      createResp.body.extract[JsonDynamicResourceDoc].programmingLang should equal("Scala")
+      createResp.body.extractAs[JsonDynamicResourceDoc].programmingLang should equal("Scala")
 
       Then("calling the endpoint still compiles and serves via the (unchanged) Scala template path")
       val callReq = (dynamicEndpoint_Request / "dynamic-resource-doc" / "pre_existing_client_test" / "user-1").POST <@ (user1)

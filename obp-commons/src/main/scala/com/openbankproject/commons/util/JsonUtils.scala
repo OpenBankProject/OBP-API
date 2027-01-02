@@ -332,7 +332,7 @@ object JsonUtils {
         }
 
       case JArray(l) => l.foreach(rec(_, path))
-      case v => v // do nothing, just placeholder
+      case _ => ()
     }
     rec(jValue, "")
   }
@@ -789,7 +789,7 @@ object JsonUtils {
               case _ => throw new IllegalArgumentException(s"The items of Json $fullFieldName are of a type that is not supported.")
             }
           }
-        case v => v  // do nothing, just as place holder
+        case _ => ()
       }
     }
   }

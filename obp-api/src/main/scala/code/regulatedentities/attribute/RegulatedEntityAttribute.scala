@@ -27,16 +27,17 @@ TESOBE (http://www.tesobe.com/)
 
 package code.regulatedentities.attribute
 
+import code.util.Inject
+
 /* For ProductAttribute */
 
 import com.openbankproject.commons.model.{RegulatedEntityAttributeTrait, RegulatedEntityId, BankId}
 import com.openbankproject.commons.model.enums.RegulatedEntityAttributeType
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object RegulatedEntityAttributeX extends SimpleInjector {
+object RegulatedEntityAttributeX {
 
   val regulatedEntityAttributeProvider = new Inject(() => buildOne) {}
 

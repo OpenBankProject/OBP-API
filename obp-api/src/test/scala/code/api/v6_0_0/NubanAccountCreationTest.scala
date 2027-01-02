@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -96,7 +97,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
   private def findBy(scheme: String, number: String) =
     Connector.connector.vend.getBankAccountByRoutingLegacy(Some(testBankId1), scheme, number, None).map(_._1.accountId.value)
 
-  private def errorOf(response: APIResponse) = response.body.extract[ErrorMessage].message
+  private def errorOf(response: APIResponse) = response.body.extractAs[ErrorMessage].message
 
   // A valid NUBAN at bank 011 that no other test uses.
   private def newValidNuban(): String = Nuban.randomNuban("000011")
@@ -106,7 +107,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
     Scenario("NG.NUBAN with an empty address: a valid NUBAN is assigned and shown the same everywhere", NubanAccounts) {
       val response = create(List(AccountRoutingJsonV121("NG.NUBAN", "")))
       response.code should equal(201)
-      val account = response.body.extract[CreateAccountResponseJsonV310]
+      val account = response.body.extractAs[CreateAccountResponseJsonV310]
 
       Then("the NUBAN is valid at the bank, and is the account's number")
       val nuban = numberFieldOf(account.account_id)
@@ -130,7 +131,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
     Scenario("NUBAN is accepted as a spelling of NG.NUBAN, and stored as NG.NUBAN", NubanAccounts) {
       val response = create(List(AccountRoutingJsonV121("NUBAN", "")))
       response.code should equal(201)
-      val account = response.body.extract[CreateAccountResponseJsonV310]
+      val account = response.body.extractAs[CreateAccountResponseJsonV310]
       account.account_routings.map(_.scheme) should equal(List("NG.NUBAN"))
       Nuban.isValid(bankCode, numberFieldOf(account.account_id)) should equal(true)
     }
@@ -139,7 +140,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       giveBankCode("50547")
       val response = create(List(AccountRoutingJsonV121("NG.NUBAN", "")))
       response.code should equal(201)
-      val nuban = numberFieldOf(response.body.extract[CreateAccountResponseJsonV310].account_id)
+      val nuban = numberFieldOf(response.body.extractAs[CreateAccountResponseJsonV310].account_id)
       Nuban.isValid("950547", nuban) should equal(true)
     }
 
@@ -147,7 +148,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       val numbers = (1 to 5).map { _ =>
         val response = create(List(AccountRoutingJsonV121("NG.NUBAN", "")))
         response.code should equal(201)
-        numberFieldOf(response.body.extract[CreateAccountResponseJsonV310].account_id)
+        numberFieldOf(response.body.extractAs[CreateAccountResponseJsonV310].account_id)
       }
       numbers.distinct.size should equal(5)
     }
@@ -174,7 +175,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       val nuban = newValidNuban()
       val response = create(List(AccountRoutingJsonV121("NG.NUBAN", nuban)))
       response.code should equal(201)
-      numberFieldOf(response.body.extract[CreateAccountResponseJsonV310].account_id) should equal(nuban)
+      numberFieldOf(response.body.extractAs[CreateAccountResponseJsonV310].account_id) should equal(nuban)
     }
 
     Scenario("On a sandbox, a NUBAN with the wrong check digit is refused with 400", NubanAccounts) {
@@ -191,7 +192,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       val nuban = newValidNuban()
       val response = create(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", nuban), AccountRoutingJsonV121("NG.NUBAN", nuban)))
       response.code should equal(201)
-      val account = response.body.extract[CreateAccountResponseJsonV310]
+      val account = response.body.extractAs[CreateAccountResponseJsonV310]
       account.account_routings.toSet should equal(Set(AccountRoutingJsonV121("ACCOUNT_NUMBER", nuban), AccountRoutingJsonV121("NG.NUBAN", nuban)))
     }
 

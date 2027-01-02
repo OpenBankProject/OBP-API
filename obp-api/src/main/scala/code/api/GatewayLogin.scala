@@ -26,6 +26,7 @@ Berlin 13359, Germany
   */
 package code.api
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.JSONFactoryGateway.PayloadOfJwtJSON
 import code.api.util.ErrorMessages.GatewayLoginCannotFindUser
 import code.api.util.{ApiSession, _}
@@ -127,7 +128,7 @@ object GatewayLogin extends MdcLoggable {
         // the token is a login credential, so it stays out of the log
         logger.debug("validateJwtToken says: verifying jwt token with RSA")
         val claim = CertificateUtil.decryptJwtWithRsa(token)
-        Box(parse(claim.toString).extractOpt[PayloadOfJwtJSON])
+        Box(parse(claim.toString).extractOptAs[PayloadOfJwtJSON])
       case false =>
         logger.debug("validateJwtToken says: verifying jwt token with HmacProtection")
         logger.debug(CertificateUtil.verifywtWithHmacProtection(token).toString)
@@ -136,7 +137,7 @@ object GatewayLogin extends MdcLoggable {
             logger.debug("validateJwtToken says: jwt is verified")
             val claim = CertificateUtil.parseJwtWithHmacProtection(token)
             logger.debug("validateJwtToken says: this is claim of verified jwt: " + claim.toString())
-            Box(parse(claim.toString).extractOpt[PayloadOfJwtJSON])
+            Box(parse(claim.toString).extractOptAs[PayloadOfJwtJSON])
           case _ =>
             logger.debug("validateJwtToken says: could not verify jwt")
             Failure(ErrorMessages.GatewayLoginJwtTokenIsNotValid)
@@ -181,7 +182,7 @@ object GatewayLogin extends MdcLoggable {
     logger.debug("cbs_token : " + cbsToken)
     
     //These payload should be set into GatewayLogin before the first CSB call
-    val payloadJson = parse(jwtPayload).extract[PayloadOfJwtJSON]
+    val payloadJson = parse(jwtPayload).extractAs[PayloadOfJwtJSON]
     val callContextForRequest = ApiSession.updateCallContext(GatewayLoginRequestPayload(Some(payloadJson)), callContext)
     
     if(APIUtil.isFirst(isFirst)) // Case is_first="true"
@@ -213,7 +214,7 @@ object GatewayLogin extends MdcLoggable {
     logger.debug("cbs_token : " + cbsToken)
     
     //These payload should be set into GatewayLogin before the first CSB call
-    val payloadJson = parse(jwtPayload).extract[PayloadOfJwtJSON]
+    val payloadJson = parse(jwtPayload).extractAs[PayloadOfJwtJSON]
     val callContextForRequest = ApiSession.updateCallContext(GatewayLoginRequestPayload(Some(payloadJson)), callContext)
     
     if(APIUtil.isFirst(isFirst)) // Case is_first="true"
@@ -260,8 +261,6 @@ object GatewayLogin extends MdcLoggable {
               Failure(ErrorMessages.GatewayLoginCannotFindUser)
             case Failure(msg, t, c) =>
               Failure(msg, t, c)
-            case _ =>
-              Failure(ErrorMessages.GatewayLoginUnknownError)
           }
         case Full((s, accounts, callContext)) if getErrors(s).forall(_.equalsIgnoreCase("")) => // CBS returned response without any error
           logger.debug("CBS returned proper response")
@@ -289,8 +288,6 @@ object GatewayLogin extends MdcLoggable {
               Failure(ErrorMessages.GatewayLoginCannotGetOrCreateUser)
             case Failure(msg, t, c) =>
               Failure(msg, t, c)
-            case _ =>
-              Failure(ErrorMessages.GatewayLoginUnknownError)
           }
 
         case Full((s, _,_)) if getErrors(s).exists(_.equalsIgnoreCase("") == false) => // CBS returned some errors"
@@ -331,8 +328,6 @@ object GatewayLogin extends MdcLoggable {
               Failure(ErrorMessages.GatewayLoginCannotFindUser)
             case Failure(msg, t, c) =>
               Failure(msg, t, c)
-            case _ =>
-              Failure(ErrorMessages.GatewayLoginUnknownError)
           }
         case Full((s, accounts, callContext)) if getErrors(s).forall(_.equalsIgnoreCase("")) => // CBS returned response without any error
           logger.debug("CBS returned proper response")

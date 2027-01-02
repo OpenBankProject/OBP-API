@@ -27,19 +27,20 @@ TESOBE (http://www.tesobe.com/)
 
 package code.transactionattribute
 
+import code.util.Inject
+
 /* For TransactionAttribute */
 
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.enums.TransactionAttributeType
 import com.openbankproject.commons.model.{BankId, TransactionAttribute, TransactionId, ViewId}
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
 import scala.collection.immutable.List
 import scala.concurrent.Future
 
-object TransactionAttributeX extends SimpleInjector {
+object TransactionAttributeX {
 
   val transactionAttributeProvider = new Inject(() => buildOne) {}
 

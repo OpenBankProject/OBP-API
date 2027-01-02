@@ -27,11 +27,12 @@ TESOBE (http://www.tesobe.com/)
 
 package code.dynamicchangerequest
 
+import code.util.Inject
+
 import java.util.Date
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
-object DynamicChangeRequestTrait extends SimpleInjector {
+object DynamicChangeRequestTrait {
   val dynamicChangeRequest = new Inject(() => buildOne) {}
 
   def buildOne: DynamicChangeRequestProvider = MappedDynamicChangeRequestProvider

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanGetConfigProps, CanGetConnectorTrace}
 import code.api.util.ErrorMessages
@@ -62,13 +63,13 @@ class ConnectorTraceAndConfigPropsRoleTest extends V600ServerSetup with DefaultU
     Scenario("Anonymous access fails with 401", GetConnectorTracesEndpoint, VersionOfApi) {
       val response = makeGetRequest(connectorTracesRequest.GET)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("A logged-in user without CanGetConnectorTrace gets 403", GetConnectorTracesEndpoint, VersionOfApi) {
       val response = makeGetRequest(connectorTracesRequest.GET <@ (user1))
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetConnectorTrace)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetConnectorTrace)
     }
 
     Scenario("A user with CanGetConnectorTrace gets 200", GetConnectorTracesEndpoint, VersionOfApi) {
@@ -86,13 +87,13 @@ class ConnectorTraceAndConfigPropsRoleTest extends V600ServerSetup with DefaultU
     Scenario("Anonymous access fails with 401", GetConfigPropsEndpoint, VersionOfApi) {
       val response = makeGetRequest(configPropsRequest.GET)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("A logged-in user without CanGetConfigProps gets 403", GetConfigPropsEndpoint, VersionOfApi) {
       val response = makeGetRequest(configPropsRequest.GET <@ (user1))
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetConfigProps)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetConfigProps)
     }
 
     Scenario("A user with CanGetConfigProps gets 200", GetConfigPropsEndpoint, VersionOfApi) {

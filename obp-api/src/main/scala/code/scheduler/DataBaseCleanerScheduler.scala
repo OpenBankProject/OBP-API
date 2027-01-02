@@ -53,11 +53,10 @@ object DataBaseCleanerScheduler extends MdcLoggable {
   def start(intervalInSeconds: Long): Unit = {
     logger.info(s"Hello from $jobName.start")
 
-    scheduler.schedule(
+    scheduler.scheduleAtFixedRate(
       initialDelay = Duration(intervalInSeconds, TimeUnit.SECONDS),
-      interval = Duration(intervalInSeconds, TimeUnit.SECONDS),
-      runnable = SchedulerUtil.tick(jobName)(runOnce())
-    )
+      interval = Duration(intervalInSeconds, TimeUnit.SECONDS)
+    )(SchedulerUtil.tick(jobName)(runOnce()))
     logger.info(s"Bye from $jobName.start")
   }
 

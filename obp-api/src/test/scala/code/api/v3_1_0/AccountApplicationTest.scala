@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Date
 
 import org.json4s._
@@ -83,7 +84,7 @@ class AccountApplicationTest extends V310ServerSetup {
       val response = makeGetRequest(request <@(user2))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles$CanGetAccountApplications")
+      response.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles$CanGetAccountApplications")
 
       When("That User has CanGetAccountApplications")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser2.userId, CanGetAccountApplications.toString)
@@ -97,7 +98,7 @@ class AccountApplicationTest extends V310ServerSetup {
       val response = makeGetRequest((v3_1_0_Request / "banks" / testBankId1.value / "account-applications" / applicationId).GET <@(user1))
       Then("We should get a 404")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(AccountApplicationNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(AccountApplicationNotFound)
     }
   }
 
@@ -115,9 +116,9 @@ class AccountApplicationTest extends V310ServerSetup {
       Then("We should get a 200, and the application carries its customer")
       response.code should equal(200)
       val application = (response.body \ "account_applications").children
-        .find(it => (it \ "account_application_id").extract[String] == applicationId)
+        .find(it => (it \ "account_application_id").extractAs[String] == applicationId)
       application.isDefined should equal(true)
-      (application.get \ "customer" \ "customer_id").extract[String] should equal(customerId)
+      (application.get \ "customer" \ "customer_id").extractAs[String] should equal(customerId)
     }
   }
 
@@ -133,7 +134,7 @@ class AccountApplicationTest extends V310ServerSetup {
       val response = postApplication(testBankId1.value, Some(resourceUser1.userId), None, user2)
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles$CanGetCustomersAtOneBank")
+      response.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles$CanGetCustomersAtOneBank")
 
       When("User 2 has CanGetCustomersAtOneBank at the bank")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser2.userId, CanGetCustomersAtOneBank.toString)
@@ -148,14 +149,14 @@ class AccountApplicationTest extends V310ServerSetup {
       val otherBank = postApplication(testBankId1.value, Some(resourceUser1.userId), Some(otherBankCustomerId), user1)
       Then("We should get a 404")
       otherBank.code should equal(404)
-      otherBank.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+      otherBank.body.extractAs[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
 
       val customerId = createCustomerAt(testBankId1.value)
       When("User 1 names a customer at the bank who is not linked to them")
       val notLinked = postApplication(testBankId1.value, Some(resourceUser1.userId), Some(customerId), user1)
       Then("We should get a 404")
       notLinked.code should equal(404)
-      notLinked.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+      notLinked.body.extractAs[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
 
       When("The customer is linked to User 1")
       UserCustomerLink.userCustomerLink.vend.getOCreateUserCustomerLink(resourceUser1.userId, customerId, new Date(), true)

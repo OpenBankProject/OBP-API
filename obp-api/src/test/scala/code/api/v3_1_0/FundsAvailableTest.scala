@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.Constant.{CAN_QUERY_AVAILABLE_FUNDS, CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT}
@@ -81,7 +82,7 @@ class FundsAvailableTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -97,19 +98,19 @@ class FundsAvailableTest extends V310ServerSetup {
       Then("We should get a 400")
       response310.code should equal(400)
       And("error should be " + MissingQueryParams)
-      response310.body.extract[ErrorMessage].message should startWith (MissingQueryParams)
+      response310.body.extractAs[ErrorMessage].message should startWith (MissingQueryParams)
 
       val response310_amount = makeGetRequest(request310 <<? Map("amount" -> "1"))
       Then("We should get a 400")
       response310_amount.code should equal(400)
       And("error should be " + MissingQueryParams)
-      response310_amount.body.extract[ErrorMessage].message should startWith (MissingQueryParams)
+      response310_amount.body.extractAs[ErrorMessage].message should startWith (MissingQueryParams)
 
       val response310_ccy = makeGetRequest(request310 <<? Map("currency" -> "EUR"))
       Then("We should get a 400")
       response310_ccy.code should equal(400)
       And("error should be " + MissingQueryParams)
-      response310_ccy.body.extract[ErrorMessage].message should startWith (MissingQueryParams)
+      response310_ccy.body.extractAs[ErrorMessage].message should startWith (MissingQueryParams)
     }
 
     Scenario("We will check available funds and params", ApiEndpoint, VersionOfApi) {
@@ -128,27 +129,27 @@ class FundsAvailableTest extends V310ServerSetup {
       Then("We should get a 200, because currency codes are case-insensitive")
       response310_lower_case_ccy.code should equal(200)
       And("the same answer as for EUR")
-      (response310_lower_case_ccy.body \ "answer").extract[String] should equal((response310.body \ "answer").extract[String])
+      (response310_lower_case_ccy.body \ "answer").extractAs[String] should equal((response310.body \ "answer").extractAs[String])
 
       When("We make a request v3.1.0 with all params but currency is invalid")
       val response310_invalic_ccy = makeGetRequest(request310 <<? Map("currency" -> "QQQ", "amount" -> "1"))
       Then("We should get a 400")
       response310_invalic_ccy.code should equal(400)
       And("error should be " + InvalidISOCurrencyCode)
-      response310_invalic_ccy.body.extract[ErrorMessage].message startsWith(InvalidISOCurrencyCode)
+      response310_invalic_ccy.body.extractAs[ErrorMessage].message startsWith(InvalidISOCurrencyCode)
 
       When("We make a request v3.1.0 with an amount that has more decimal places than EUR allows")
       val response310_precision = makeGetRequest(request310 <<? Map("currency" -> "EUR", "amount" -> "1.234"))
       Then("We should get a 400")
       response310_precision.code should equal(400)
-      response310_precision.body.extract[ErrorMessage].message should startWith (InvalidAmountPrecision)
+      response310_precision.body.extractAs[ErrorMessage].message should startWith (InvalidAmountPrecision)
 
       When("We make a request v3.1.0 with all params but amount is invalid")
       val response310_amount_ccy = makeGetRequest(request310 <<? Map("currency" -> "EUR", "amount" -> "bb"))
       Then("We should get a 400")
       response310_amount_ccy.code should equal(400)
       And("error should be " + InvalidAmount)
-      response310_amount_ccy.body.extract[ErrorMessage].message should startWith (InvalidAmount)
+      response310_amount_ccy.body.extractAs[ErrorMessage].message should startWith (InvalidAmount)
     }
   }
 

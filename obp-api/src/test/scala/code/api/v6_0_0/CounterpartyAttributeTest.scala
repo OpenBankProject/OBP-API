@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import java.util.UUID
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
@@ -83,7 +84,7 @@ class CounterpartyAttributeTest extends V600ServerSetup with DefaultUsers {
     val request = (v6_0_0_Request / "banks" / bankId / "accounts" / accountId / "counterparties" / counterpartyId / "attributes").POST <@ user1
     val response = makePostRequest(request, write(counterpartyAttributeRequestJsonV600))
     Entitlement.entitlement.vend.deleteEntitlement(entitlement)
-    response.body.extract[CounterpartyAttributeResponseJsonV600].counterparty_attribute_id
+    response.body.extractAs[CounterpartyAttributeResponseJsonV600].counterparty_attribute_id
   }
 
   Feature("Create Counterparty Attribute") {
@@ -92,14 +93,14 @@ class CounterpartyAttributeTest extends V600ServerSetup with DefaultUsers {
       val request = (v6_0_0_Request / "banks" / bankId / "accounts" / accountId / "counterparties" / counterpartyId / "attributes").POST
       val response = makePostRequest(request, write(counterpartyAttributeRequestJsonV600))
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("403 Forbidden (no role)", Create, VersionOfApi) {
       val request = (v6_0_0_Request / "banks" / bankId / "accounts" / accountId / "counterparties" / counterpartyId / "attributes").POST <@ user1
       val response = makePostRequest(request, write(counterpartyAttributeRequestJsonV600))
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.UserHasMissingRoles + CanCreateCounterpartyAttribute)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.UserHasMissingRoles + CanCreateCounterpartyAttribute)
     }
 
     Scenario("201 Success + Field Echo", Create, VersionOfApi) {
@@ -107,7 +108,7 @@ class CounterpartyAttributeTest extends V600ServerSetup with DefaultUsers {
       val request = (v6_0_0_Request / "banks" / bankId / "accounts" / accountId / "counterparties" / counterpartyId / "attributes").POST <@ user1
       val response = makePostRequest(request, write(counterpartyAttributeRequestJsonV600))
       response.code should equal(201)
-      val created = response.body.extract[CounterpartyAttributeResponseJsonV600]
+      val created = response.body.extractAs[CounterpartyAttributeResponseJsonV600]
       created.name should equal(counterpartyAttributeRequestJsonV600.name)
       created.attribute_type should equal(counterpartyAttributeRequestJsonV600.attribute_type)
       created.value should equal(counterpartyAttributeRequestJsonV600.value)
@@ -123,7 +124,7 @@ class CounterpartyAttributeTest extends V600ServerSetup with DefaultUsers {
       val request = (v6_0_0_Request / "banks" / bankId / "accounts" / accountId / "counterparties" / counterpartyId / "attributes").POST <@ user1
       val response = makePostRequest(request, write(counterpartyAttributeRequestJsonV600))
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.UserHasMissingRoles + CanCreateCounterpartyAttribute)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.UserHasMissingRoles + CanCreateCounterpartyAttribute)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
 
@@ -133,7 +134,7 @@ class CounterpartyAttributeTest extends V600ServerSetup with DefaultUsers {
       val request = (v6_0_0_Request / "banks" / bankId / "accounts" / accountId / "counterparties" / counterpartyId / "attributes").POST <@ user1
       val response = makePostRequest(request, write(badJson))
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should include("field can only accept")
+      response.body.extractAs[ErrorMessage].message should include("field can only accept")
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
   }
@@ -250,12 +251,12 @@ class CounterpartyAttributeTest extends V600ServerSetup with DefaultUsers {
       Then("Creating an attribute is refused and nothing is created")
       val createResponse = makePostRequest(attributesUrl.POST <@ user1, write(counterpartyAttributeRequestJsonV600))
       createResponse.code should equal(400)
-      createResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
+      createResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
 
       And("Listing its attributes is refused")
       val listResponse = makeGetRequest(attributesUrl.GET <@ user1)
       listResponse.code should equal(400)
-      listResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
+      listResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
 
       Entitlement.entitlement.vend.deleteEntitlement(createEntitlement)
       Entitlement.entitlement.vend.deleteEntitlement(getEntitlement)
@@ -272,7 +273,7 @@ class CounterpartyAttributeTest extends V600ServerSetup with DefaultUsers {
       Then("Getting, updating and deleting it are all refused")
       val getResponse = makeGetRequest(attributeUrl.GET <@ user1)
       getResponse.code should equal(404)
-      getResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.CounterpartyAttributeNotFound)
+      getResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.CounterpartyAttributeNotFound)
       val updateResponse = makePutRequest(attributeUrl.PUT <@ user1, write(counterpartyAttributeRequestJsonV600))
       updateResponse.code should equal(404)
       val deleteResponse = makeDeleteRequest(attributeUrl.DELETE <@ user1)

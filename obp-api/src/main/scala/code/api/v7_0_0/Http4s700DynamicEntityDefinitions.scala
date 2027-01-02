@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import cats.effect.IO
 import code.DynamicData.DynamicData
 import code.api.dynamic.entity.helper.DynamicEntitySpace
@@ -168,7 +169,7 @@ object Http4s700DynamicEntityDefinitions {
         val rawBody = cc.httpBody.getOrElse("")
         for {
           request <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
-            com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[CreateDynamicEntityRequestJsonV600]
+            com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[CreateDynamicEntityRequestJsonV600]
           }
           _ <- Implementations6_0_0.validateEntityNameV600(request.entity_name, cc)
           dynamicEntity <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
@@ -224,7 +225,7 @@ object Http4s700DynamicEntityDefinitions {
         val rawBody = cc.httpBody.getOrElse("")
         for {
           request <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
-            com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[UpdateDynamicEntityRequestJsonV600]
+            com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[UpdateDynamicEntityRequestJsonV600]
           }
           _ <- Implementations6_0_0.validateEntityNameV600(request.entity_name, cc)
           internalJson = JSONFactory600.convertV600UpdateRequestToInternal(request)

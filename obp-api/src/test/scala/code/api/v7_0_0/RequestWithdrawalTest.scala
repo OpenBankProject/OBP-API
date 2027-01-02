@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.InvalidUri
@@ -51,7 +52,7 @@ class RequestWithdrawalTest extends ServerSetupWithTestData {
       val response = makePostRequest(url.POST <@ (user1), body)
 
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(InvalidUri)
+      response.body.extractAs[ErrorMessage].message should startWith(InvalidUri)
     }
   }
 }

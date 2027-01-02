@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.CanGetSystemIntegrity
@@ -61,7 +62,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   
@@ -72,7 +73,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("error should be " + UserHasMissingRoles + CanGetSystemIntegrity)
       response510.code should equal(403)
-      response510.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemIntegrity)
+      response510.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemIntegrity)
     }
   }
   
@@ -84,7 +85,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We get successful response")
       response510.code should equal(200)
-      response510.body.extract[CheckSystemIntegrityJsonV510]
+      response510.body.extractAs[CheckSystemIntegrityJsonV510]
     }
   }
 
@@ -97,7 +98,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -108,7 +109,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("error should be " + UserHasMissingRoles + CanGetSystemIntegrity)
       response510.code should equal(403)
-      response510.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemIntegrity)
+      response510.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemIntegrity)
     }
   }
 
@@ -120,7 +121,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We get successful response")
       response510.code should equal(200)
-      response510.body.extract[CheckSystemIntegrityJsonV510]
+      response510.body.extractAs[CheckSystemIntegrityJsonV510]
     }
   }
 
@@ -133,7 +134,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -144,7 +145,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("error should be " + UserHasMissingRoles + CanGetSystemIntegrity)
       response510.code should equal(403)
-      response510.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemIntegrity)
+      response510.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemIntegrity)
     }
   }
 
@@ -156,7 +157,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We get successful response")
       response510.code should equal(200)
-      response510.body.extract[CheckSystemIntegrityJsonV510]
+      response510.body.extractAs[CheckSystemIntegrityJsonV510]
     }
   }
 
@@ -168,7 +169,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -179,7 +180,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("error should be " + UserHasMissingRoles + CanGetSystemIntegrity)
       response510.code should equal(403)
-      response510.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemIntegrity)
+      response510.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemIntegrity)
     }
   }
 
@@ -191,7 +192,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We get successful response")
       response510.code should equal(200)
-      response510.body.extract[CheckSystemIntegrityJsonV510]
+      response510.body.extractAs[CheckSystemIntegrityJsonV510]
     }
   }
 
@@ -202,7 +203,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -213,7 +214,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("error should be " + UserHasMissingRoles + CanGetSystemIntegrity)
       response510.code should equal(403)
-      response510.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemIntegrity)
+      response510.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanGetSystemIntegrity)
     }
   }
 
@@ -225,7 +226,7 @@ class SystemIntegrityTest extends V510ServerSetup {
       val response510 = makeGetRequest(request510)
       Then("We get successful response")
       response510.code should equal(200)
-      response510.body.extract[CheckSystemIntegrityJsonV510]
+      response510.body.extractAs[CheckSystemIntegrityJsonV510]
     }
   }
   

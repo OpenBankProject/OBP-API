@@ -39,7 +39,6 @@ import net.liftweb.util.Helpers
 import org.mindrot.jbcrypt.BCrypt
 import net.liftweb.util.Helpers.tryo
 
-import scala.compat.Platform
 
 object MappedChallengeProvider extends ChallengeProvider {
   
@@ -126,7 +125,7 @@ object MappedChallengeProvider extends ChallengeProvider {
        challengeTTL : Long = Helpers.seconds(APIUtil.transactionRequestChallengeTtl)
 
        expiredDateTime: Long = createDateTime.getTime+challengeTTL
-       currentTime: Long = Platform.currentTime
+       currentTime: Long = System.currentTimeMillis()
        challenge <- if(newAttemptCounterValue <= APIUtil.allowedAnswerTransactionRequestChallengeAttempts){
         if(expiredDateTime > currentTime) {
           val currentHashedAnswer = BCrypt.hashpw(challengeAnswer, challenge.salt).substring(0, 44)

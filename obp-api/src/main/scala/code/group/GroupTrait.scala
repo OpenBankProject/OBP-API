@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.group
 
+import code.util.Inject
+
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object GroupTrait extends SimpleInjector {
+object GroupTrait {
   val group = new Inject(() => buildOne) {}
   
   def buildOne: GroupProvider = DoobieGroupProvider

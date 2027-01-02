@@ -52,7 +52,7 @@ import org.scalatest.matchers.should.Matchers
  */
 class MethodRoutingCacheInvalidationTest extends AnyFlatSpec with Matchers {
 
-  private def memoize[A](cacheKey: String, ttl: Duration)(f: => A)(implicit m: Manifest[A]): A =
+  private def memoize[A](cacheKey: String, ttl: Duration)(f: => A): A =
     Caching.memoizeSyncWithProvider(Some(cacheKey))(ttl)(f)
 
   "deleteKeysByPattern(*getMethodRoutings*)" should "invalidate memoized entries so the next read recomputes" in {

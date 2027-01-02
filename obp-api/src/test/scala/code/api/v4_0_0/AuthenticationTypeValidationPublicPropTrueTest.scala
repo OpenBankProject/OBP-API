@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -78,7 +79,7 @@ class AuthenticationTypeValidationPublicPropTrueTest extends V400ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     // user2 deliberately: the setup below grants roles to user1, so asserting the 403 as user1
@@ -91,7 +92,7 @@ class AuthenticationTypeValidationPublicPropTrueTest extends V400ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 403 naming the missing role")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should include(
+      response.body.extractAs[ErrorMessage].message should include(
         ApiRole.canGetAuthenticationTypeValidation.toString)
     }
 

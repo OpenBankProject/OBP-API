@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v2_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.accountholders.AccountHolders
 import com.openbankproject.commons.model.AccountId
 import org.json4s._
@@ -169,7 +170,7 @@ class AccountTest extends V200ServerSetup with DefaultUsers with PrivateUser2Acc
 
       Then("We should get a 200 with the user's private accounts")
       responseGetAll.code should equal(200)
-      val accounts = responseGetAll.body.extract[BasicAccountsJSON].accounts
+      val accounts = responseGetAll.body.extractAs[BasicAccountsJSON].accounts
       accounts.map(_.id) should contain (testAccountId1.value)
       accounts.foreach { a =>
         a.views_available.nonEmpty should equal (true)
@@ -187,7 +188,7 @@ class AccountTest extends V200ServerSetup with DefaultUsers with PrivateUser2Acc
       val reply = getPublicAccountsForAllBanks()
       Then("we should get a 200 ok code")
       reply.code should equal (200)
-      val publicAccountsInfo = reply.body.extract[BasicAccountsJSON]
+      val publicAccountsInfo = reply.body.extractAs[BasicAccountsJSON]
       And("some fields should not be empty")
       publicAccountsInfo.accounts.foreach(a => {
         a.id.nonEmpty should equal (true)

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
@@ -66,7 +67,7 @@ class PlatformAppsTest extends V600ServerSetup {
       ("role_name" -> role) ~ ("bank_id" -> bank) ~ ("needed_for" -> neededFor) ~ ("optional" -> optional)
     })))
   private def grant(role: code.api.util.ApiRole) = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, role.toString)
-  private def message(r: code.setup.APIResponse) = r.body.extract[ErrorMessage].message
+  private def message(r: code.setup.APIResponse) = r.body.extractAs[ErrorMessage].message
 
   private val SYS = DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 
@@ -95,7 +96,7 @@ class PlatformAppsTest extends V600ServerSetup {
           When("user1 marks it with CanCreatePlatformApp")
           val created = makePostRequest(platformApps.POST <@ (user1), mark(consumerId, "Portal"))
           created.code should equal(201)
-          (created.body \ "state").extract[String] should equal("not_declared")
+          (created.body \ "state").extractAs[String] should equal("not_declared")
 
           And("marking it again is refused")
           makePostRequest(platformApps.POST <@ (user1), mark(consumerId, "Portal")).code should equal(409)
@@ -111,19 +112,19 @@ class PlatformAppsTest extends V600ServerSetup {
             (canCreatePlatformApp.toString, "", "Nothing that matters.", true)))
           Then("the required one is missing")
           declared.code should equal(200)
-          (declared.body \ "state").extract[String] should equal("missing")
-          (declared.body \ "version").extract[String] should equal("1.2.3")
+          (declared.body \ "state").extractAs[String] should equal("missing")
+          (declared.body \ "version").extractAs[String] should equal("1.2.3")
 
           When("its Consumer is granted the required Scope")
           scope = Scope.scope.vend.addScope(SYS, testConsumer2.id.toString, canGetDynamicEntityDefinitions.toString)
           val listed = makeGetRequest(platformApps.GET <@ (user1))
           Then("the list shows it held, and the app ok although the optional Scope is not held")
           listed.code should equal(200)
-          val app = (listed.body \ "platform_apps").children.find(a => (a \ "consumer_id").extract[String] == consumerId)
+          val app = (listed.body \ "platform_apps").children.find(a => (a \ "consumer_id").extractAs[String] == consumerId)
             .getOrElse(fail("the app should be listed"))
-          (app \ "state").extract[String] should equal("ok")
-          (app \ "label").extract[String] should equal("Portal")
-          val held = (app \ "required_scopes").children.map(s => ((s \ "role_name").extract[String], (s \ "held").extract[Boolean]))
+          (app \ "state").extractAs[String] should equal("ok")
+          (app \ "label").extractAs[String] should equal("Portal")
+          val held = (app \ "required_scopes").children.map(s => ((s \ "role_name").extractAs[String], (s \ "held").extractAs[Boolean]))
           held should contain((canGetDynamicEntityDefinitions.toString, true))
           held should contain((canCreatePlatformApp.toString, false))
 

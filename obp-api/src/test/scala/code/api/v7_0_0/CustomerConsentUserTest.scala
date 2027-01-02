@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Date
 
 import code.api.RequestHeader
@@ -107,7 +108,7 @@ class CustomerConsentUserTest extends V600ServerSetup {
   private def consentHeaders(myResources: Option[JValue]): List[(String, String)] = {
     val created = postConsent(myResources)
     created.code should equal(201)
-    val consent = created.body.extract[ConsentJsonV310]
+    val consent = created.body.extractAs[ConsentJsonV310]
     val answered = makePostRequest(
       (v5_1_0_Request / "banks" / testBankId1.value / "consents" / consent.consent_id / "challenge").POST <@ (user1),
       write(PostConsentChallengeJsonV310(answer = Consent.challengeAnswerAtTestEnvironment)))
@@ -116,7 +117,7 @@ class CustomerConsentUserTest extends V600ServerSetup {
   }
 
   private def customerNumbersOf(body: JValue): List[String] =
-    (body \ "customers").extract[List[JObject]].map(o => (o \ "customer_number").extract[String])
+    (body \ "customers").extract[List[JObject]].map(o => (o \ "customer_number").extractAs[String])
 
   Feature("GET /my/customers and /banks/BANK_ID/my/customers with a Consent (my_resources.linked_customers)") {
 
@@ -138,12 +139,12 @@ class CustomerConsentUserTest extends V600ServerSetup {
 
       val all = makeGetRequest((v7_0_0_Request / "my" / "customers").GET, headers)
       all.code should equal(403)
-      all.body.extract[ErrorMessage].message should include(ConsentMyResourcesMissing)
+      all.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesMissing)
 
       val atBank = makeGetRequest((v7_0_0_Request / "banks" / testBankId1.value / "my" / "customers").GET, headers)
       atBank.code should equal(403)
-      atBank.body.extract[ErrorMessage].message should include(ConsentMyResourcesMissing)
-      atBank.body.extract[ErrorMessage].message should include(testBankId1.value)
+      atBank.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesMissing)
+      atBank.body.extractAs[ErrorMessage].message should include(testBankId1.value)
     }
 
     Scenario("a consent user whose Consent names the Bank reads the granting User's Customers", VersionOfApi, ConsentUserTag) {
@@ -167,7 +168,7 @@ class CustomerConsentUserTest extends V600ServerSetup {
 
       val atBank = makeGetRequest((v7_0_0_Request / "banks" / testBankId1.value / "my" / "customers").GET, headers)
       atBank.code should equal(403)
-      atBank.body.extract[ErrorMessage].message should include(ConsentMyResourcesMissing)
+      atBank.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesMissing)
     }
 
     Scenario("the read action is what grants reading — a write-only grant does not", VersionOfApi, ConsentUserTag) {
@@ -176,17 +177,17 @@ class CustomerConsentUserTest extends V600ServerSetup {
 
       val atBank = makeGetRequest((v7_0_0_Request / "banks" / testBankId1.value / "my" / "customers").GET, headers)
       atBank.code should equal(403)
-      atBank.body.extract[ErrorMessage].message should include(ConsentMyResourcesMissing)
+      atBank.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesMissing)
     }
 
     Scenario("a malformed linked_customers entry is refused when the Consent is created", VersionOfApi, ConsentUserTag) {
       val noBank = postConsent(Some(linkedCustomersGrant("", List("read"))))
       noBank.code should equal(400)
-      noBank.body.extract[ErrorMessage].message should include(ConsentMyResourcesInvalid)
+      noBank.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesInvalid)
 
       val badAction = postConsent(Some(linkedCustomersGrant(testBankId1.value, List("delete"))))
       badAction.code should equal(400)
-      badAction.body.extract[ErrorMessage].message should include(ConsentMyResourcesInvalid)
+      badAction.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesInvalid)
     }
   }
 }

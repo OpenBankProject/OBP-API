@@ -27,10 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bulkpayment
 
-import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
+import code.util.Inject
 
-object BulkPayments extends SimpleInjector {
+import net.liftweb.common.Box
+
+object BulkPayments {
   val bulkPayment = new Inject(() => buildOne) {}
 
   def buildOne: BulkPaymentProvider = MappedBulkPaymentProvider

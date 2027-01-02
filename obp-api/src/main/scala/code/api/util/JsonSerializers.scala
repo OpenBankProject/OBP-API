@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import com.openbankproject.commons.model.enums.{SimpleEnum, SimpleEnumCollection}
 import com.openbankproject.commons.model.{JsonFieldReName, ListResult}
 import com.openbankproject.commons.util.Functions.Implicits._
@@ -131,7 +132,7 @@ object AbstractTypeDeserializer extends ObpDeSerializer[AnyRef] {
       val commonClass = ReflectUtils.findImplementedClass(clazz).get
 
       implicit val manifest = ManifestFactory.classType[AnyRef](commonClass)
-      json.extract[AnyRef](format, manifest)
+      json.extractAs[AnyRef](format, manifest)
   }
 }
 

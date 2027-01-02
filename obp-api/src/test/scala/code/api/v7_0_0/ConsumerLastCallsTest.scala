@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.cache.Redis
 import code.api.util.APIUtil.OAuth._
@@ -64,7 +65,7 @@ class ConsumerLastCallsTest extends V600ServerSetup {
   private def lastCallsAsUser1(): ConsumerLastCallsJsonV700 = {
     val response = makeGetRequest(endpoint.GET <@ (user1))
     response.code should equal(200)
-    response.body.extract[ConsumerLastCallsJsonV700]
+    response.body.extractAs[ConsumerLastCallsJsonV700]
   }
 
   private def write(consumerId: String, at: Date): Unit =
@@ -74,13 +75,13 @@ class ConsumerLastCallsTest extends V600ServerSetup {
     Scenario("Without user credentials", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest(endpoint.GET)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("Without CanReadMetrics", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest(endpoint.GET <@ (user1))
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be(UserHasMissingRoles + CanReadMetrics)
+      response.body.extractAs[ErrorMessage].message should be(UserHasMissingRoles + CanReadMetrics)
     }
   }
 

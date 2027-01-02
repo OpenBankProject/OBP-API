@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.tenant
 
+import code.util.Inject
+
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object Tenants extends SimpleInjector {
+object Tenants {
   val tenant = new Inject(() => buildOne) {}
 
   def buildOne: TenantProvider = MappedTenantProvider

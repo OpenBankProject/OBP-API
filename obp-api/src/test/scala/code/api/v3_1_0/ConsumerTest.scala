@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import com.openbankproject.commons.model.ErrorMessage
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -85,7 +86,7 @@ class ConsumerTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will Get Consumers for current user", ApiEndpoint2, VersionOfApi) {
       When("We make a request v3.1.0")
@@ -93,7 +94,7 @@ class ConsumerTest extends V310ServerSetup {
       val response310 = makeGetRequest(request310)
       Then("We should get a 200")
       response310.code should equal(200)
-      response310.body.extract[ConsumersJsonV310]
+      response310.body.extractAs[ConsumersJsonV310]
     }
   }
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0

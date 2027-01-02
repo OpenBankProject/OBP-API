@@ -29,6 +29,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.util.APIUtil.OAuth._
@@ -74,7 +75,7 @@ class WarehouseTest extends V300ServerSetup with DefaultUsers {
 
       And("We should get a 403")
       responsePost.code should equal(403)
-      responsePost.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanSearchWarehouse)
+      responsePost.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanSearchWarehouse)
     }
   }
   

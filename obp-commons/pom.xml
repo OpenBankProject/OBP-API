@@ -39,6 +39,14 @@
             <groupId>io.github.json4s</groupId>
             <artifactId>json4s-native_${scala.version}</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.github.plokhotnyuk.jsoniter-scala</groupId>
+            <artifactId>jsoniter-scala-core_${scala.version}</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.plokhotnyuk.jsoniter-scala</groupId>
+            <artifactId>jsoniter-scala-macros_${scala.version}</artifactId>
+        </dependency>
         <!-- ReflectUtils.constructorParamType asks json4s (ScalaSigReader.readField) for a type
              argument the class file erases. json4s reads it from TASTy with scala.quoted.staging,
              which is a compiler run at runtime and needs this on the classpath. The version is

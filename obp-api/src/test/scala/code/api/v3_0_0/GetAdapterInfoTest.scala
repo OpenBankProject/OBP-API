@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.ApiRole.canGetAdapterInfoAtOneBank
 import org.json4s.jvalue2extractable
 import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired}
@@ -58,7 +59,7 @@ class GetAdapterInfoTest extends V300ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario(s"$UserHasMissingRoles error case", ApiEndpoint, VersionOfApi) {
       When("We make a request v3.1.0")
@@ -67,7 +68,7 @@ class GetAdapterInfoTest extends V300ServerSetup with DefaultUsers {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + canGetAdapterInfoAtOneBank)
-      response310.body.extract[ErrorMessage].message contains  (UserHasMissingRoles + canGetAdapterInfoAtOneBank) shouldBe (true)
+      response310.body.extractAs[ErrorMessage].message contains  (UserHasMissingRoles + canGetAdapterInfoAtOneBank) shouldBe (true)
     }
     Scenario("A grant at another bank does not open this one", ApiEndpoint, VersionOfApi) {
       // The Role is named AtOneBank and the handler checks it at the bank in the URL, so a grant
@@ -89,7 +90,7 @@ class GetAdapterInfoTest extends V300ServerSetup with DefaultUsers {
       response310.code should equal(200)
       Then("We should get a 200")
       response310.code should equal(200)
-      response310.body.extract[AdapterInfoJsonV300].name should equal("LocalMappedConnector")
+      response310.body.extractAs[AdapterInfoJsonV300].name should equal("LocalMappedConnector")
     }
   }
 

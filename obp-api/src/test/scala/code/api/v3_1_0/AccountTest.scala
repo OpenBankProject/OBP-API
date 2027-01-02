@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import com.openbankproject.commons.model.{AccountRouting, AccountRoutingJsonV121, AmountOfMoneyJsonV121, ErrorMessage, enums}
@@ -93,11 +94,11 @@ class AccountTest extends V310ServerSetup with DefaultUsers {
       val responsePut2 = makePutRequest(requestPut, write(testPutJson))
       And("We should get 200 and updated account data")
       responsePut2.code should equal(200)
-      responsePut2.body.extract[UpdateAccountResponseJsonV310].`type` should be (testPutJson.`type`)
-      responsePut2.body.extract[UpdateAccountResponseJsonV310].branch_id should be (testPutJson.branch_id)
-      responsePut2.body.extract[UpdateAccountResponseJsonV310].label should be (testPutJson.label)
-      responsePut2.body.extract[UpdateAccountResponseJsonV310].account_routings.head.scheme should be (testPutJson.account_routings.head.scheme)
-      responsePut2.body.extract[UpdateAccountResponseJsonV310].account_routings.head.address should be (testPutJson.account_routings.head.address)
+      responsePut2.body.extractAs[UpdateAccountResponseJsonV310].`type` should be (testPutJson.`type`)
+      responsePut2.body.extractAs[UpdateAccountResponseJsonV310].branch_id should be (testPutJson.branch_id)
+      responsePut2.body.extractAs[UpdateAccountResponseJsonV310].label should be (testPutJson.label)
+      responsePut2.body.extractAs[UpdateAccountResponseJsonV310].account_routings.head.scheme should be (testPutJson.account_routings.head.scheme)
+      responsePut2.body.extractAs[UpdateAccountResponseJsonV310].account_routings.head.address should be (testPutJson.account_routings.head.address)
 
 
       val requestGet = (v510Request /"my"/ "banks" / testBankId.value / "accounts" / testAccount.value / "account").PUT <@ (user1)
@@ -107,9 +108,9 @@ class AccountTest extends V310ServerSetup with DefaultUsers {
       // The account is read back through v5.1.0 (v4.0.0 getCoreAccountById), whose answer has no type;
       // the PUT response above already shows the new type.
       // responseGet.body.extract[code.api.v4_0_0.ModeratedCoreAccountJsonV400].`type` should be (testPutJson.`type`)
-      responseGet.body.extract[code.api.v4_0_0.ModeratedCoreAccountJsonV400].label should be (testPutJson.label)
-      responseGet.body.extract[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.toString() contains (testPutJson.account_routings.head.scheme) should be (true)
-      responseGet.body.extract[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.toString() contains (testPutJson.account_routings.head.address) should be (true)
+      responseGet.body.extractAs[code.api.v4_0_0.ModeratedCoreAccountJsonV400].label should be (testPutJson.label)
+      responseGet.body.extractAs[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.toString() contains (testPutJson.account_routings.head.scheme) should be (true)
+      responseGet.body.extractAs[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.toString() contains (testPutJson.account_routings.head.address) should be (true)
       
     }
 
@@ -130,12 +131,12 @@ class AccountTest extends V310ServerSetup with DefaultUsers {
       val responsePut1 = makePutRequest(requestPut, write(testPutJsonWithIban))
       Then("We should get 200 and updated account routings in the updateAccount response")
       responsePut1.code should equal(200)
-      responsePut1.body.extract[UpdateAccountResponseJsonV310].account_routings.sortBy(_.scheme) should be (testPutJsonWithIban.account_routings.sortBy(_.scheme))
+      responsePut1.body.extractAs[UpdateAccountResponseJsonV310].account_routings.sortBy(_.scheme) should be (testPutJsonWithIban.account_routings.sortBy(_.scheme))
 
       val responseGet1 = makeGetRequest(requestGet)
       And("We should get 200 and updated account routings in the getAccount response")
       responseGet1.code should equal(200)
-      responseGet1.body.extract[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.sortBy(_.scheme) should be (testPutJsonWithIban.account_routings.sortBy(_.scheme))
+      responseGet1.body.extractAs[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.sortBy(_.scheme) should be (testPutJsonWithIban.account_routings.sortBy(_.scheme))
 
 
       When("We want to remove an account routing scheme (AccountNumber)")
@@ -144,13 +145,13 @@ class AccountTest extends V310ServerSetup with DefaultUsers {
       val responsePut2 = makePutRequest(requestPut, write(testPutJsonWithoutAccountNumber))
       Then("We should get 200 and updated account routings in the updateAccount response")
       responsePut2.code should equal(200)
-      responsePut2.body.extract[UpdateAccountResponseJsonV310].account_routings.sortBy(_.scheme) should be (testPutJsonWithoutAccountNumber.account_routings.sortBy(_.scheme))
+      responsePut2.body.extractAs[UpdateAccountResponseJsonV310].account_routings.sortBy(_.scheme) should be (testPutJsonWithoutAccountNumber.account_routings.sortBy(_.scheme))
 
       
       val responseGet2 = makeGetRequest(requestGet)
       And("We should get 200 and updated account routings in the getAccount response")
       responseGet2.code should equal(200)
-      responseGet2.body.extract[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.sortBy(_.scheme) should be (testPutJsonWithoutAccountNumber.account_routings.sortBy(_.scheme))
+      responseGet2.body.extractAs[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.sortBy(_.scheme) should be (testPutJsonWithoutAccountNumber.account_routings.sortBy(_.scheme))
 
 
       When("We want to update an account routing scheme (IBAN)")
@@ -160,12 +161,12 @@ class AccountTest extends V310ServerSetup with DefaultUsers {
       val responsePut3 = makePutRequest(requestPut, write(testPutJsonWithUpdatedIban))
       Then("We should get 200 and updated account routings in the updateAccount response")
       responsePut3.code should equal(200)
-      responsePut3.body.extract[UpdateAccountResponseJsonV310].account_routings.sortBy(_.scheme) should be (testPutJsonWithUpdatedIban.account_routings.sortBy(_.scheme))
+      responsePut3.body.extractAs[UpdateAccountResponseJsonV310].account_routings.sortBy(_.scheme) should be (testPutJsonWithUpdatedIban.account_routings.sortBy(_.scheme))
 
       val responseGet3 = makeGetRequest(requestGet)
       And("We should get 200 and updated account routings in the getAccount response")
       responseGet3.code should equal(200)
-      responseGet3.body.extract[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.sortBy(_.scheme) should be (testPutJsonWithUpdatedIban.account_routings.sortBy(_.scheme))
+      responseGet3.body.extractAs[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.sortBy(_.scheme) should be (testPutJsonWithUpdatedIban.account_routings.sortBy(_.scheme))
 
 
       When("We want to update an account with a routing scheme duplication")
@@ -181,7 +182,7 @@ class AccountTest extends V310ServerSetup with DefaultUsers {
       val responseGet4 = makeGetRequest(requestGet)
       And("We should get 200 and non-updated account routings on the getAccount response")
       responseGet4.code should equal(200)
-      responseGet4.body.extract[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.sortBy(_.scheme) should be (testPutJsonWithUpdatedIban.account_routings.sortBy(_.scheme))
+      responseGet4.body.extractAs[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.sortBy(_.scheme) should be (testPutJsonWithUpdatedIban.account_routings.sortBy(_.scheme))
 
 
       When("We want to add an account routing scheme (IBAN) with an already existing routing scheme (IBAN)")
@@ -194,7 +195,7 @@ class AccountTest extends V310ServerSetup with DefaultUsers {
       val responseGetOtherAccount_1 = makeGetRequest(requestGetOtherAccount)
       Then("We should get 200 on the first getAccount response to get original account routings")
       responseGetOtherAccount_1.code should equal(200)
-      val originalAccountRoutings = responseGetOtherAccount_1.body.extract[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings
+      val originalAccountRoutings = responseGetOtherAccount_1.body.extractAs[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings
 
       val responsePutOtherAccount = makePutRequest(requestPutOtherAccount, write(testPutJsonWithSameIban))
       Then("We should get 400 in the updateAccount response")
@@ -204,7 +205,7 @@ class AccountTest extends V310ServerSetup with DefaultUsers {
       val responseGetOtherAccount_2 = makeGetRequest(requestGetOtherAccount)
       And("We should get 200 and non-updated account routings on the second getAccount response")
       responseGetOtherAccount_2.code should equal(200)
-      responseGetOtherAccount_2.body.extract[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.sortBy(_.scheme) should be (originalAccountRoutings.sortBy(_.scheme))
+      responseGetOtherAccount_2.body.extractAs[code.api.v4_0_0.ModeratedCoreAccountJsonV400].account_routings.sortBy(_.scheme) should be (originalAccountRoutings.sortBy(_.scheme))
     }
   }
 

@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.api.RequestHeader
@@ -63,7 +64,7 @@ class ConsentsDisabledTest extends V510ServerSetup {
         val request = (baseRequest / "obp" / version / "my" / "consents" / "IMPLICIT").POST <@ (user1)
         val response = makePostRequest(request, body, consumerKeyHeader)
         response.code should equal(401)
-        response.body.extract[ErrorMessage].message should include(ConsentDisabled.trim)
+        response.body.extractAs[ErrorMessage].message should include(ConsentDisabled.trim)
       }
       MappedConsent.count() should equal(before)
     }
@@ -72,7 +73,7 @@ class ConsentsDisabledTest extends V510ServerSetup {
       setPropsValues("consents.allowed" -> "true")
       val request = (v5_1_0_Request / "my" / "consents" / "IMPLICIT").POST <@ (user1)
       val response = makePostRequest(request, body, consumerKeyHeader)
-      (response.body \ "message").extractOpt[String].getOrElse("") should not include "OBP-35007"
+      (response.body \ "message").extractOptAs[String].getOrElse("") should not include "OBP-35007"
     }
   }
 }

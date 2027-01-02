@@ -27,11 +27,12 @@ TESOBE (http://www.tesobe.com/)
 
 package code.meetings
 
+import code.util.Inject
+
 import java.util.Date
 
 import com.openbankproject.commons.model.{BankId, ContactDetails, Invitee, Meeting, User}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 
@@ -41,7 +42,7 @@ case class ContactMedium(
 )
 
 
-object Meetings extends SimpleInjector {
+object Meetings {
 
   val meetingProvider = new Inject(() => buildOne) {}
 

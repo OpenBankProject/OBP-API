@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG
 import com.openbankproject.commons.model.ErrorMessage
@@ -81,7 +82,7 @@ class ConfirmationOfFundsServicePIISApiTest extends BerlinGroupServerSetupV1_3 w
 
       Then("We should get a 404 ")
       response.code should equal(404)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(BankAccountNotFoundByIban)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(BankAccountNotFoundByIban)
     }
 
     Scenario("Failed Case, invalid post json", BerlinGroupV1_3, PIIS, checkAvailabilityOfFunds) {
@@ -90,7 +91,7 @@ class ConfirmationOfFundsServicePIISApiTest extends BerlinGroupServerSetupV1_3 w
 
       Then("We should get a 400 ")
       response.code should equal(400)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidJsonFormat)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidJsonFormat)
     }
     
     Scenario("Failed Case, no ReadBalancesBerlinGroup view on the account", BerlinGroupV1_3, PIIS, checkAvailabilityOfFunds) {
@@ -113,7 +114,7 @@ class ConfirmationOfFundsServicePIISApiTest extends BerlinGroupServerSetupV1_3 w
 
       Then("We should get a 403 ")
       response.code should equal(403)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(NoViewReadAccountsBerlinGroup)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(NoViewReadAccountsBerlinGroup)
     }
 
     Scenario("Failed Case, amount is not a plain decimal above zero", BerlinGroupV1_3, PIIS, checkAvailabilityOfFunds) {
@@ -140,17 +141,17 @@ class ConfirmationOfFundsServicePIISApiTest extends BerlinGroupServerSetupV1_3 w
       // a small exponent, so the test stays cheap on code that takes it
       val exponentResponse = postAmount("1E3")
       exponentResponse.code should equal(400)
-      exponentResponse.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidNumber)
+      exponentResponse.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidNumber)
 
       Then("An amount with more than 14 digits gets a 400 ")
       val longResponse = postAmount("123456789012345")
       longResponse.code should equal(400)
-      longResponse.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidNumber)
+      longResponse.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidNumber)
 
       Then("A negative amount gets a 400 ")
       val negativeResponse = postAmount("-1")
       negativeResponse.code should equal(400)
-      negativeResponse.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(NotPositiveAmount)
+      negativeResponse.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(NotPositiveAmount)
     }
 
     Scenario("Success case - Enough Funds", BerlinGroupV1_3, PIIS, checkAvailabilityOfFunds) {
@@ -176,7 +177,7 @@ class ConfirmationOfFundsServicePIISApiTest extends BerlinGroupServerSetupV1_3 w
 
       Then("We should get a 200 ")
       response.code should equal(200)
-      (response.body \ "fundsAvailable").extract[Boolean] should be (true)
+      (response.body \ "fundsAvailable").extractAs[Boolean] should be (true)
     }
 
     Scenario("Success case - Not Enough Funds", BerlinGroupV1_3, PIIS, checkAvailabilityOfFunds) {
@@ -205,7 +206,7 @@ class ConfirmationOfFundsServicePIISApiTest extends BerlinGroupServerSetupV1_3 w
 
       Then("We should get a 200 ")
       response.code should equal(200)
-      (response.body \ "fundsAvailable").extract[Boolean] should be (false)
+      (response.body \ "fundsAvailable").extractAs[Boolean] should be (false)
     }
   }
 

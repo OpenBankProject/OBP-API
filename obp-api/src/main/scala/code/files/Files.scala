@@ -26,10 +26,11 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.files
 
+import code.util.Inject
+
 import java.util.Date
 
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 /**
  * This file holds the model for Files: documents such as PDFs and photographs that belong to a space
@@ -43,7 +44,7 @@ import net.liftweb.util.SimpleInjector
  * only through a [[FileStore]]. Today that store is a Postgres table; it can be replaced by object
  * storage without changing anything above it.
  */
-object Files extends SimpleInjector {
+object Files {
   val provider = new Inject(() => buildOne) {}
   def buildOne: FilesProvider = MappedFilesProvider
 }

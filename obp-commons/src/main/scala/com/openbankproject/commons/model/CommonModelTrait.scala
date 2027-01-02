@@ -27,6 +27,10 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.model
 
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.openbankproject.commons.util.JsonCodecs
+import com.openbankproject.commons.util.JsonCodecs.given
+
 import java.util.Date
 import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
@@ -68,12 +72,20 @@ case class InboundStatusMessage(
   duration: Option[BigDecimal] = None //added from V500
 )
 
+object InboundStatusMessage {
+  given jsonCodec: JsonValueCodec[InboundStatusMessage] = JsonCodecs.derived
+}
+
 case class Status(
                    errorCode: String,
                    backendMessages: List[InboundStatusMessage]
                  ) {
   def hasError = this.errorCode != null && errorCode.trim != ""
   def hasNoError = !hasError
+}
+
+object Status {
+  given jsonCodec: JsonValueCodec[Status] = JsonCodecs.derived
 }
 
 case class InboundAdapterInfoInternal(
@@ -84,6 +96,10 @@ case class InboundAdapterInfoInternal(
   git_commit: String,
   date: String
 ) extends InboundMessageBase
+
+object InboundAdapterInfoInternal {
+  given jsonCodec: JsonValueCodec[InboundAdapterInfoInternal] = JsonCodecs.derived
+}
 
 
 trait AccountApplication {
@@ -108,6 +124,10 @@ case class SigningBasketContent(
                                 payments: Option[List[String]],
                                 consents: Option[List[String]]
                               )
+
+object SigningBasketContent {
+  given jsonCodec: JsonValueCodec[SigningBasketContent] = JsonCodecs.derived
+}
 trait SigningBasketPaymentTrait {
   def basketId: String
   def paymentId: String
@@ -123,6 +143,10 @@ case class RegulatedEntityAttributeSimple(
   name: String,
   value: String,
 )
+
+object RegulatedEntityAttributeSimple {
+  given jsonCodec: JsonValueCodec[RegulatedEntityAttributeSimple] = JsonCodecs.derived
+}
 
 
 trait RegulatedEntityTrait {
@@ -176,6 +200,10 @@ case class CustomAttribute(
   attributeType: AttributeType.Value,
   value: String
 )
+
+object CustomAttribute {
+  given jsonCodec: JsonValueCodec[CustomAttribute] = JsonCodecs.derived
+}
 
 trait AtmT {
   def atmId: AtmId
@@ -724,12 +752,26 @@ case class ConsentImplicitSCA(
   recipient: String
 ) extends ConsentImplicitSCAT
 
+object ConsentImplicitSCA {
+  given jsonCodec: JsonValueCodec[ConsentImplicitSCA] = JsonCodecs.derived
+}
+
 @deprecated("Use Lobby instead which contains detailed fields, not this string","24 July 2017")
 case class LobbyString (hours : String) extends LobbyStringT
+
+@deprecated("Use Lobby instead which contains detailed fields, not this string","24 July 2017")
+object LobbyString {
+  given jsonCodec: JsonValueCodec[LobbyString] = JsonCodecs.derived
+}
 
 
 @deprecated("Use DriveUp instead which contains detailed fields now, not this string","24 July 2017")
 case class  DriveUpString (hours : String ) extends DriveUpStringT
+
+@deprecated("Use DriveUp instead which contains detailed fields now, not this string","24 July 2017")
+object DriveUpString {
+  given jsonCodec: JsonValueCodec[DriveUpString] = JsonCodecs.derived
+}
 
 
 case class  Routing (
@@ -737,11 +779,16 @@ case class  Routing (
    address: String
 ) extends RoutingT
 
+object Routing {
+  given jsonCodec: JsonValueCodec[Routing] = JsonCodecs.derived
+}
+
 case class BranchId(value : String) {
   override def toString = value
 }
 
 object BranchId {
+  given jsonCodec: JsonValueCodec[BranchId] = JsonCodecs.derived
   def unapply(id : String) = Some(BranchId(id))
 }
 
@@ -756,11 +803,19 @@ case class Address(
                     //ISO_3166-1_alpha-2
                     countryCode : String) extends AddressT
 
+object Address {
+  given jsonCodec: JsonValueCodec[Address] = JsonCodecs.derived
+}
+
 
 case class MeetingPresent(
                            staffUserId: String,
                            customerUserId: String
                          )
+
+object MeetingPresent {
+  given jsonCodec: JsonValueCodec[MeetingPresent] = JsonCodecs.derived
+}
 
 
 case class Location(
@@ -769,6 +824,10 @@ case class Location(
                      date : Option[Date],
                      user: Option[BasicResourceUser]
                    ) extends LocationT
+
+object Location {
+  given jsonCodec: JsonValueCodec[Location] = JsonCodecs.derived
+}
 
 /*
 Basic User data
@@ -779,10 +838,18 @@ case class BasicResourceUser(
                               username: String
                             )
 
+object BasicResourceUser {
+  given jsonCodec: JsonValueCodec[BasicResourceUser] = JsonCodecs.derived
+}
+
 
 case class Meta (
                   license : License
                 ) extends MetaT
+
+object Meta {
+  given jsonCodec: JsonValueCodec[Meta] = JsonCodecs.derived
+}
 
 
 
@@ -790,6 +857,10 @@ case class License (
                      id : String,
                      name : String
                    ) extends LicenseT
+
+object License {
+  given jsonCodec: JsonValueCodec[License] = JsonCodecs.derived
+}
 
 case class Lobby(
                   monday: List[OpeningTimes],
@@ -801,10 +872,18 @@ case class Lobby(
                   sunday: List[OpeningTimes]
                 )
 
+object Lobby {
+  given jsonCodec: JsonValueCodec[Lobby] = JsonCodecs.derived
+}
+
 case class OpeningTimes(
                          openingTime: String,
                          closingTime: String
                        )
+
+object OpeningTimes {
+  given jsonCodec: JsonValueCodec[OpeningTimes] = JsonCodecs.derived
+}
 
 case class DriveUp(
                     monday: OpeningTimes,
@@ -816,11 +895,19 @@ case class DriveUp(
                     sunday: OpeningTimes
                   )
 
+object DriveUp {
+  given jsonCodec: JsonValueCodec[DriveUp] = JsonCodecs.derived
+}
+
 case class MeetingKeys (
                          sessionId: String,
                          customerToken: String,
                          staffToken: String
                        )
+
+object MeetingKeys {
+  given jsonCodec: JsonValueCodec[MeetingKeys] = JsonCodecs.derived
+}
 
 case class ContactDetails(
                            name: String,
@@ -828,15 +915,24 @@ case class ContactDetails(
                            email: String
                          )
 
+object ContactDetails {
+  given jsonCodec: JsonValueCodec[ContactDetails] = JsonCodecs.derived
+}
+
 case class Invitee(
                     contactDetails: ContactDetails,
                     status: String
                   )
+
+object Invitee {
+  given jsonCodec: JsonValueCodec[Invitee] = JsonCodecs.derived
+}
 // Good to have this as a class because when passing as argument, we get compiler error if passing the wrong type.
 
 case class ProductCode(value : String)
 
 object ProductCode {
+  given jsonCodec: JsonValueCodec[ProductCode] = JsonCodecs.derived
   def unapply(code : String) = Some(ProductCode(code))
 }
 
@@ -845,6 +941,7 @@ case class AtmId(value : String){
 }
 
 object AtmId {
+  given jsonCodec: JsonValueCodec[AtmId] = JsonCodecs.derived
   def unapply(id : String) = Some(AtmId(id))
 }
 
@@ -852,3 +949,7 @@ case class ApiRoleCommons(
   role:String,
   requires_bank_id: Boolean
 )
+
+object ApiRoleCommons {
+  given jsonCodec: JsonValueCodec[ApiRoleCommons] = JsonCodecs.derived
+}

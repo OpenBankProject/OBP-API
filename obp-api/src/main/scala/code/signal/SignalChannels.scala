@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.signal
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.cache.RedisMessaging
 import code.api.util.CustomJsonFormats
 import code.api.v6_0_0.{PostSignalMessageJsonV600, SignalChannelInfoJsonV600, SignalMessageJsonV600, SignalMessagePublishedJsonV600, SignalMessagesJsonV600}
@@ -73,7 +74,7 @@ object SignalChannels {
   }
 
   def parseMessage(raw: String): Option[SignalMessageJsonV600] =
-    Try(JsonAliases.parse(raw).extract[SignalMessageJsonV600]).toOption
+    Try(JsonAliases.parse(raw).extractAs[SignalMessageJsonV600]).toOption
 
   /** Broadcasts are visible to everyone; a private message only to its sender and recipient. */
   def isVisibleTo(msg: SignalMessageJsonV600, userId: String): Boolean =

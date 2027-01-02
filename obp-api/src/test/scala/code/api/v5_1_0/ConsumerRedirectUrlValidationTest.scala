@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Date
 
 import code.api.util.APIUtil.OAuth._
@@ -81,7 +82,7 @@ class ConsumerRedirectUrlValidationTest extends V510ServerSetup {
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
     val response = makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1), write(createConsumerRequestJson(redirectUrl)))
     response.code should equal(201)
-    (response.body \ "consumer_id").extract[String]
+    (response.body \ "consumer_id").extractAs[String]
   }
 
   Feature("Creating a Consumer with a redirect URL that breaks the rules is rejected") {

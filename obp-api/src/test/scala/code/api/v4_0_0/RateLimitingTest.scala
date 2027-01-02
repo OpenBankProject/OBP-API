@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.cache.Redis
 import code.api.util.APIUtil.OAuth._
@@ -99,7 +100,7 @@ class RateLimitingTest extends V400ServerSetup with PropsReset {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will try to set Rate Limiting per minute without a proper Role " + ApiRole.canUpdateRateLimits, ApiCallsLimit, ApiVersion400) {
      
@@ -108,7 +109,7 @@ class RateLimitingTest extends V400ServerSetup with PropsReset {
       Then("We should get a 403")
       response400.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanUpdateRateLimits)
-      response400.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanUpdateRateLimits)
+      response400.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + CanUpdateRateLimits)
     }
     Scenario("We will try to set Rate Limiting per minute with a proper Role " + ApiRole.canUpdateRateLimits, ApiCallsLimit, ApiVersion400) {
      
@@ -116,7 +117,7 @@ class RateLimitingTest extends V400ServerSetup with PropsReset {
       val response400 = setRateLimiting(user1, callLimitJsonInitial)
       Then("We should get a 200")
       response400.code should equal(200)
-      response400.body.extract[CallLimitJsonV400]
+      response400.body.extractAs[CallLimitJsonV400]
     }
     Scenario("We will set Rate Limiting per second for a Consumer", ApiCallsLimit, ApiVersion400) {
      

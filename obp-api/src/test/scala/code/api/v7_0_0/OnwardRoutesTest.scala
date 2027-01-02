@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.canUpdateOnwardRoutes
@@ -51,7 +52,7 @@ class OnwardRoutesTest extends V600ServerSetup {
   object GetEndpoint extends Tag(nameOf(Http4s700OnwardRoutes.getOnwardRoutes))
 
   private def routesUrl(bankId: String) = v7 / "banks" / bankId / "open-corridor" / "onward-routes"
-  private def message(response: code.setup.APIResponse) = response.body.extract[ErrorMessage].message
+  private def message(response: code.setup.APIResponse) = response.body.extractAs[ErrorMessage].message
 
   // A BIC unique to this test run, so routes from other runs never match it.
   private def uniqueBic(): String = "T" + APIUtil.generateUUID().replace("-", "").take(7).toUpperCase
@@ -105,7 +106,7 @@ class OnwardRoutesTest extends V600ServerSetup {
       val update = makePutRequest(routesUrl(testBankId1.value).PUT <@ user1, oneRoute(bic))
       Then("it gets the route back, confirmed now")
       update.code should equal(200)
-      val stated = update.body.extract[OnwardRoutesJsonV600].onward_routes
+      val stated = update.body.extractAs[OnwardRoutesJsonV600].onward_routes
       stated.map(_.bank_routings.map(_.address)) should equal(List(List(bic)))
       stated.head.country should equal("NG")
       stated.head.rates.map(_.rate) should equal(List("11.20"))
@@ -114,13 +115,13 @@ class OnwardRoutesTest extends V600ServerSetup {
       And("anyone can read it, without logging in")
       val read = makeGetRequest(routesUrl(testBankId1.value).GET)
       read.code should equal(200)
-      read.body.extract[OnwardRoutesJsonV600].onward_routes.map(_.full_name) should equal(List("Bank C"))
+      read.body.extractAs[OnwardRoutesJsonV600].onward_routes.map(_.full_name) should equal(List("Bank C"))
 
       And("Get Bank and Get Banks (v6.0.0) show it on the bank, and the bank it reaches is not listed as a bank")
       val bank = makeGetRequest((v6 / "banks" / testBankId1.value).GET)
       bank.code should equal(200)
-      bank.body.extract[BankJsonV600].onward_routes.flatMap(_.bank_routings.map(_.address)) should equal(List(bic))
-      val banks = makeGetRequest((v6 / "banks").GET).body.extract[BanksJsonV600].banks
+      bank.body.extractAs[BankJsonV600].onward_routes.flatMap(_.bank_routings.map(_.address)) should equal(List(bic))
+      val banks = makeGetRequest((v6 / "banks").GET).body.extractAs[BanksJsonV600].banks
       banks.find(_.bank_id == testBankId1.value).get.onward_routes.flatMap(_.bank_routings.map(_.address)) should equal(List(bic))
       banks.exists(_.bank_routings.exists(_.address == bic)) shouldBe false
       And("a bank that carries nothing on has an empty list")
@@ -129,7 +130,7 @@ class OnwardRoutesTest extends V600ServerSetup {
       When("the bank sends an empty list")
       makePutRequest(routesUrl(testBankId1.value).PUT <@ user1, """{"onward_routes": []}""").code should equal(200)
       Then("its routes are gone at once")
-      makeGetRequest(routesUrl(testBankId1.value).GET).body.extract[OnwardRoutesJsonV600].onward_routes should equal(Nil)
+      makeGetRequest(routesUrl(testBankId1.value).GET).body.extractAs[OnwardRoutesJsonV600].onward_routes should equal(Nil)
     }
 
     Scenario("Routes and rates are left out once their validity has passed", UpdateEndpoint, GetEndpoint, VersionOfApi) {
@@ -140,14 +141,14 @@ class OnwardRoutesTest extends V600ServerSetup {
       When("rates are valid for no time at all")
       setPropsValues("open_corridor.onward_route_rate_validity_seconds" -> "0")
       Then("the route is still shown, without its rate")
-      val withoutRates = makeGetRequest(routesUrl(testBankId1.value).GET).body.extract[OnwardRoutesJsonV600].onward_routes
+      val withoutRates = makeGetRequest(routesUrl(testBankId1.value).GET).body.extractAs[OnwardRoutesJsonV600].onward_routes
       withoutRates.size should equal(1)
       withoutRates.head.rates should equal(Nil)
 
       When("routes are valid for no time at all")
       setPropsValues("open_corridor.onward_route_validity_seconds" -> "0")
       Then("the route is left out")
-      makeGetRequest(routesUrl(testBankId1.value).GET).body.extract[OnwardRoutesJsonV600].onward_routes should equal(Nil)
+      makeGetRequest(routesUrl(testBankId1.value).GET).body.extractAs[OnwardRoutesJsonV600].onward_routes should equal(Nil)
 
       setPropsValues("open_corridor.onward_route_validity_seconds" -> "3600", "open_corridor.onward_route_rate_validity_seconds" -> "300")
     }

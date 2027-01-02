@@ -27,13 +27,14 @@ TESOBE (http://www.tesobe.com/)
 
 package code.connectormethod
 
+import code.util.Inject
+
 import com.openbankproject.commons.model.JsonFieldReName
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import java.net.URLDecoder
 
-object ConnectorMethodProvider extends SimpleInjector {
+object ConnectorMethodProvider {
 
   val provider = new Inject(() => buildOne) {}
 

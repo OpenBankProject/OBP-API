@@ -47,7 +47,6 @@ import net.liftweb.common._
 import net.liftweb.util.Helpers
 import net.liftweb.util.Helpers.tryo
 
-import scala.compat.Platform
 import scala.concurrent.Future
 
 /**
@@ -458,7 +457,7 @@ object DirectLogin extends MdcLoggable {
       case Full(consumer) => Some(consumer.id)
       case _ => None
     }
-    val currentTime = Platform.currentTime
+    val currentTime = System.currentTimeMillis()
     val expiration = APIUtil.getPropsAsIntValue("token_expiration_weeks", 4)
     val tokenDuration : Long = Helpers.weeks(expiration)
     val tokenSaved = Tokens.tokens.vend.createToken(TokenType.Access,

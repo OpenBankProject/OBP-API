@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.CanReadMetrics
@@ -62,7 +63,7 @@ class TopApisTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -73,7 +74,7 @@ class TopApisTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("error should be " + UserHasMissingRoles + CanReadMetrics)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanReadMetrics)
+      response.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanReadMetrics)
     }
   }
 
@@ -103,7 +104,7 @@ class TopApisTest extends V600ServerSetup {
       response.code should equal(200)
 
       And("The response should have the correct structure")
-      val topApisJson = response.body.extract[TopApisJsonV600]
+      val topApisJson = response.body.extractAs[TopApisJsonV600]
       topApisJson.top_apis should not be null
     }
   }
@@ -128,7 +129,7 @@ class TopApisTest extends V600ServerSetup {
       Then("We get successful response")
       response.code should equal(200)
 
-      val topApisJson = response.body.extract[TopApisJsonV600]
+      val topApisJson = response.body.extractAs[TopApisJsonV600]
 
       And("Each top API entry should have the required fields including operation_id")
       if (topApisJson.top_apis.nonEmpty) {
@@ -160,7 +161,7 @@ class TopApisTest extends V600ServerSetup {
       Then("We get successful response")
       response.code should equal(200)
 
-      val topApisJson = response.body.extract[TopApisJsonV600]
+      val topApisJson = response.body.extractAs[TopApisJsonV600]
       And("The result should have at most 1 entry")
       topApisJson.top_apis.size should be <= 1
     }
@@ -181,7 +182,7 @@ class TopApisTest extends V600ServerSetup {
       Then("We get successful response")
       response.code should equal(200)
 
-      val topApisJson = response.body.extract[TopApisJsonV600]
+      val topApisJson = response.body.extractAs[TopApisJsonV600]
       And("All results should be for getBanks")
       topApisJson.top_apis.foreach { topApi =>
         topApi.implemented_by_partial_function should equal("getBanks")
@@ -199,7 +200,7 @@ class TopApisTest extends V600ServerSetup {
       Then("We get successful response")
       response.code should equal(200)
 
-      val topApisJson = response.body.extract[TopApisJsonV600]
+      val topApisJson = response.body.extractAs[TopApisJsonV600]
       topApisJson.top_apis should not be null
     }
 
@@ -214,7 +215,7 @@ class TopApisTest extends V600ServerSetup {
       Then("We get successful response")
       response.code should equal(200)
 
-      val topApisJson = response.body.extract[TopApisJsonV600]
+      val topApisJson = response.body.extractAs[TopApisJsonV600]
       topApisJson.top_apis should not be null
     }
 
@@ -229,7 +230,7 @@ class TopApisTest extends V600ServerSetup {
       Then("We get successful response")
       response.code should equal(200)
 
-      val topApisJson = response.body.extract[TopApisJsonV600]
+      val topApisJson = response.body.extractAs[TopApisJsonV600]
       And("The result should be empty since no metrics exist in that date range")
       topApisJson.top_apis shouldBe empty
     }
@@ -257,7 +258,7 @@ class TopApisTest extends V600ServerSetup {
       Then("We get successful response")
       response.code should equal(200)
 
-      val topApisJson = response.body.extract[TopApisJsonV600]
+      val topApisJson = response.body.extractAs[TopApisJsonV600]
       And("Results should match the filters")
       topApisJson.top_apis.foreach { topApi =>
         topApi.implemented_by_partial_function should equal("getBanks")

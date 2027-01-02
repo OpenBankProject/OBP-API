@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import java.util.Date
 
@@ -281,7 +282,7 @@ class CardTest extends V310ServerSetup with DefaultUsers {
       Entitlement.entitlement.vend.addEntitlement(testBank.value, resourceUser1.userId, CanCreateCustomer.toString)
       val customerId = makePostRequest(
         (baseRequest / "obp" / "v5.1.0" / "banks" / testBank.value / "customers").POST <@ (user1),
-        write(SwaggerDefinitionsJSON.postCustomerJsonV310)).body.extract[CustomerJsonV310].customer_id
+        write(SwaggerDefinitionsJSON.postCustomerJsonV310)).body.extractAs[CustomerJsonV310].customer_id
       val properCardJson = createPhysicalCardJsonV310.copy(account_id = testAccountId1.value, issue_number = "123", customer_id = customerId)
       Entitlement.entitlement.vend.addEntitlement(testBank.value, resourceUser1.userId, ApiRole.canCreateCardsForBank.toString)
       val cardId = createCardViaKeptVersion(testBank.value, properCardJson)
@@ -292,22 +293,22 @@ class CardTest extends V310ServerSetup with DefaultUsers {
         makeGetRequest((v3_1_0_Request / "management" / "banks" / testBank.value / "cards").GET <@ user1 <<? params)
       val wrongCustomer = getCards(List(("customer_id", "12323")))
       wrongCustomer.code should equal(200)
-      wrongCustomer.body.extract[PhysicalCardsJsonV310].cards.size should be (0)
+      wrongCustomer.body.extractAs[PhysicalCardsJsonV310].cards.size should be (0)
       val wrongAccount = getCards(List(("account_id", "12323")))
       wrongAccount.code should equal(200)
-      wrongAccount.body.extract[PhysicalCardsJsonV310].cards.size should be (0)
+      wrongAccount.body.extractAs[PhysicalCardsJsonV310].cards.size should be (0)
       val byAccount = getCards(List(("account_id", testAccountId1.value)))
       byAccount.code should equal(200)
-      byAccount.body.extract[PhysicalCardsJsonV310].cards.map(_.card_id) should be (List(cardId))
+      byAccount.body.extractAs[PhysicalCardsJsonV310].cards.map(_.card_id) should be (List(cardId))
       val byCustomerAndAccount = getCards(List(("customer_id", customerId), ("account_id", testAccountId1.value)))
       byCustomerAndAccount.code should equal(200)
-      byCustomerAndAccount.body.extract[PhysicalCardsJsonV310].cards.map(_.card_id) should be (List(cardId))
+      byCustomerAndAccount.body.extractAs[PhysicalCardsJsonV310].cards.map(_.card_id) should be (List(cardId))
 
       Then("getCard returns the card")
       val cardRequest = v3_1_0_Request / "management" / "banks" / testBank.value / "cards" / cardId
       val responseGetCard = makeGetRequest(cardRequest.GET <@ (user1))
       responseGetCard.code should equal(200)
-      val card = responseGetCard.body.extract[PhysicalCardWithAttributesJsonV310]
+      val card = responseGetCard.body.extractAs[PhysicalCardWithAttributesJsonV310]
       card.bank_id should be (testBank.value)
       card.card_number should be (properCardJson.card_number)
       card.allows should be (properCardJson.allows)
@@ -317,11 +318,11 @@ class CardTest extends V310ServerSetup with DefaultUsers {
       Entitlement.entitlement.vend.addEntitlement(testBank.value, resourceUser1.userId, ApiRole.canUpdateCardsForBank.toString)
       val responseUpdateCard = makePutRequest(cardRequest.PUT <@ (user1), write(properCardJson.copy(name_on_card = "testName1")))
       responseUpdateCard.code should equal(200)
-      responseUpdateCard.body.extract[PhysicalCardJsonV310].name_on_card should be ("testName1")
+      responseUpdateCard.body.extractAs[PhysicalCardJsonV310].name_on_card should be ("testName1")
       val afterUpdate = makeGetRequest(cardRequest.GET <@ (user1))
       afterUpdate.code should equal(200)
-      afterUpdate.body.extract[PhysicalCardWithAttributesJsonV310].name_on_card should be ("testName1")
-      afterUpdate.body.extract[PhysicalCardWithAttributesJsonV310].card_number should be (properCardJson.card_number)
+      afterUpdate.body.extractAs[PhysicalCardWithAttributesJsonV310].name_on_card should be ("testName1")
+      afterUpdate.body.extractAs[PhysicalCardWithAttributesJsonV310].card_number should be (properCardJson.card_number)
 
       Then("deleteCard removes the card")
       Entitlement.entitlement.vend.addEntitlement(testBank.value, resourceUser1.userId, ApiRole.canDeleteCardsForBank.toString)
@@ -331,7 +332,7 @@ class CardTest extends V310ServerSetup with DefaultUsers {
       afterDelete.body.toString contains (s"$CardNotFound") should be (true)
       val cardsAfterDelete = getCards(List(("customer_id", customerId), ("account_id", testAccountId1.value)))
       cardsAfterDelete.code should equal(200)
-      cardsAfterDelete.body.extract[PhysicalCardsJsonV310].cards.size should be (0)
+      cardsAfterDelete.body.extractAs[PhysicalCardsJsonV310].cards.size should be (0)
     }
   }
 
@@ -343,7 +344,7 @@ class CardTest extends V310ServerSetup with DefaultUsers {
       val customerId = makePostRequest(
         (baseRequest / "obp" / "v5.1.0" / "banks" / testBankId1.value / "customers").POST <@ (user1),
         write(SwaggerDefinitionsJSON.postCustomerJsonV310)
-      ).body.extract[CustomerJsonV310].customer_id
+      ).body.extractAs[CustomerJsonV310].customer_id
       val cardJson = createPhysicalCardJsonV310.copy(account_id = testAccountId1.value, issue_number = "123", customer_id = customerId)
       val cardId = createCardViaKeptVersion(testBankId1.value, cardJson)
       val requestDelete = (v3_1_0_Request / "management" / "banks" / testBankId1.value / "cards" / cardId).DELETE <@ (user2)
@@ -377,7 +378,7 @@ class CardTest extends V310ServerSetup with DefaultUsers {
       val customerId = makePostRequest(
         (baseRequest / "obp" / "v5.1.0" / "banks" / testBankId1.value / "customers").POST <@ (user1),
         write(SwaggerDefinitionsJSON.postCustomerJsonV310)
-      ).body.extract[CustomerJsonV310].customer_id
+      ).body.extractAs[CustomerJsonV310].customer_id
       val pinReset = SwaggerDefinitionsJSON.pinResetJSON
       val firstJson = createPhysicalCardJsonV310.copy(account_id = testAccountId1.value, issue_number = "123",
         customer_id = customerId, pin_reset = List(pinReset.copy(reason_requested = "FORGOT")))
@@ -391,7 +392,7 @@ class CardTest extends V310ServerSetup with DefaultUsers {
       Then("each card keeps its own PIN reset")
       def pinResetReasons(cardId: String) =
         makeGetRequest((v3_1_0_Request / "management" / "banks" / testBankId1.value / "cards" / cardId).GET <@ (user1))
-          .body.extract[PhysicalCardWithAttributesJsonV310].pin_reset.map(_.reason_requested)
+          .body.extractAs[PhysicalCardWithAttributesJsonV310].pin_reset.map(_.reason_requested)
       pinResetReasons(firstCardId) should be (List("FORGOT"))
       pinResetReasons(secondCardId) should be (List("GOOD_SECURITY_PRACTICE"))
     }

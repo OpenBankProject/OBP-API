@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -72,7 +73,7 @@ class CascadeDeleteAtomicityTest extends V400ServerSetup {
       .copy(user_id = resourceUser1.userId, balance = AmountOfMoneyJsonV121("EUR", "0"))
     val response = makePostRequest((v4_0_0_Request / "banks" / bankId / "accounts").POST <@ (user1), write(addAccountJson))
     response.code should equal(201)
-    val accountId = response.body.extract[CreateAccountResponseJsonV310].account_id
+    val accountId = response.body.extractAs[CreateAccountResponseJsonV310].account_id
     grantUserAccessToViewViaEndpoint(bankId, accountId, resourceUser2.userId, user1,
       PostViewJsonV400(view_id = Constant.SYSTEM_OWNER_VIEW_ID, is_system = true))
     accountId
@@ -110,7 +111,7 @@ class CascadeDeleteAtomicityTest extends V400ServerSetup {
       }
 
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should include(extractErrorMessageCode(CouldNotDeleteCascade))
+      response.body.extractAs[ErrorMessage].message should include(extractErrorMessageCode(CouldNotDeleteCascade))
       accountExists(bankId, accountId) should equal(true)
       accessRows(bankId, accountId) should equal(accessBefore)
     }

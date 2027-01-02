@@ -94,7 +94,7 @@ object Http4sDynamicEntity extends MdcLoggable {
 
   // ----- helpers ported from APIMethodsDynamicEntity -----
 
-  private def unboxResult[T: Manifest](box: Box[T], entityName: String): T = {
+  private def unboxResult[T](box: Box[T], entityName: String): T = {
     if (box.isInstanceOf[Failure]) {
       val failure = box.asInstanceOf[Failure]
       // change the internal db column name 'dynamicdataid' to entity's id name

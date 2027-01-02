@@ -107,7 +107,7 @@ object JSONFactory1_3_0 {
         case CardReplacementReason.STOLEN => CardReplacementReason.STOLEN.toString
         case CardReplacementReason.RENEW => CardReplacementReason.RENEW.toString
         case CardReplacementReason.FIRST => CardReplacementReason.FIRST.toString
-        case _ => ""
+        case null => "" // not set in the database
       }
     )
   }

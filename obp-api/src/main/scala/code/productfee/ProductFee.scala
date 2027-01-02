@@ -27,18 +27,19 @@ TESOBE (http://www.tesobe.com/)
 
 package code.productfee
 
+import code.util.Inject
+
 /* For ProductFee */
 
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.{BankId, ProductCode, ProductFeeTrait}
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
 import scala.concurrent.Future
 import scala.math.BigDecimal
 
-object ProductFeeX extends SimpleInjector {
+object ProductFeeX {
 
   val productFeeProvider = new Inject(() => buildOne) {}
 

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanReadMetrics
@@ -64,7 +65,7 @@ class TopUsersTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -75,7 +76,7 @@ class TopUsersTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("error should be " + UserHasMissingRoles + CanReadMetrics)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be(UserHasMissingRoles + CanReadMetrics)
+      response.body.extractAs[ErrorMessage].message should be(UserHasMissingRoles + CanReadMetrics)
     }
   }
 
@@ -100,7 +101,7 @@ class TopUsersTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("We get both users ranked by count")
       response.code should equal(200)
-      val topUsers = response.body.extract[TopUsersJsonV700].top_users
+      val topUsers = response.body.extractAs[TopUsersJsonV700].top_users
       topUsers.length shouldBe 2
       topUsers.head.count shouldBe 5
       topUsers.head.user_id shouldBe resourceUser1.userId
@@ -115,7 +116,7 @@ class TopUsersTest extends V600ServerSetup {
       val response2 = makeGetRequest(request2)
       Then("Only the busiest user is returned")
       response2.code should equal(200)
-      val topUsers2 = response2.body.extract[TopUsersJsonV700].top_users
+      val topUsers2 = response2.body.extractAs[TopUsersJsonV700].top_users
       topUsers2.length shouldBe 1
       topUsers2.head.user_id shouldBe resourceUser1.userId
     }

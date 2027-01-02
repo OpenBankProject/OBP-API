@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.util.APIUtil.OAuth._
@@ -67,7 +68,7 @@ class MethodRoutingTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Update a MethodRouting v3.1.0 - Unauthorized access") {
@@ -78,7 +79,7 @@ class MethodRoutingTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Get MethodRoutings v3.1.0 - Unauthorized access") {
@@ -89,7 +90,7 @@ class MethodRoutingTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Delete the MethodRouting specified by METHOD_ROUTING_ID v3.1.0 - Unauthorized access") {
@@ -100,7 +101,7 @@ class MethodRoutingTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -113,7 +114,7 @@ class MethodRoutingTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateMethodRouting)
-      response310.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanCreateMethodRouting)
+      response310.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + CanCreateMethodRouting)
     }
 
     Scenario("We will call the endpoint with the proper Role " + canCreateMethodRouting , ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
@@ -123,7 +124,7 @@ class MethodRoutingTest extends V310ServerSetup {
       val response310 = makePostRequest(request310, write(rightEntity))
       Then("We should get a 201")
       response310.code should equal(201)
-      val customerJson = response310.body.extract[MethodRoutingCommons]
+      val customerJson = response310.body.extractAs[MethodRoutingCommons]
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanUpdateMethodRouting.toString)
       When("We make a request v3.1.0 with the Role " + canUpdateMethodRouting)
@@ -134,7 +135,7 @@ class MethodRoutingTest extends V310ServerSetup {
         val response310 = makePutRequest(request310, write(customerJson.copy(connectorName = "mapped")))
         Then("We should get a 200")
         response310.code should equal(200)
-        val methodRoutingsJson = response310.body.extract[MethodRoutingCommons]
+        val methodRoutingsJson = response310.body.extractAs[MethodRoutingCommons]
         methodRoutingsJson.connectorName should be ("mapped")
       }
 
@@ -144,7 +145,7 @@ class MethodRoutingTest extends V310ServerSetup {
         val response310 = makePutRequest(request310, write(customerJson.copy(connectorName = "mapped")))
         Then("We should get a 400")
         response310.code should equal(400)
-        response310.body.extract[ErrorMessage].message should startWith (MethodRoutingNotFoundByMethodRoutingId)
+        response310.body.extractAs[ErrorMessage].message should startWith (MethodRoutingNotFoundByMethodRoutingId)
       }
 
       {
@@ -153,7 +154,7 @@ class MethodRoutingTest extends V310ServerSetup {
         val response310 = makePutRequest(request310, write(wrongEntity))
         Then("We should get a 400")
         response310.code should equal(400)
-        response310.body.extract[ErrorMessage].message should startWith (InvalidBankIdRegex)
+        response310.body.extractAs[ErrorMessage].message should startWith (InvalidBankIdRegex)
       }
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetMethodRoutings.toString)

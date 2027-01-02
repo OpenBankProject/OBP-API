@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import com.openbankproject.commons.model.ErrorMessage
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -59,7 +60,7 @@ class MySpaceTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     Scenario("We will call the endpoint return empty List", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
@@ -67,7 +68,7 @@ class MySpaceTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 200")
       response400.code should equal(200)
-      response400.body.extract[MySpaces].bank_ids.length should be (0)
+      response400.body.extractAs[MySpaces].bank_ids.length should be (0)
     }
     Scenario("We will call the endpoint return proper List", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
@@ -76,7 +77,7 @@ class MySpaceTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 200")
       response400.code should equal(200)
-      response400.body.extract[MySpaces].bank_ids.length should be (1)
+      response400.body.extractAs[MySpaces].bank_ids.length should be (1)
     }
   }
 

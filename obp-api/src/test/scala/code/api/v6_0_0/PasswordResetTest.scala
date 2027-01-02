@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import java.util.UUID
 import code.api.util.ExampleValue
@@ -105,7 +106,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       Then("We should get a 401")
       response600.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response600.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response600.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -117,7 +118,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       Then("We should get a 403")
       response600.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateResetPasswordUrl)
-      response600.body.extract[ErrorMessage].message should equal((UserHasMissingRoles + CanCreateResetPasswordUrl))
+      response600.body.extractAs[ErrorMessage].message should equal((UserHasMissingRoles + CanCreateResetPasswordUrl))
     }
 
     Scenario("We will call the endpoint with the proper Role " + canCreateResetPasswordUrl, ApiEndpoint1, VersionOfApi) {
@@ -169,7 +170,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
         withClue(s"Response body: ${response600.body} ") {
           response600.code should equal(500)
         }
-        response600.body.extract[ErrorMessage].message should include("Failed to send password reset email")
+        response600.body.extractAs[ErrorMessage].message should include("Failed to send password reset email")
       }
       // beforeEach restores mail.test.mode=true for the remaining scenarios
     }
@@ -190,7 +191,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       Then("We should get a 400")
       response600.code should equal(400)
       And("error should indicate user validation issue")
-      response600.body.extract[ErrorMessage].message should include("not validated")
+      response600.body.extractAs[ErrorMessage].message should include("not validated")
       // Clean up
       authUser.delete_!
     }
@@ -212,7 +213,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       Then("We should get a 400")
       response600.code should equal(400)
       And("error should indicate email mismatch")
-      response600.body.extract[ErrorMessage].message should include("email mismatch")
+      response600.body.extractAs[ErrorMessage].message should include("email mismatch")
       // Clean up
       authUser.delete_!
     }
@@ -226,7 +227,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       Then("We should get a 400")
       response600.code should equal(400)
       And("error should indicate user not found")
-      response600.body.extract[ErrorMessage].message should include("User not found")
+      response600.body.extractAs[ErrorMessage].message should include("User not found")
     }
   }
 
@@ -249,7 +250,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       Then("We should get a 201")
       response600.code should equal(201)
       And("The response should contain a generic message")
-      val message = (response600.body \ "message").extract[String]
+      val message = (response600.body \ "message").extractAs[String]
       message should include("If the account exists")
       // Clean up
       authUser.delete_!
@@ -263,7 +264,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       Then("We should get a 201 to prevent user enumeration")
       response600.code should equal(201)
       And("The response should contain the same generic message")
-      val message = (response600.body \ "message").extract[String]
+      val message = (response600.body \ "message").extractAs[String]
       message should include("If the account exists")
     }
 
@@ -280,7 +281,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       val response600 = makePostRequest(request600, write(anonJson))
       Then("We should get a 201 to prevent user enumeration")
       response600.code should equal(201)
-      val message = (response600.body \ "message").extract[String]
+      val message = (response600.body \ "message").extractAs[String]
       message should include("If the account exists")
       // Clean up
       authUser.delete_!
@@ -319,13 +320,13 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       Then("We should get a 201")
       response600.code should equal(201)
       And("The response should confirm the reset")
-      val message = (response600.body \ "message").extract[String]
+      val message = (response600.body \ "message").extractAs[String]
       message should include("Password has been reset successfully")
 
       And("The token should be invalidated (using the same token again should fail)")
       val response600Again = makePostRequest(request600, write(completeJson))
       response600Again.code should equal(400)
-      response600Again.body.extract[ErrorMessage].message should equal(PasswordResetLinkUsedOrReplaced)
+      response600Again.body.extractAs[ErrorMessage].message should equal(PasswordResetLinkUsedOrReplaced)
 
       // Clean up
       AuthUser.findByUsername(testUsername).map(_.delete_!)
@@ -348,7 +349,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       val response600 = makePostRequest(request600, write(completeJson))
       Then("We should get a 400 saying the link has expired")
       response600.code should equal(400)
-      response600.body.extract[ErrorMessage].message should equal(PasswordResetLinkExpired)
+      response600.body.extractAs[ErrorMessage].message should equal(PasswordResetLinkExpired)
 
       // Clean up
       AuthUser.findByUsername(testUsername).map(_.delete_!)
@@ -371,7 +372,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       val response600 = makePostRequest(request600, write(completeJson))
       Then("We should get a 400 saying the link was used or replaced, with no internal details")
       response600.code should equal(400)
-      response600.body.extract[ErrorMessage].message should equal(PasswordResetLinkUsedOrReplaced)
+      response600.body.extractAs[ErrorMessage].message should equal(PasswordResetLinkUsedOrReplaced)
 
       // Clean up
       AuthUser.findByUsername(testUsername).map(_.delete_!)
@@ -384,7 +385,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       val response600 = makePostRequest(request600, write(completeJson))
       Then("We should get a 400 saying the link is not valid")
       response600.code should equal(400)
-      response600.body.extract[ErrorMessage].message should equal(PasswordResetLinkNotValid)
+      response600.body.extractAs[ErrorMessage].message should equal(PasswordResetLinkNotValid)
     }
 
     Scenario("Fail to reset password with empty token", ApiEndpoint3, VersionOfApi) {
@@ -414,7 +415,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       Then("We should get a 400")
       response600.code should equal(400)
       And("The error should indicate invalid password format")
-      response600.body.extract[ErrorMessage].message should include(InvalidStrongPasswordFormat)
+      response600.body.extractAs[ErrorMessage].message should include(InvalidStrongPasswordFormat)
 
       // Clean up
       AuthUser.findByUsername(testUsername).map(_.delete_!)
@@ -474,7 +475,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       val completeResponse = makePostRequest(completeRequest, write(completeJson))
       Then("We should get a 201")
       completeResponse.code should equal(201)
-      val message = (completeResponse.body \ "message").extract[String]
+      val message = (completeResponse.body \ "message").extractAs[String]
       message should include("Password has been reset successfully")
 
       And("Using the same token again should fail")

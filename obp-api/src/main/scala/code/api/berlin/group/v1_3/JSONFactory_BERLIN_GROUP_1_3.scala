@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant.bgRemoveSignOfAmounts
 import code.api.berlin.group.ConstantsBG
@@ -770,7 +771,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
 
   def createGetConsentResponseJson(createdConsent: ConsentTrait) : GetConsentResponseJson = {
     val jsonWebTokenAsJValue: Box[ConsentJWT] = JwtUtil.getSignedPayloadAsJson(createdConsent.jsonWebToken)
-      .map(parse(_).extract[ConsentJWT])
+      .map(parse(_).extractAs[ConsentJWT])
     val access: ConsentAccessJson = jsonWebTokenAsJValue
       .flatMap(_.access).getOrElse(ConsentAccessJson())
     GetConsentResponseJson(
@@ -969,7 +970,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
   }
 
   def checkTransactionAuthorisation(JsonPost: JValue) = tryo {
-    JsonPost.extract[TransactionAuthorisation]
+    JsonPost.extractAs[TransactionAuthorisation]
   }.isDefined
 
   /**
@@ -994,14 +995,14 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     JsonPost == JNothing || JsonPost == JObject(Nil) || checkTransactionAuthorisation(JsonPost)
 
   def checkUpdatePsuAuthentication(JsonPost: JValue) = tryo {
-    JsonPost.extract[UpdatePsuAuthentication]
+    JsonPost.extractAs[UpdatePsuAuthentication]
   }.isDefined
 
   def checkSelectPsuAuthenticationMethod(JsonPost: JValue) = tryo {
-    JsonPost.extract[SelectPsuAuthenticationMethod]
+    JsonPost.extractAs[SelectPsuAuthenticationMethod]
   }.isDefined
 
   def checkAuthorisationConfirmation(JsonPost: JValue) = tryo {
-    JsonPost.extract[AuthorisationConfirmation]
+    JsonPost.extractAs[AuthorisationConfirmation]
   }.isDefined
 }

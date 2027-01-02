@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.CanGetCurrentConsumer
@@ -55,7 +56,7 @@ class ConsumerTest extends V600ServerSetup {
       val response600 = makeGetRequest(request600)
       Then("We should get a 401")
       response600.code should equal(401)
-      response600.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response600.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -67,7 +68,7 @@ class ConsumerTest extends V600ServerSetup {
       Then("We should get a 403")
       response600.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetCurrentConsumer)
-      response600.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCurrentConsumer)
+      response600.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCurrentConsumer)
     }
 
     Scenario("We will call the endpoint with proper Role", ApiEndpoint1, VersionOfApi) {
@@ -78,7 +79,7 @@ class ConsumerTest extends V600ServerSetup {
       Then("We should get a 200")
       response600.code should equal(200)
       And("we should get the correct response format")
-      val consumerJson = response600.body.extract[CurrentConsumerJsonV600]
+      val consumerJson = response600.body.extractAs[CurrentConsumerJsonV600]
       consumerJson.consumer_id should not be empty
     }
   }
@@ -92,7 +93,7 @@ class ConsumerTest extends V600ServerSetup {
       Then("We should get a 200")
       response600.code should equal(200)
       And("The response should have the correct structure")
-      val consumerJson = response600.body.extract[CurrentConsumerJsonV600]
+      val consumerJson = response600.body.extractAs[CurrentConsumerJsonV600]
       consumerJson.consumer_id should not be empty
       consumerJson.consumer_id should not be null
       consumerJson.consumer_id shouldBe a[String]

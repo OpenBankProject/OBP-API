@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -86,7 +87,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      val moderatedCoreAccountJsonV400 = response.body.extract[ModeratedCoreAccountJsonV400]
+      val moderatedCoreAccountJsonV400 = response.body.extractAs[ModeratedCoreAccountJsonV400]
       moderatedCoreAccountJsonV400.views_basic.length >= 1 should be (true)
 
     }
@@ -105,7 +106,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      val moderatedAccountJSON400 = response.body.extract[ModeratedAccountJSON400]
+      val moderatedAccountJSON400 = response.body.extractAs[ModeratedAccountJSON400]
       moderatedAccountJSON400.account_attributes.length == 0 should be (true)
       moderatedAccountJSON400.views_available.length >= 1 should be (true)
     }
@@ -131,14 +132,14 @@ class AccountTest extends V400ServerSetup {
         (v4_0_0_Request / "banks" / bankId / "accounts" / bankAccount.id / Constant.SYSTEM_OWNER_VIEW_ID / "account").GET <@ (user1))
       Then("The tag is there")
       ownerResponse.code should equal(200)
-      ownerResponse.body.extract[ModeratedAccountJSON400].tags.map(_.value) should contain(tagText)
+      ownerResponse.body.extractAs[ModeratedAccountJSON400].tags.map(_.value) should contain(tagText)
 
       When("Another user asks through the custom view")
       val response = makeGetRequest(
         (v4_0_0_Request / "banks" / bankId / "accounts" / bankAccount.id / noTagsView.id / "account").GET <@ (user2))
       Then("We get a 200 with no tags")
       response.code should equal(200)
-      response.body.extract[ModeratedAccountJSON400].tags shouldBe empty
+      response.body.extractAs[ModeratedAccountJSON400].tags shouldBe empty
     }
   }
 
@@ -150,7 +151,7 @@ class AccountTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint3 - Authorized access") {
@@ -167,7 +168,7 @@ class AccountTest extends V400ServerSetup {
       Then("We should get a 201")
       response400.code should equal(201)
    
-      val account = response400.body.extract[CreateAccountResponseJsonV310]
+      val account = response400.body.extractAs[CreateAccountResponseJsonV310]
       account.account_id should not be empty
       account.product_code should be (addAccountJson.product_code)
       account.`label` should be (addAccountJson.`label`)
@@ -184,7 +185,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 and check the response body")
       response.code should equal(200)
-      val moderatedCoreAccountJsonV400 = response.body.extract[ModeratedCoreAccountJsonV400]
+      val moderatedCoreAccountJsonV400 = response.body.extractAs[ModeratedCoreAccountJsonV400]
       moderatedCoreAccountJsonV400.views_basic.length >= 1 should be (true)
 
 
@@ -202,7 +203,7 @@ class AccountTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(testBankId.value, resourceUser1.userId, ApiRole.canCreateAccount.toString)
       val responseWithOtherUser = makePostRequest(requestWithNewAccountId, write(addAccountJsonOtherUser))
 
-      val account2 = responseWithOtherUser.body.extract[CreateAccountResponseJsonV310]
+      val account2 = responseWithOtherUser.body.extractAs[CreateAccountResponseJsonV310]
       account2.account_id should not be empty
       account2.product_code should be (addAccountJsonOtherUser.product_code)
       account2.`label` should be (addAccountJsonOtherUser.`label`)
@@ -222,7 +223,7 @@ class AccountTest extends V400ServerSetup {
       Then("We should get a 201")
       response400_1.code should equal(201)
 
-      val account = response400_1.body.extract[CreateAccountResponseJsonV310]
+      val account = response400_1.body.extractAs[CreateAccountResponseJsonV310]
       account.account_id should not be empty
       account.product_code should be (addAccountJson.product_code)
       account.`label` should be (addAccountJson.`label`)
@@ -263,7 +264,7 @@ class AccountTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(selfServiceJson.copy(account_routings = List(iban))))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should equal(AccountRoutingGivenByBank)
+      response400.body.extractAs[ErrorMessage].message should equal(AccountRoutingGivenByBank)
 
       When("We give no routing")
       val responseNoRouting = makePostRequest(request400, write(selfServiceJson.copy(account_routings = Nil)))
@@ -338,7 +339,7 @@ class AccountTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -366,7 +367,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 and check the response body")
       responseNoBank.code should equal(200)
-      val account1 = responseNoBank.body.extract[ModeratedAccountJSON400]
+      val account1 = responseNoBank.body.extractAs[ModeratedAccountJSON400]
       account1.account_routings.find(_.scheme == getAccountByRoutingWithNoBankJson.account_routing.scheme)
         .map(_.address) shouldBe Some(getAccountByRoutingWithNoBankJson.account_routing.address)
 
@@ -379,7 +380,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 and check the response body")
       responseWithBank.code should equal(200)
-      val account2 = responseWithBank.body.extract[ModeratedAccountJSON400]
+      val account2 = responseWithBank.body.extractAs[ModeratedAccountJSON400]
       account2.account_routings.find(_.scheme == getAccountByRoutingWithNoBankJson.account_routing.scheme)
         .map(_.address) shouldBe Some(getAccountByRoutingWithNoBankJson.account_routing.address)
 
@@ -392,7 +393,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 404 with an error message")
       responseIncorrectBank.code should equal(404)
-      responseIncorrectBank.body.extract[ErrorMessage].message contains BankAccountNotFoundByAccountRouting should be (true)
+      responseIncorrectBank.body.extractAs[ErrorMessage].message contains BankAccountNotFoundByAccountRouting should be (true)
 
 
       When("We make a request to get the account with an non-existing account routing")
@@ -403,7 +404,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 404 with an error message")
       responseIncorrectBank.code should equal(404)
-      responseIncorrectBank.body.extract[ErrorMessage].message contains BankAccountNotFoundByAccountRouting should be (true)
+      responseIncorrectBank.body.extractAs[ErrorMessage].message contains BankAccountNotFoundByAccountRouting should be (true)
 
     }
   }
@@ -417,7 +418,7 @@ class AccountTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -447,7 +448,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 and check the response body")
       responseNoBank.code should equal(200)
-      val accounts = responseNoBank.body.extract[ModeratedAccountsJSON400]
+      val accounts = responseNoBank.body.extractAs[ModeratedAccountsJSON400]
       accounts.accounts.length should be (1)
       accounts.accounts.head.account_routings.find(_.scheme == "AccountNumber").map(_.address)
         .map(accountRoutingAddressRegex.findFirstIn(_).isDefined) should be(Some(true))
@@ -460,7 +461,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 and check the response body")
       responseWithBank.code should equal(200)
-      val accounts2 = responseWithBank.body.extract[ModeratedAccountsJSON400]
+      val accounts2 = responseWithBank.body.extractAs[ModeratedAccountsJSON400]
       accounts2.accounts.head.account_routings.find(_.scheme == "AccountNumber").map(_.address)
         .map(accountRoutingAddressRegex.findFirstIn(_).isDefined) should be(Some(true))
 
@@ -473,7 +474,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 with an empty response")
       responseIncorrectBank.code should equal(200)
-      responseIncorrectBank.body.extract[ModeratedAccountsJSON400].accounts should be(List.empty)
+      responseIncorrectBank.body.extractAs[ModeratedAccountsJSON400].accounts should be(List.empty)
 
 
       When("We make a request to get the account with an non-matching routing address regex")
@@ -484,7 +485,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 with an empty response")
       responseIncorrectBank.code should equal(200)
-      responseIncorrectBank.body.extract[ModeratedAccountsJSON400].accounts should be(List.empty)
+      responseIncorrectBank.body.extractAs[ModeratedAccountsJSON400].accounts should be(List.empty)
 
     }
 
@@ -506,7 +507,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 with no accounts, and nothing about user1's account")
       response.code should equal(200)
-      response.body.extract[ModeratedAccountsJSON400].accounts should be(List.empty)
+      response.body.extractAs[ModeratedAccountsJSON400].accounts should be(List.empty)
       response.body.toString.contains(createdAccount.account_id) should be(false)
 
       When("user1, who owns the account, makes the same query")
@@ -515,7 +516,7 @@ class AccountTest extends V400ServerSetup {
 
       Then("We should get a 200 with that account")
       responseOwner.code should equal(200)
-      responseOwner.body.extract[ModeratedAccountsJSON400].accounts.map(_.id) should be(List(createdAccount.account_id))
+      responseOwner.body.extractAs[ModeratedAccountsJSON400].accounts.map(_.id) should be(List(createdAccount.account_id))
     }
 
     Scenario("An invalid, too long or too slow pattern gets 400", ApiEndpoint6, VersionOfApi) {
@@ -534,7 +535,7 @@ class AccountTest extends V400ServerSetup {
         val response = query(address)
         Then("We should get a 400")
         response.code should equal(400)
-        response.body.extract[ErrorMessage].message should include(InvalidAccountRoutingAddressRegex)
+        response.body.extractAs[ErrorMessage].message should include(InvalidAccountRoutingAddressRegex)
       }
     }
   }
@@ -571,7 +572,7 @@ class AccountTest extends V400ServerSetup {
       val requestGet = (v4_0_0_Request / "customers" / customerId / "accounts-minimal").GET <@ (user1)
       val badResponseGet = makeGetRequest(requestGet)
       badResponseGet.code should equal(403)
-      val errorMessage = badResponseGet.body.extract[ErrorMessage].message
+      val errorMessage = badResponseGet.body.extractAs[ErrorMessage].message
       errorMessage contains UserHasMissingRoles should be (true)
       errorMessage contains CanGetAccountsMinimalForCustomerAtAnyBank.toString() should be (true)
 
@@ -579,7 +580,7 @@ class AccountTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAccountsMinimalForCustomerAtAnyBank.toString())
       val goodResponseGet = makeGetRequest(requestGet)
       goodResponseGet.code should equal(200)
-      goodResponseGet.body.extract[AccountsMinimalJson400]
+      goodResponseGet.body.extractAs[AccountsMinimalJson400]
       
     }
   }

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.Constant.SYSTEM_OWNER_VIEW_ID
 import code.api.attributedefinition.AttributeDefinitionDI
@@ -63,7 +64,7 @@ class TransactionsForBankAccountTest extends V600ServerSetup {
       Given("a transaction on the account")
       val before = makeGetRequest(request)
       before.code should equal(200)
-      val transactionId = before.body.extract[TransactionsJsonV600].transactions.head.transaction_id
+      val transactionId = before.body.extractAs[TransactionsJsonV600].transactions.head.transaction_id
 
       And("two attributes on it, one defined as seen on another view, one on the owner view")
       val hiddenName = "HIDDEN_" + APIUtil.generateUUID().take(8)
@@ -82,7 +83,7 @@ class TransactionsForBankAccountTest extends V600ServerSetup {
 
       Then("we get a 200 with only the attribute defined for the owner view")
       response.code should equal(200)
-      val transaction = response.body.extract[TransactionsJsonV600].transactions.find(_.transaction_id == transactionId)
+      val transaction = response.body.extractAs[TransactionsJsonV600].transactions.find(_.transaction_id == transactionId)
       transaction.isDefined should equal(true)
       val attributeNames = transaction.get.transaction_attributes.map(_.name)
       attributeNames should contain (shownName)

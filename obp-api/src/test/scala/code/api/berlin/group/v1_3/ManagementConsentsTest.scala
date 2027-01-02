@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanGetConsentsAtAnyBank, CanGetConsentsAtOneBank, CanRevokeConsentAtBank}
 import code.api.util.ErrorMessages._
@@ -58,7 +59,7 @@ class ManagementConsentsTest extends BerlinGroupConsentFixtures {
     (consent, consentViewsOf(consent.consentId).head.bank_id)
   }
 
-  private def messageOf(response: APIResponse): String = (response.body \ "message").extract[String]
+  private def messageOf(response: APIResponse): String = (response.body \ "message").extractAs[String]
 
   /** Every string value anywhere in the response. */
   private def stringsOf(response: APIResponse): List[String] =
@@ -92,8 +93,8 @@ class ManagementConsentsTest extends BerlinGroupConsentFixtures {
       val response = makeGetRequest((v7 / "management" / "banks" / bankId / "consents" / consent.consentReferenceId).GET <@ (user1))
 
       response.code should equal(200)
-      (response.body \ "consent_reference_id").extract[String] should equal(consent.consentReferenceId)
-      (response.body \ "views").children.map(v => (v \ "bank_id").extract[String]) should contain(bankId)
+      (response.body \ "consent_reference_id").extractAs[String] should equal(consent.consentReferenceId)
+      (response.body \ "views").children.map(v => (v \ "bank_id").extractAs[String]) should contain(bankId)
       val stored = Consents.consentProvider.vend.getConsentByConsentId(consent.consentId).openOrThrowException("consent")
       neitherIdNorJwtIn(response, consent.consentId, stored.jsonWebToken)
     }
@@ -127,7 +128,7 @@ class ManagementConsentsTest extends BerlinGroupConsentFixtures {
       val response = makeDeleteRequest(path <@ (user1))
 
       response.code should equal(200)
-      (response.body \ "status").extract[String] should equal(ConsentStatus.REVOKED.toString)
+      (response.body \ "status").extractAs[String] should equal(ConsentStatus.REVOKED.toString)
       val stored = Consents.consentProvider.vend.getConsentByConsentId(consent.consentId).openOrThrowException("consent")
       stored.status should equal(ConsentStatus.REVOKED.toString)
       neitherIdNorJwtIn(response, consent.consentId, stored.jsonWebToken)
@@ -147,7 +148,7 @@ class ManagementConsentsTest extends BerlinGroupConsentFixtures {
       val response = makeGetRequest((v7 / "management" / "consents").GET <@ (user1) <<? List("limit" -> "500"))
 
       response.code should equal(200)
-      (response.body \ "consents").children.map(c => (c \ "consent_reference_id").extract[String]) should contain(consent.consentReferenceId)
+      (response.body \ "consents").children.map(c => (c \ "consent_reference_id").extractAs[String]) should contain(consent.consentReferenceId)
       val stored = Consents.consentProvider.vend.getConsentByConsentId(consent.consentId).openOrThrowException("consent")
       neitherIdNorJwtIn(response, consent.consentId, stored.jsonWebToken)
     }

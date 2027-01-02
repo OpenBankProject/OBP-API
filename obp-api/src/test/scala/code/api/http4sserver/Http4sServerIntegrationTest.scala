@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.http4sserver
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.Http4sTestServer
 import code.api.util.APIUtil
@@ -125,11 +126,11 @@ class Http4sServerIntegrationTest extends ServerSetup with DefaultUsers with Ser
 
       And("It should carry the commit the running classes were built from")
       val json = parse(body)
-      (json \ "git_commit").extract[String] should equal(APIUtil.gitCommit)
+      (json \ "git_commit").extractAs[String] should equal(APIUtil.gitCommit)
 
       And("It should also name the branch, the dirty flag and the build time")
-      (json \ "git_branch").extract[String] should not be empty
-      (json \ "git_build_time").extract[String] should not be empty
+      (json \ "git_branch").extractAs[String] should not be empty
+      (json \ "git_build_time").extractAs[String] should not be empty
       List(JBool(true), JBool(false)) should contain(json \ "git_dirty")
     }
 
@@ -178,7 +179,7 @@ class Http4sServerIntegrationTest extends ServerSetup with DefaultUsers with Ser
 
       And("Response should contain version info")
       val json = parse(body)
-      (json \ "version").extract[String] should equal("v7.0.0")
+      (json \ "version").extractAs[String] should equal("v7.0.0")
       (json \ "git_commit") should not equal JObject(Nil)
     }
 
@@ -264,7 +265,7 @@ class Http4sServerIntegrationTest extends ServerSetup with DefaultUsers with Ser
 
       And("Response should contain bank info")
       val json = parse(body)
-      (json \ "id").extract[String] should equal(s"testBank0")
+      (json \ "id").extractAs[String] should equal(s"testBank0")
     }
 
     Scenario("GET /obp/v5.0.0/banks/BANK_ID/products returns products", Http4sServerIntegrationTag) {
@@ -286,7 +287,7 @@ class Http4sServerIntegrationTest extends ServerSetup with DefaultUsers with Ser
       val products = (productsJson \ "products").children
 
       if (products.nonEmpty) {
-        val productCode = (products.head \ "code").extract[String]
+        val productCode = (products.head \ "code").extractAs[String]
         val (status, body) = makeHttp4sGetRequest(s"/obp/v5.0.0/banks/testBank0/products/$productCode")
 
         Then("We should get a 200 response")
@@ -294,7 +295,7 @@ class Http4sServerIntegrationTest extends ServerSetup with DefaultUsers with Ser
 
         And("Response should contain product info")
         val json = parse(body)
-        (json \ "code").extract[String] should equal(productCode)
+        (json \ "code").extractAs[String] should equal(productCode)
       } else {
         pending
       }
@@ -320,7 +321,7 @@ class Http4sServerIntegrationTest extends ServerSetup with DefaultUsers with Ser
       status should equal(200)
 
       And("That product should list its tags")
-      val listed = (parse(body) \ "products").children.find(p => (p \ "product_code").extract[String] == productCode)
+      val listed = (parse(body) \ "products").children.find(p => (p \ "product_code").extractAs[String] == productCode)
       listed.map(p => (p \ "tags").extract[List[String]]) should equal(Some(List("green", "savings")))
     }
 

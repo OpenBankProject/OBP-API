@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
  */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.ApiRole._
@@ -94,7 +95,7 @@ class ConnectorMethodTest extends V400ServerSetup {
       Then("We should get a 201")
       response.code should equal(201)
 
-      val connectorMethod = response.body.extract[JsonConnectorMethod]
+      val connectorMethod = response.body.extractAs[JsonConnectorMethod]
 
       connectorMethod.methodName should be (postConnectorMethod.methodName)
       connectorMethod.methodBody should be (postConnectorMethod.methodBody)
@@ -122,7 +123,7 @@ class ConnectorMethodTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGet.code should equal(200)
 
-      val connectorMethodJsonGet400 = responseGet.body.extract[JsonConnectorMethod]
+      val connectorMethodJsonGet400 = responseGet.body.extractAs[JsonConnectorMethod]
 
       connectorMethodJsonGet400.methodName should be (postConnectorMethod.methodName)
       connectorMethodJsonGet400.methodBody should be (postConnectorMethod.methodBody)
@@ -131,7 +132,7 @@ class ConnectorMethodTest extends V400ServerSetup {
 
       val responseGetBank = makeGetRequest(requestGetBank)
       responseGetBank.code should equal(200)
-      (responseGetBank.body \ "id").extractOpt[String] shouldBe Some("Hello bank id")
+      (responseGetBank.body \ "id").extractOptAs[String] shouldBe Some("Hello bank id")
       
       Then(s"we test the $ApiEndpoint3")
       val requestGetAll = (v4_0_0_Request / "management" / "connector-methods").GET <@ (user1)
@@ -164,7 +165,7 @@ class ConnectorMethodTest extends V400ServerSetup {
       Then("We should get a 200")
       responseGetAfterUpdated.code should equal(200)
 
-      val connectorMethodJsonGetAfterUpdated = responseGetAfterUpdated.body.extract[JsonConnectorMethod]
+      val connectorMethodJsonGetAfterUpdated = responseGetAfterUpdated.body.extractAs[JsonConnectorMethod]
 
       connectorMethodJsonGetAfterUpdated.methodBody should be (postConnectorMethodMethodBody.methodBody)
       connectorMethodJsonGetAfterUpdated.methodName should be (connectorMethodJsonGet400.methodName)
@@ -174,7 +175,7 @@ class ConnectorMethodTest extends V400ServerSetup {
       {
         val responseGetBank = makeGetRequest(requestGetBank)
         responseGetBank.code should equal(200)
-        (responseGetBank.body \ "full_name").extractOpt[String] shouldBe Some("The Js Bank of Scotland")
+        (responseGetBank.body \ "full_name").extractOptAs[String] shouldBe Some("The Js Bank of Scotland")
       }
 
       {
@@ -189,7 +190,7 @@ class ConnectorMethodTest extends V400ServerSetup {
           val responseGetBank = makeGetRequest(requestGetBank)
           responseGetBank.code should equal(200)
           // The v5.0.0 response names the bank's short name bank_code.
-          (responseGetBank.body \ "bank_code").extractOpt[String] shouldBe Some("The Java Bank of Scotland")
+          (responseGetBank.body \ "bank_code").extractOptAs[String] shouldBe Some("The Java Bank of Scotland")
         }
         
       }
@@ -213,7 +214,7 @@ class ConnectorMethodTest extends V400ServerSetup {
       Then("We should get a 201")
       response.code should equal(201)
 
-      val connectorMethod = response.body.extract[JsonConnectorMethod]
+      val connectorMethod = response.body.extractAs[JsonConnectorMethod]
 
       connectorMethod.methodName should be (postConnectorMethod.methodName)
       connectorMethod.methodBody should be (postConnectorMethod.methodBody)
@@ -225,7 +226,7 @@ class ConnectorMethodTest extends V400ServerSetup {
       val response2 = makePostRequest(request, write(postConnectorMethod))
       Then("We should get a 400")
       response2.code should equal(400)
-      response2.body.extract[ErrorMessage].message contains(ConnectorMethodAlreadyExists) should be (true)
+      response2.body.extractAs[ErrorMessage].message contains(ConnectorMethodAlreadyExists) should be (true)
 
     }
 
@@ -237,7 +238,7 @@ class ConnectorMethodTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postConnectorMethod))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanCreateConnectorMethod}")
+      response.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanCreateConnectorMethod}")
 
       Then(s"we test the $ApiEndpoint2")
       val requestGet = (v4_0_0_Request / "management" / "connector-methods" / "xx").GET <@ (user1)
@@ -246,7 +247,7 @@ class ConnectorMethodTest extends V400ServerSetup {
       val responseGet = makeGetRequest(requestGet)
       Then("We should get a 403")
       responseGet.code should equal(403)
-      responseGet.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetConnectorMethod}")
+      responseGet.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetConnectorMethod}")
 
 
       Then(s"we test the $ApiEndpoint3")
@@ -254,7 +255,7 @@ class ConnectorMethodTest extends V400ServerSetup {
 
       val responseGetAll = makeGetRequest(requestGetAll)
       responseGetAll.code should equal(403)
-      responseGetAll.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetAllConnectorMethods}")
+      responseGetAll.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanGetAllConnectorMethods}")
 
 
       Then(s"we test the $ApiEndpoint4")
@@ -264,7 +265,7 @@ class ConnectorMethodTest extends V400ServerSetup {
       val responseUpdate = makePutRequest(requestUpdate,write(postConnectorMethodMethodBody))
 
       responseUpdate.code should equal(403)
-      responseUpdate.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanUpdateConnectorMethod}")
+      responseUpdate.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanUpdateConnectorMethod}")
     }
   }
 

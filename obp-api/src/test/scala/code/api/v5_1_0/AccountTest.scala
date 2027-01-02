@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanGetAccountsHeldAtAnyBank, CanGetAccountsHeldAtOneBank, CanSyncUser}
@@ -62,7 +63,7 @@ class AccountTest extends V510ServerSetup {
       // Anonymous call fails
       val anonymousResponseGet = makeGetRequest(requestGet)
       anonymousResponseGet.code should equal(401)
-      anonymousResponseGet.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      anonymousResponseGet.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
       
     }
   }
@@ -73,7 +74,7 @@ class AccountTest extends V510ServerSetup {
       // Anonymous call fails
       val anonymousResponseGet = makeGetRequest(requestGet)
       anonymousResponseGet.code should equal(401)
-      anonymousResponseGet.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      anonymousResponseGet.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     Scenario("We will call the endpoint with user credentials", getAccountsHeldByUserAtBank, VersionOfApi) {
       When(s"We make a request $getAccountsHeldByUserAtBank")
@@ -82,7 +83,7 @@ class AccountTest extends V510ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       val errorMessage = UserHasMissingRoles + s"${CanGetAccountsHeldAtOneBank} or $CanGetAccountsHeldAtAnyBank"
-      response.body.extract[ErrorMessage].message contains errorMessage should be(true)
+      response.body.extractAs[ErrorMessage].message contains errorMessage should be(true)
     }
   }
 
@@ -92,7 +93,7 @@ class AccountTest extends V510ServerSetup {
       // Anonymous call fails
       val anonymousResponseGet = makeGetRequest(requestGet)
       anonymousResponseGet.code should equal(401)
-      anonymousResponseGet.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      anonymousResponseGet.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     Scenario("We will call the endpoint with user credentials", GetAccountsHeldByUser, VersionOfApi) {
       When(s"We make a request $GetAccountsHeldByUser")
@@ -101,7 +102,7 @@ class AccountTest extends V510ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       val errorMessage = UserHasMissingRoles + s"$CanGetAccountsHeldAtAnyBank"
-      response.body.extract[ErrorMessage].message contains errorMessage should be(true)
+      response.body.extractAs[ErrorMessage].message contains errorMessage should be(true)
     }
   }
 
@@ -111,7 +112,7 @@ class AccountTest extends V510ServerSetup {
       // Anonymous call fails
       val response = makePostRequest(request, write(""))
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     Scenario("We will call the endpoint with user credentials", SyncExternalUser, VersionOfApi) {
       When(s"We make a request $SyncExternalUser")
@@ -120,7 +121,7 @@ class AccountTest extends V510ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       val errorMessage = UserHasMissingRoles + s"$CanSyncUser"
-      response.body.extract[ErrorMessage].message contains errorMessage should be(true)
+      response.body.extractAs[ErrorMessage].message contains errorMessage should be(true)
     }
   }
   

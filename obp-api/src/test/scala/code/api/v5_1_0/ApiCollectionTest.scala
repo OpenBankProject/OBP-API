@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
  */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -65,7 +66,7 @@ class ApiCollectionTest extends V510ServerSetup {
       val response = makePostRequest(request, write(postApiCollectionJson))
       Then("We should get a 201")
       response.code should equal(201)
-      val apiCollectionJson400 = response.body.extract[ApiCollectionJson400]
+      val apiCollectionJson400 = response.body.extractAs[ApiCollectionJson400]
 
 
       val requestUser2 = (v5_1_0_Request / "my" / "api-collections").POST <@ (user2)
@@ -95,7 +96,7 @@ class ApiCollectionTest extends V510ServerSetup {
 
       Then("We should get a 200")
       responseApiEndpoint8WithRole.code should equal(200)
-      val apiCollectionsResponseApiEndpoint8 = responseApiEndpoint8WithRole.body.extract[ApiCollectionsJson400]
+      val apiCollectionsResponseApiEndpoint8 = responseApiEndpoint8WithRole.body.extractAs[ApiCollectionsJson400]
       apiCollectionsResponseApiEndpoint8.api_collections.head should be (apiCollectionJson400)
 
     }
@@ -108,7 +109,7 @@ class ApiCollectionTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(SwaggerDefinitionsJSON.postApiCollectionJson400))
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint1 and $ApiEndpoint3 version $VersionOfApi - Authorized access") {
@@ -121,7 +122,7 @@ class ApiCollectionTest extends V510ServerSetup {
       val responsePost510 = makePostRequest(requestPost510, write(postApiCollectionJson))
       Then("We should get a 201")
       responsePost510.code should equal(201)
-      val apiCollectionJson400 = responsePost510.body.extract[ApiCollectionJson400]
+      val apiCollectionJson400 = responsePost510.body.extractAs[ApiCollectionJson400]
       apiCollectionJson400.is_sharable should be (postApiCollectionJson.is_sharable)
       apiCollectionJson400.api_collection_name should be (postApiCollectionJson.api_collection_name)
       apiCollectionJson400.user_id should be (resourceUser1.userId)
@@ -133,7 +134,7 @@ class ApiCollectionTest extends V510ServerSetup {
       val responseGetSingle = makeGetRequest(requestGetSingle)
       Then("We should get a 200")
       responseGetSingle.code should equal(200)
-      val apiCollectionsJsonGetSingle400 = responseGetSingle.body.extract[ApiCollectionJson400]
+      val apiCollectionsJsonGetSingle400 = responseGetSingle.body.extractAs[ApiCollectionJson400]
       apiCollectionsJsonGetSingle400 should be (apiCollectionJson400)
 
       // Update the API Collection's name and description
@@ -145,7 +146,7 @@ class ApiCollectionTest extends V510ServerSetup {
       val responsePut510 = makePutRequest(requestPut510, write(putApiCollectionJson))
       Then("We should get a 200")
       responsePut510.code should equal(200)
-      val apiCollectionPutJson400 = responsePut510.body.extract[ApiCollectionJson400]
+      val apiCollectionPutJson400 = responsePut510.body.extractAs[ApiCollectionJson400]
       apiCollectionPutJson400.is_sharable should be (putApiCollectionJson.is_sharable)
       apiCollectionPutJson400.api_collection_name should be (putApiCollectionJson.api_collection_name)
 
@@ -154,7 +155,7 @@ class ApiCollectionTest extends V510ServerSetup {
       val responseGetSingleSecond = makeGetRequest(requestGetSingle)
       Then("We should get a 200")
       responseGetSingleSecond.code should equal(200)
-      val apiCollectionsJsonGetSingleSecond400 = responseGetSingleSecond.body.extract[ApiCollectionJson400]
+      val apiCollectionsJsonGetSingleSecond400 = responseGetSingleSecond.body.extractAs[ApiCollectionJson400]
       apiCollectionsJsonGetSingleSecond400.api_collection_name should be (apiCollectionPutJson400.api_collection_name)
       apiCollectionsJsonGetSingleSecond400.description should be (apiCollectionPutJson400.description)
     }
@@ -167,7 +168,7 @@ class ApiCollectionTest extends V510ServerSetup {
       val postApiCollectionJson = SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "owned-by-user1")
       val responsePost510 = makePostRequest(requestPost510, write(postApiCollectionJson))
       responsePost510.code should equal(201)
-      val apiCollectionId = responsePost510.body.extract[ApiCollectionJson400].api_collection_id
+      val apiCollectionId = responsePost510.body.extractAs[ApiCollectionJson400].api_collection_id
 
       // user2 must not rename or share it: answered as not found
       When(s"user2 makes a request $ApiEndpoint3 on user1's collection")
@@ -176,12 +177,12 @@ class ApiCollectionTest extends V510ServerSetup {
       val responsePut510 = makePutRequest(requestPut510, write(putApiCollectionJson))
       Then("We should get a 404")
       responsePut510.code should equal(404)
-      responsePut510.body.extract[ErrorMessage].message should startWith(ApiCollectionNotFound)
+      responsePut510.body.extractAs[ErrorMessage].message should startWith(ApiCollectionNotFound)
 
       // the collection is unchanged
       val responseGet = makeGetRequest((v5_1_0_Request / "my" / "api-collections" / apiCollectionId).GET <@ (user1))
       responseGet.code should equal(200)
-      responseGet.body.extract[ApiCollectionJson400].api_collection_name should be ("owned-by-user1")
+      responseGet.body.extractAs[ApiCollectionJson400].api_collection_name should be ("owned-by-user1")
     }
   }
 

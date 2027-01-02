@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.entitlement.Entitlement
@@ -111,7 +112,7 @@ class DynamicEntityFilterAndBankAccessTest extends V600ServerSetup {
     Scenario("Generic /my/ GET-all filters by field value, supports multi-field AND, and excludes locale", VersionOfApi) {
       val (code, body) = createSystemEntity(systemEntityJson("test_filter_my"))
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("user1 creates three personal records via /my/test_filter_my (no role required)")
@@ -164,7 +165,7 @@ class DynamicEntityFilterAndBankAccessTest extends V600ServerSetup {
     Scenario("Public /public/ GET-all filters by field value", VersionOfApi) {
       val (code, body) = createSystemEntity(systemEntityJson("test_filter_public", ("has_public_access" -> true)))
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("user1 creates two non-personal records via the system endpoint")
@@ -192,7 +193,7 @@ class DynamicEntityFilterAndBankAccessTest extends V600ServerSetup {
     Scenario("Community /community/ GET-all filters by field value", VersionOfApi) {
       val (code, body) = createSystemEntity(systemEntityJson("test_filter_community", ("has_community_access" -> true)))
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("user1 creates two personal records via /my/")
@@ -227,7 +228,7 @@ class DynamicEntityFilterAndBankAccessTest extends V600ServerSetup {
       val bankId = testBankId1.value
       val (code, body) = createBankEntity(bankId, bankEntityJson("test_bank_public", ("has_public_access" -> true)))
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("user1 creates a non-personal bank-level record")
@@ -235,7 +236,7 @@ class DynamicEntityFilterAndBankAccessTest extends V600ServerSetup {
         val create = (dynamicEntity_Request / "banks" / bankId / "test_bank_public").POST <@(user1)
         val createResponse = makePostRequest(create, write(record("BankPub", 1)))
         createResponse.code should equal(201)
-        val recordId = (createResponse.body \ "test_bank_public" \ "test_bank_public_id").extract[String]
+        val recordId = (createResponse.body \ "test_bank_public" \ "test_bank_public_id").extractAs[String]
 
         Then("anonymous GET-all on the bank public path returns 200")
         val all = makeGetRequest((dynamicEntity_Request / "banks" / bankId / "public" / "test_bank_public").GET)
@@ -254,7 +255,7 @@ class DynamicEntityFilterAndBankAccessTest extends V600ServerSetup {
       val bankId = testBankId1.value
       val (code, body) = createBankEntity(bankId, bankEntityJson("test_bank_community", ("has_community_access" -> true)))
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         val base = dynamicEntity_Request / "banks" / bankId / "community" / "test_bank_community"

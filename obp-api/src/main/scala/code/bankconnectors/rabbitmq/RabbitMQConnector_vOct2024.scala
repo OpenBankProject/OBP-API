@@ -23,6 +23,7 @@ Osloer Strasse 16/17
 Berlin 13359, Germany
 */
 
+import scala.reflect.ClassTag
 import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions
 import code.api.util.APIUtil.{AdapterImplementation, MessageDoc, OBPReturnType, _}
 import code.api.util.ErrorMessages._
@@ -1635,7 +1636,7 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
     result
   }
 
-  private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
+  private[this] def sendRequest[T <: InBoundTrait[_]: ClassTag](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     // The bank is found the way Method Routing finds it, so both choose the same one. The call context is left out: it can name other banks.
     val bankId = bankIdOf(JavaReflectUtils.constructorArgs(outBound).toArray.collect {
       case (name, value: AnyRef) if !value.isInstanceOf[OutboundAdapterCallContext] => name -> value

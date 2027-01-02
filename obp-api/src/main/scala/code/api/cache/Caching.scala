@@ -73,7 +73,7 @@ object Caching extends MdcLoggable {
     result
   }
 
-  def memoizeSyncWithProvider[A](cacheKey: Option[String])(ttl: Duration)(f: => A)(implicit m: Manifest[A]): A = {
+  def memoizeSyncWithProvider[A](cacheKey: Option[String])(ttl: Duration)(f: => A): A = {
     (cacheKey, ttl) match {
       case (_, t) if t == Duration.Zero  => // Just forwarding a call
         f
@@ -85,7 +85,7 @@ object Caching extends MdcLoggable {
 
   }
 
-  def memoizeWithProvider[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A])(implicit m: Manifest[A]): Future[A] = {
+  def memoizeWithProvider[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A]): Future[A] = {
     (cacheKey, ttl) match {
       case (_, t) if t == Duration.Zero  => // Just forwarding a call
         f
@@ -97,7 +97,7 @@ object Caching extends MdcLoggable {
 
   }
   
-  def memoizeSyncWithImMemory[A](cacheKey: Option[String])(ttl: Duration)(f: => A)(implicit m: Manifest[A]): A = {
+  def memoizeSyncWithImMemory[A](cacheKey: Option[String])(ttl: Duration)(f: => A): A = {
     (cacheKey, ttl) match {
       case (_, t) if t == Duration.Zero  => // Just forwarding a call
         f
@@ -109,7 +109,7 @@ object Caching extends MdcLoggable {
 
   }
 
-  def memoizeWithImMemory[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A])(implicit m: Manifest[A]): Future[A] = {
+  def memoizeWithImMemory[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A]): Future[A] = {
     (cacheKey, ttl) match {
       case (_, t) if t == Duration.Zero  => // Just forwarding a call
         f

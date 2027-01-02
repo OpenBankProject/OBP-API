@@ -27,17 +27,18 @@ TESOBE (http://www.tesobe.com/)
 
 package code.views
 
+import code.util.Inject
+
 import code.api.util.CallContext
 import code.model.dataAccess.MappedBankAccount
 import code.views.system.AccountAccess
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model._
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object Views  extends SimpleInjector {
+object Views {
 
   val views = new Inject(() => buildOne) {}
  

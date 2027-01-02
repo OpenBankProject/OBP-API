@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.canDeleteBankChatRoom
 import code.api.util.ErrorMessages.ChatRoomNotFound
@@ -58,7 +59,7 @@ class ChatRoomDeleteTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId).DELETE <@ (user1)
       val response = makeDeleteRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomNotFound)
       ChatRoomTrait.chatRoomProvider.vend.getChatRoom(room.chatRoomId).isDefined should equal(true)
     }
 
@@ -68,7 +69,7 @@ class ChatRoomDeleteTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId).DELETE <@ (user1)
       val response = makeDeleteRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomNotFound)
       ChatRoomTrait.chatRoomProvider.vend.getChatRoom(room.chatRoomId).isDefined should equal(true)
     }
 

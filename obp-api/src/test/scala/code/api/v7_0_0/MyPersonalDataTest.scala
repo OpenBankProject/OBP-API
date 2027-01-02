@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Date
 
 import code.api.util.APIUtil
@@ -53,7 +54,7 @@ class MyPersonalDataTest extends V600ServerSetup {
   object ApiEndpoint1 extends Tag(nameOf(Http4s700MyPersonalData.getMyPersonalData))
 
   private val personalData = v7 / "my" / "personal-data"
-  private def message(r: code.setup.APIResponse) = r.body.extract[ErrorMessage].message
+  private def message(r: code.setup.APIResponse) = r.body.extractAs[ErrorMessage].message
   private def compactRender(json: JValue): String =
     org.json4s.native.JsonMethods.compact(org.json4s.native.JsonMethods.render(json))
 
@@ -94,11 +95,11 @@ class MyPersonalDataTest extends V600ServerSetup {
       val mine = makeGetRequest(personalData.GET <@ user1)
       Then("user1 gets their own record, attributes and Customers")
       mine.code should equal(200)
-      (mine.body \ "user" \ "user_id").extract[String] should equal(resourceUser1.userId)
-      (mine.body \ "personal_data_fields").children.map(f => (f \ "value").extract[String]) should contain(s"one-$marker")
-      (mine.body \ "user_attributes").children.map(f => (f \ "value").extract[String]) should contain(s"one-segment-$marker")
-      (mine.body \ "customers").children.map(c => (c \ "customer_id").extract[String]) should contain(customerOfUser1)
-      (mine.body \ "limit").extract[Int] should equal(Http4s700MyPersonalData.defaultLimit)
+      (mine.body \ "user" \ "user_id").extractAs[String] should equal(resourceUser1.userId)
+      (mine.body \ "personal_data_fields").children.map(f => (f \ "value").extractAs[String]) should contain(s"one-$marker")
+      (mine.body \ "user_attributes").children.map(f => (f \ "value").extractAs[String]) should contain(s"one-segment-$marker")
+      (mine.body \ "customers").children.map(c => (c \ "customer_id").extractAs[String]) should contain(customerOfUser1)
+      (mine.body \ "limit").extractAs[Int] should equal(Http4s700MyPersonalData.defaultLimit)
       List("consents", "metrics", "audit_entries").foreach(field => (mine.body \ field) shouldBe a[JArray])
       And("nothing about user2")
       val text = compactRender(mine.body)
@@ -110,7 +111,7 @@ class MyPersonalDataTest extends V600ServerSetup {
       val theirs = makeGetRequest(personalData.GET <@ user2)
       Then("user2 gets their own, and nothing of user1's")
       theirs.code should equal(200)
-      (theirs.body \ "user" \ "user_id").extract[String] should equal(resourceUser2.userId)
+      (theirs.body \ "user" \ "user_id").extractAs[String] should equal(resourceUser2.userId)
       val theirText = compactRender(theirs.body)
       theirText should include(s"two-$marker")
       theirText should include(customerOfUser2)
@@ -121,8 +122,8 @@ class MyPersonalDataTest extends V600ServerSetup {
     Scenario("The page of metrics and audit entries is set with limit and offset", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest(personalData.GET <<? List("limit" -> "5", "offset" -> "2") <@ user1)
       response.code should equal(200)
-      (response.body \ "limit").extract[Int] should equal(5)
-      (response.body \ "offset").extract[Int] should equal(2)
+      (response.body \ "limit").extractAs[Int] should equal(5)
+      (response.body \ "offset").extractAs[Int] should equal(2)
       (response.body \ "metrics").children.size should be <= 5
     }
 

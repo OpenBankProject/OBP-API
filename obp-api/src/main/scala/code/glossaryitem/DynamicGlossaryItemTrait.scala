@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.glossaryitem
 
+import code.util.Inject
+
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object DynamicGlossaryItems extends SimpleInjector {
+object DynamicGlossaryItems {
   val dynamicGlossaryItem = new Inject(() => buildOne) {}
 
   def buildOne: DynamicGlossaryItemProvider = MappedDynamicGlossaryItemProvider

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.ChatRoomParticipantNotFound
 import code.chat.{ChatPermissions, ChatRoomTrait, ParticipantTrait}
@@ -70,7 +71,7 @@ class ChatParticipantTest extends V600ServerSetup {
       val putRequest = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "participants" / resourceUser1.userId).PUT <@ (user2)
       val putResponse = makePutRequest(putRequest, write(PutParticipantPermissionsJsonV600(List(ChatPermissions.CAN_DELETE_MESSAGE))))
       putResponse.code should equal(200)
-      putResponse.body.extract[ParticipantJsonV600].permissions should equal(List(ChatPermissions.CAN_DELETE_MESSAGE))
+      putResponse.body.extractAs[ParticipantJsonV600].permissions should equal(List(ChatPermissions.CAN_DELETE_MESSAGE))
     }
 
     Scenario("A user who never joined an open room is refused with 404", ApiEndpointUpdateBank, VersionOfApi) {
@@ -78,7 +79,7 @@ class ChatParticipantTest extends V600ServerSetup {
       val putRequest = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "participants" / resourceUser3.userId).PUT <@ (user2)
       val putResponse = makePutRequest(putRequest, write(PutParticipantPermissionsJsonV600(List(ChatPermissions.CAN_DELETE_MESSAGE))))
       putResponse.code should equal(404)
-      putResponse.body.extract[ErrorMessage].message should equal(ChatRoomParticipantNotFound)
+      putResponse.body.extractAs[ErrorMessage].message should equal(ChatRoomParticipantNotFound)
     }
   }
 
@@ -115,7 +116,7 @@ class ChatParticipantTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "participants").GET <@ (user3)
       val response = makeGetRequest(request)
       response.code should equal(200)
-      webhookOfUser2(response.body.extract[ParticipantsJsonV600]) should equal(Some(""))
+      webhookOfUser2(response.body.extractAs[ParticipantsJsonV600]) should equal(Some(""))
     }
 
     Scenario("The manager sees their own webhook URL (bank)", ApiEndpointGetBankParticipants, VersionOfApi) {
@@ -123,7 +124,7 @@ class ChatParticipantTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "participants").GET <@ (user2)
       val response = makeGetRequest(request)
       response.code should equal(200)
-      webhookOfUser2(response.body.extract[ParticipantsJsonV600]) should equal(Some(webhookUrl))
+      webhookOfUser2(response.body.extractAs[ParticipantsJsonV600]) should equal(Some(webhookUrl))
     }
 
     Scenario("Another user of an open room does not see the manager's webhook URL (system)", ApiEndpointGetSystemParticipants, VersionOfApi) {
@@ -131,7 +132,7 @@ class ChatParticipantTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "chat-rooms" / room.chatRoomId / "participants").GET <@ (user3)
       val response = makeGetRequest(request)
       response.code should equal(200)
-      webhookOfUser2(response.body.extract[ParticipantsJsonV600]) should equal(Some(""))
+      webhookOfUser2(response.body.extractAs[ParticipantsJsonV600]) should equal(Some(""))
     }
   }
 }

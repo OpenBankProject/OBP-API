@@ -26,14 +26,15 @@ TESOBE (http://www.tesobe.com/)
   */
 
 package code.customeraccountlinks
+
+import code.util.Inject
 import com.openbankproject.commons.model.CustomerAccountLinkTrait
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
 
-object CustomerAccountLinkX extends SimpleInjector {
+object CustomerAccountLinkX {
 
   val customerAccountLink = new Inject(() => buildOne) {}
 

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -63,7 +64,7 @@ class AccountTagTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(accountTag))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -74,7 +75,7 @@ class AccountTagTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -85,7 +86,7 @@ class AccountTagTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -98,12 +99,12 @@ class AccountTagTest extends V400ServerSetup {
 
       Then("We should get a 201 and check the response body")
       response.code should equal(201)
-      response.body.extract[AccountTagJSON]
+      response.body.extractAs[AccountTagJSON]
 
       val requestGet = (v4_0_0_Request / "banks" / bankId / "accounts" / bankAccount.id / view / "metadata" / "tags").GET <@ (user1)
       val responseGet = makeGetRequest(requestGet)
       responseGet.code should equal(200)
-      val tags = responseGet.body.extract[AccountTagsJSON].tags
+      val tags = responseGet.body.extractAs[AccountTagsJSON].tags
       tags.exists(_.value == accountTag.value) should equal(true)
       val tagId = tags.map(_.id).headOption.getOrElse("")
 

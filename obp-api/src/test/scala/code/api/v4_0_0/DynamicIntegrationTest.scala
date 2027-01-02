@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
 import code.api.util.APIUtil.OAuth._
@@ -85,7 +86,7 @@ class DynamicIntegrationTest extends V400ServerSetup {
       val responseMapping = makePostRequest(requestMapping, write(mapping))
       Then("We should get a 201")
       responseMapping.code should equal(201)
-      val customerJson = responseMapping.body.extract[EndpointMappingCommons]
+      val customerJson = responseMapping.body.extractAs[EndpointMappingCommons]
     }
   }
   

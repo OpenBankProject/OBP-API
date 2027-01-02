@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.ApiRole._
@@ -64,7 +65,7 @@ class WebhooksTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     
     Scenario(s"We will try to create the web hook without user credentials $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
@@ -75,7 +76,7 @@ class WebhooksTest extends V400ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     
   }
@@ -89,7 +90,7 @@ class WebhooksTest extends V400ServerSetup {
       Then("We should get a 403")
       response400.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateSystemAccountNotificationWebhook)
-      val errorMessage = response400.body.extract[ErrorMessage].message
+      val errorMessage = response400.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanCreateSystemAccountNotificationWebhook.toString()) should be (true)
     }
@@ -104,7 +105,7 @@ class WebhooksTest extends V400ServerSetup {
       response400.code should equal(400)
       val failMsg = InvalidHttpMethod
       And("error should be " + failMsg)
-      response400.body.extract[ErrorMessage].message should include (failMsg)
+      response400.body.extractAs[ErrorMessage].message should include (failMsg)
     }
 
     Scenario("We will try to create the web hook with a proper Role " + canCreateSystemAccountNotificationWebhook + " but without proper http protocal ", ApiEndpoint2, VersionOfApi) {
@@ -117,7 +118,7 @@ class WebhooksTest extends V400ServerSetup {
       response400.code should equal(400)
       val failMsg = InvalidHttpProtocol
       And("error should be " + failMsg)
-      response400.body.extract[ErrorMessage].message should include (failMsg)
+      response400.body.extractAs[ErrorMessage].message should include (failMsg)
     }
 
     Scenario("We will try to create the web hook with a proper Role " + canCreateSystemAccountNotificationWebhook, ApiEndpoint2, VersionOfApi) {
@@ -128,7 +129,7 @@ class WebhooksTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postJson))
       Then("We should get a 201")
       response400.code should equal(201)
-      response400.body.extract[SystemAccountNotificationWebhookJson]
+      response400.body.extractAs[SystemAccountNotificationWebhookJson]
     }
 
     Scenario("We will try to create the web hook with a url on the cloud metadata address", ApiEndpoint1, VersionOfApi) {
@@ -139,7 +140,7 @@ class WebhooksTest extends V400ServerSetup {
       Then("We should get a 400")
       response400.code should equal(400)
       And("error should be " + InvalidDynamicEntityWebhookUrl)
-      response400.body.extract[ErrorMessage].message should startWith (InvalidDynamicEntityWebhookUrl)
+      response400.body.extractAs[ErrorMessage].message should startWith (InvalidDynamicEntityWebhookUrl)
     }
 
   }
@@ -153,7 +154,7 @@ class WebhooksTest extends V400ServerSetup {
       Then("We should get a 403")
       response400.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateSystemAccountNotificationWebhook)
-      val errorMessage = response400.body.extract[ErrorMessage].message
+      val errorMessage = response400.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanCreateAccountNotificationWebhookAtOneBank.toString()) should be (true)
     }
@@ -168,7 +169,7 @@ class WebhooksTest extends V400ServerSetup {
       response400.code should equal(400)
       val failMsg = InvalidHttpMethod
       And("error should be " + failMsg)
-      response400.body.extract[ErrorMessage].message should include (failMsg)
+      response400.body.extractAs[ErrorMessage].message should include (failMsg)
     }
 
     Scenario("We will try to create the web hook with a proper Role " + canCreateAccountNotificationWebhookAtOneBank + " but without proper http protocal ", ApiEndpoint2, VersionOfApi) {
@@ -181,7 +182,7 @@ class WebhooksTest extends V400ServerSetup {
       response400.code should equal(400)
       val failMsg = InvalidHttpProtocol
       And("error should be " + failMsg)
-      response400.body.extract[ErrorMessage].message should include (failMsg)
+      response400.body.extractAs[ErrorMessage].message should include (failMsg)
     }
 
     Scenario("We will try to create the web hook with a proper Role " + canCreateAccountNotificationWebhookAtOneBank, ApiEndpoint2, VersionOfApi) {
@@ -192,7 +193,7 @@ class WebhooksTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postJson))
       Then("We should get a 201")
       response400.code should equal(201)
-      response400.body.extract[BankAccountNotificationWebhookJson]
+      response400.body.extractAs[BankAccountNotificationWebhookJson]
     }
 
     Scenario("We will try to create the web hook with a url on the loopback address", ApiEndpoint2, VersionOfApi) {
@@ -204,7 +205,7 @@ class WebhooksTest extends V400ServerSetup {
       Then("We should get a 400")
       response400.code should equal(400)
       And("error should be " + InvalidDynamicEntityWebhookUrl)
-      response400.body.extract[ErrorMessage].message should startWith (InvalidDynamicEntityWebhookUrl)
+      response400.body.extractAs[ErrorMessage].message should startWith (InvalidDynamicEntityWebhookUrl)
     }
 
   }

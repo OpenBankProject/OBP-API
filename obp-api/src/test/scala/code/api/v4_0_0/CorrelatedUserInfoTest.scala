@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.{CanGetCorrelatedUsersInfo, CanGetCorrelatedUsersInfoAtAnyBank}
@@ -62,7 +63,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access without roles") {
@@ -73,7 +74,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      val errorMessage = response400.body.extract[ErrorMessage].message
+      val errorMessage = response400.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanGetCorrelatedUsersInfoAtAnyBank.toString()) should be (true)
     }
@@ -90,7 +91,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 200")
       response400.code should equal(200)
-      val customerAndUsersWithAttributesResponseJson = response400.body.extract[CustomerAndUsersWithAttributesResponseJson]
+      val customerAndUsersWithAttributesResponseJson = response400.body.extractAs[CustomerAndUsersWithAttributesResponseJson]
       customerAndUsersWithAttributesResponseJson.customer.bank_id should be (bankId)
       customerAndUsersWithAttributesResponseJson.users.length should be (1)
     }
@@ -105,7 +106,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 200")
       response400.code should equal(200)
-      val customerAndUsersWithAttributesResponseJson = response400.body.extract[CustomerAndUsersWithAttributesResponseJson]
+      val customerAndUsersWithAttributesResponseJson = response400.body.extractAs[CustomerAndUsersWithAttributesResponseJson]
       customerAndUsersWithAttributesResponseJson.customer.bank_id should be (bankId)
       customerAndUsersWithAttributesResponseJson.users.length should be (1)
     }
@@ -121,7 +122,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 404")
       response400.code should equal(404)
-      response400.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response400.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
   }
 
@@ -134,7 +135,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Authorized access") {
@@ -148,7 +149,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 200")
       response400.code should equal(200)
-      val correlatedEntities = response400.body.extract[CorrelatedEntities]
+      val correlatedEntities = response400.body.extractAs[CorrelatedEntities]
       correlatedEntities.correlated_entities.head.customer.bank_id should be (bankId)
       correlatedEntities.correlated_entities.head.users.length should be (1)
     }
@@ -170,7 +171,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 200 without the other user's personal attribute")
       response400.code should equal(200)
-      val entity = response400.body.extract[CorrelatedEntities].correlated_entities.find(_.customer.customer_id == customerId).get
+      val entity = response400.body.extractAs[CorrelatedEntities].correlated_entities.find(_.customer.customer_id == customerId).get
       val names = entity.users.flatMap(_.user_attributes.map(_.name))
       names should contain ("OTHER_PUBLIC")
       names should contain ("OWN_PERSONAL")

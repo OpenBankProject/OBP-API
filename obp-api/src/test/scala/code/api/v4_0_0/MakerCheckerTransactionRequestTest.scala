@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant._
 import code.api.util.APIUtil
@@ -265,7 +266,7 @@ class MakerCheckerTransactionRequestTest extends V400ServerSetup with DefaultUse
           val createResponse = makePostRequest(createTransReqRequest, write(transactionRequestBodyCounterparty))
           createResponse.code should equal(201)
 
-          val createResponseJson = createResponse.body.extract[TransactionRequestWithChargeJSON400]
+          val createResponseJson = createResponse.body.extractAs[TransactionRequestWithChargeJSON400]
           createResponseJson.status should equal(TransactionRequestStatus.INITIATED.toString)
 
           val transRequestId = createResponseJson.id
@@ -282,7 +283,7 @@ class MakerCheckerTransactionRequestTest extends V400ServerSetup with DefaultUse
           val ansReqResponseUser1 = makePostRequest(answerRequest1, write(answerJson1))
 
           And("User1's answer should indicate next challenge is pending (maker-checker check passes because user1 is maker answering their own challenge)")
-          ansReqResponseUser1.body.extract[ErrorMessage].message contains extractErrorMessageCode(NextChallengePending) should be(true)
+          ansReqResponseUser1.body.extractAs[ErrorMessage].message contains extractErrorMessageCode(NextChallengePending) should be(true)
 
           Then("User2 answers their own challenge (user2 is different from maker user1)")
           val answerJson2 = ChallengeAnswerJson400(id = challengeOfUser2.map(_.id).getOrElse(""), answer = "123")
@@ -291,7 +292,7 @@ class MakerCheckerTransactionRequestTest extends V400ServerSetup with DefaultUse
           val ansReqResponseUser2 = makePostRequest(answerRequest2, write(answerJson2))
 
           And("The transaction request should be completed")
-          ansReqResponseUser2.body.extract[TransactionRequestWithChargeJSON400].status should equal(TransactionRequestStatus.COMPLETED.toString)
+          ansReqResponseUser2.body.extractAs[TransactionRequestWithChargeJSON400].status should equal(TransactionRequestStatus.COMPLETED.toString)
         } finally {
           addMakerCheckerPermissionToOwnerView()
         }
@@ -315,7 +316,7 @@ class MakerCheckerTransactionRequestTest extends V400ServerSetup with DefaultUse
         val createResponse = makePostRequest((v4_0_0_Request / "banks" / bankId.value / "accounts" / payerAccountId.value /
           SYSTEM_OWNER_VIEW_ID / "transaction-request-types" / transactionRequestType / "transaction-requests").POST <@(user1), write(body))
         createResponse.code should equal(201)
-        val created = createResponse.body.extract[TransactionRequestWithChargeJSON400]
+        val created = createResponse.body.extractAs[TransactionRequestWithChargeJSON400]
         val challengeOfUser1 = created.challenges.find(_.user_id == resourceUser1.userId).map(_.id).getOrElse(fail("no challenge for user1"))
         val challengeOfUser2 = created.challenges.find(_.user_id == resourceUser2.userId).map(_.id).getOrElse(fail("no challenge for user2"))
 
@@ -325,12 +326,12 @@ class MakerCheckerTransactionRequestTest extends V400ServerSetup with DefaultUse
             write(ChallengeAnswerJson400(id = challengeId, answer = "123")))
 
         Then("the payer's first approval leaves the request waiting for the second")
-        answerOn(payerAccountId, challengeOfUser1, user1).body.extract[ErrorMessage].message should include(extractErrorMessageCode(NextChallengePending))
+        answerOn(payerAccountId, challengeOfUser1, user1).body.extractAs[ErrorMessage].message should include(extractErrorMessageCode(NextChallengePending))
 
         Then("the payee answering on their own account is refused")
         val payeeResponse = answerOn(payeeAccountId, challengeOfUser2, user2)
         payeeResponse.code should equal(400)
-        payeeResponse.body.extract[ErrorMessage].message should include(extractErrorMessageCode(InvalidTransactionRequestId))
+        payeeResponse.body.extractAs[ErrorMessage].message should include(extractErrorMessageCode(InvalidTransactionRequestId))
       }
 
       // Regression guard for the request-scoped-connection TTL race (formerly ~40% flaky;
@@ -377,7 +378,7 @@ class MakerCheckerTransactionRequestTest extends V400ServerSetup with DefaultUse
             withClue(s"iteration $iter of $iterations: ") {
               val createResponse = makePostRequest(createTransReqRequest, write(transactionRequestBodyCounterparty))
               createResponse.code should equal(201)
-              val json = createResponse.body.extract[TransactionRequestWithChargeJSON400]
+              val json = createResponse.body.extractAs[TransactionRequestWithChargeJSON400]
               json.status should equal(TransactionRequestStatus.INITIATED.toString)
               // The race manifests as a missing challenge (read saw 0 uncommitted rows).
               json.challenges.find(_.user_id == resourceUser1.userId) should not be (None)

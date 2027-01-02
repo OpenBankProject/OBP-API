@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.endpointMapping
 
+import code.util.Inject
+
 /* For Connector endpoint routing, star connector use this provider to find proxy connector name */
 
 import org.json4s._
@@ -36,9 +38,8 @@ import net.liftweb.common.Box
 import com.openbankproject.commons.util.{json, ReflectUtils}
 import org.json4s.Formats
 import org.json4s.JsonAST.{JArray, JField, JNull, JObject, JString, JValue}
-import net.liftweb.util.SimpleInjector
 
-object EndpointMappingProvider extends SimpleInjector {
+object EndpointMappingProvider {
 
   val endpointMappingProvider = new Inject(() => buildOne) {}
 

@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.ApiRole.canGetAdapterInfo
 import org.json4s.jvalue2extractable
 import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired}
@@ -59,7 +60,7 @@ class GetAdapterInfoTest extends V500ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario(s"$UserHasMissingRoles error case", ApiEndpoint, VersionOfApi) {
       When("We make a request v5.0.0")
@@ -68,7 +69,7 @@ class GetAdapterInfoTest extends V500ServerSetup with DefaultUsers {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + canGetAdapterInfo)
-      response310.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + canGetAdapterInfo)
+      response310.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + canGetAdapterInfo)
     }
     Scenario("We will try to get adapter info", ApiEndpoint, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canGetAdapterInfo.toString)
@@ -79,8 +80,8 @@ class GetAdapterInfoTest extends V500ServerSetup with DefaultUsers {
       response310.code should equal(200)
       Then("We should get a 200")
       response310.code should equal(200)
-      response310.body.extract[AdapterInfoJsonV500].name should equal("LocalMappedConnector")
-      response310.body.extract[AdapterInfoJsonV500].total_duration >0 shouldBe(true)
+      response310.body.extractAs[AdapterInfoJsonV500].name should equal("LocalMappedConnector")
+      response310.body.extractAs[AdapterInfoJsonV500].total_duration >0 shouldBe(true)
     }
   }
 

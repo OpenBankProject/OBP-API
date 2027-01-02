@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.regulatedEntityPostJsonV510
 import code.api.util.APIUtil.OAuth._
@@ -61,7 +62,7 @@ class RegulatedEntityTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(regulatedEntityPostJsonV510))
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   
@@ -72,7 +73,7 @@ class RegulatedEntityTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(regulatedEntityPostJsonV510))
       Then("error should be " + UserHasMissingRoles + CanCreateRegulatedEntity)
       response510.code should equal(403)
-      response510.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanCreateRegulatedEntity)
+      response510.body.extractAs[ErrorMessage].message should be (UserHasMissingRoles + CanCreateRegulatedEntity)
     }
   }
   
@@ -84,7 +85,7 @@ class RegulatedEntityTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(regulatedEntityPostJsonV510))
       Then("We get successful response")
       response510.code should equal(201)
-      response510.body.extract[RegulatedEntityJsonV510]
+      response510.body.extractAs[RegulatedEntityJsonV510]
     }
   }
 
@@ -96,7 +97,7 @@ class RegulatedEntityTest extends V510ServerSetup {
       val response510 = makeDeleteRequest(request510)
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint4 version $VersionOfApi - Authorized access") {
@@ -106,7 +107,7 @@ class RegulatedEntityTest extends V510ServerSetup {
       val response510 = makeDeleteRequest(request510)
       Then("error should be " + UserHasMissingRoles + CanDeleteRegulatedEntity)
       response510.code should equal(403)
-      response510.body.extract[ErrorMessage].message should be(UserHasMissingRoles + CanDeleteRegulatedEntity)
+      response510.body.extractAs[ErrorMessage].message should be(UserHasMissingRoles + CanDeleteRegulatedEntity)
     }
   }
 
@@ -119,13 +120,13 @@ class RegulatedEntityTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(regulatedEntityPostJsonV510))
       Then("We get successful response")
       response510.code should equal(201)
-      val createdRow: RegulatedEntityJsonV510 = response510.body.extract[RegulatedEntityJsonV510]
+      val createdRow: RegulatedEntityJsonV510 = response510.body.extractAs[RegulatedEntityJsonV510]
 
       // Get the row by id
       val getRequest510 = (v5_1_0_Request / "regulated-entities" / createdRow.entity_id).GET
       val getResponse510 = makeGetRequest(getRequest510)
       getResponse510.code should equal(200)
-      val gottenRow: RegulatedEntityJsonV510 = getResponse510.body.extract[RegulatedEntityJsonV510]
+      val gottenRow: RegulatedEntityJsonV510 = getResponse510.body.extractAs[RegulatedEntityJsonV510]
 
       // TRy to match responses
       createdRow should equal(gottenRow)
@@ -141,7 +142,7 @@ class RegulatedEntityTest extends V510ServerSetup {
       val getAllRequest510 = (v5_1_0_Request / "regulated-entities").GET
       val getAllResponse510 = makeGetRequest(getAllRequest510)
       getAllResponse510.code should equal(200)
-      val allRows = getResponse510.body.extract[RegulatedEntitiesJsonV510]
+      val allRows = getResponse510.body.extractAs[RegulatedEntitiesJsonV510]
       allRows.entities.length should equal(0)
     }
   }

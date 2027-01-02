@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant._
 import org.json4s.jvalue2extractable
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
@@ -65,7 +66,7 @@ class ViewsTests extends V500ServerSetup {
   }
   //This is a helper method, used to prepare the test parameters
   def randomAccountPermission(bankId : String, accountId : String) : PermissionJSON = {
-    val persmissionsInfo = getAccountPermissions(bankId, accountId, user1).body.extract[PermissionsJSON]
+    val persmissionsInfo = getAccountPermissions(bankId, accountId, user1).body.extractAs[PermissionsJSON]
     val randomPermission = nextInt(persmissionsInfo.permissions.size)
     persmissionsInfo.permissions(randomPermission)
   }
@@ -83,7 +84,7 @@ class ViewsTests extends V500ServerSetup {
       val reply = getAccountAccessForUser(bankId, bankAccountId, provider, providerId, user1)
       Then("We should get back the updated view")
       reply.code should equal(200)
-      val response = reply.body.extract[ViewsJsonV500]
+      val response = reply.body.extractAs[ViewsJsonV500]
       response.views.length should not equal (0)
 
       //Note: as to new system view stuff, now the default account should both have some system view accesses and custom view accesses.

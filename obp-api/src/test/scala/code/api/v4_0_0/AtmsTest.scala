@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -115,7 +116,7 @@ class AtmsTest extends V400ServerSetup {
         val request = (v4_0_0_Request / "banks" / bankId.value / "atms" / "xxx" / field).PUT <@ (user1)
         val response = makePutRequest(request, body)
         response.code should be (403)
-        response.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + List(canUpdateAtm, canUpdateAtmAtAnyBank).mkString(" or "))
+        response.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + List(canUpdateAtm, canUpdateAtmAtAnyBank).mkString(" or "))
       }
     }
 
@@ -341,7 +342,7 @@ class AtmsTest extends V400ServerSetup {
     val response = makePostRequest((baseRequest / "obp" / "v5.1.0" / "banks" / bankId.value / "atms").POST <@ (user1),
       write(SwaggerDefinitionsJSON.postAtmJsonV510.copy(bank_id = bankId.value)))
     response.code should be (201)
-    (response.body \ "id").extract[String]
+    (response.body \ "id").extractAs[String]
   }
 
   Feature("Update the fields of an ATM") {
@@ -351,7 +352,7 @@ class AtmsTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId.value, resourceUser1.userId, ApiRole.CanUpdateAtm.toString)
       val response = makePutRequest((v4_0_0_Request / "banks" / bankId.value / "atms" / atmId / "supported-currencies").PUT <@ (user1), write(json))
       response.code should equal(201)
-      response.body.extract[AtmSupportedCurrenciesJson].supported_currencies should be (json.supported_currencies)
+      response.body.extractAs[AtmSupportedCurrenciesJson].supported_currencies should be (json.supported_currencies)
     }
 
     Scenario("We update the accessibility features", ApiEndpoint4, VersionOfApi) {
@@ -360,7 +361,7 @@ class AtmsTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId.value, resourceUser1.userId, ApiRole.CanUpdateAtm.toString)
       val response = makePutRequest((v4_0_0_Request / "banks" / bankId.value / "atms" / atmId / "accessibility-features").PUT <@ (user1), write(json))
       response.code should equal(201)
-      response.body.extract[AtmAccessibilityFeaturesJson].accessibility_features should be (json.accessibility_features)
+      response.body.extractAs[AtmAccessibilityFeaturesJson].accessibility_features should be (json.accessibility_features)
     }
 
     Scenario("We update the supported languages", ApiEndpoint3, VersionOfApi) {
@@ -369,7 +370,7 @@ class AtmsTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId.value, resourceUser1.userId, ApiRole.CanUpdateAtm.toString)
       val response = makePutRequest((v4_0_0_Request / "banks" / bankId.value / "atms" / atmId / "supported-languages").PUT <@ (user1), write(json))
       response.code should equal(201)
-      response.body.extract[AtmSupportedLanguagesJson].supported_languages should be (json.supported_languages)
+      response.body.extractAs[AtmSupportedLanguagesJson].supported_languages should be (json.supported_languages)
     }
 
     Scenario("We update the services", ApiEndpoint5, VersionOfApi) {
@@ -378,7 +379,7 @@ class AtmsTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId.value, resourceUser1.userId, ApiRole.CanUpdateAtm.toString)
       val response = makePutRequest((v4_0_0_Request / "banks" / bankId.value / "atms" / atmId / "services").PUT <@ (user1), write(json))
       response.code should equal(201)
-      response.body.extract[AtmServicesJsonV400].services should be (json.services)
+      response.body.extractAs[AtmServicesJsonV400].services should be (json.services)
     }
 
     Scenario("We update the notes", ApiEndpoint6, VersionOfApi) {
@@ -388,7 +389,7 @@ class AtmsTest extends V400ServerSetup {
       val response = makePutRequest((v4_0_0_Request / "banks" / bankId.value / "atms" / atmId / "notes").PUT <@ (user1), write(json))
       response.code should equal(201)
       // v4.0.0 is stable: the notes come back under "services", and there is no "notes" field
-      response.body.extract[AtmServicesResponseJsonV400].services should be (json.notes)
+      response.body.extractAs[AtmServicesResponseJsonV400].services should be (json.notes)
       (response.body \ "notes") should be (JNothing)
     }
 
@@ -398,7 +399,7 @@ class AtmsTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId.value, resourceUser1.userId, ApiRole.CanUpdateAtm.toString)
       val response = makePutRequest((v4_0_0_Request / "banks" / bankId.value / "atms" / atmId / "location-categories").PUT <@ (user1), write(json))
       response.code should equal(201)
-      response.body.extract[AtmLocationCategoriesResponseJsonV400].location_categories should be (json.location_categories)
+      response.body.extractAs[AtmLocationCategoriesResponseJsonV400].location_categories should be (json.location_categories)
     }
   }
 }

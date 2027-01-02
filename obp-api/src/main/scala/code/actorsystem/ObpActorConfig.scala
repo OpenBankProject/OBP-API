@@ -127,16 +127,13 @@ object ObpActorConfig {
   }
   """
 
+  // The local actor system runs only timers and dispatchers inside this JVM. It needs no remoting, so it opens no port.
   val localConf =
   s"""
-  ${commonConf} 
   pekko {
-    remote.artery {
-      canonical.hostname = ${localHostname}
-      canonical.port = ${localPort}
-      bind.hostname = ${localHostname}
-      bind.port = ${localPort}
-    }
+    loggers = ["org.apache.pekko.event.slf4j.Slf4jLogger"]
+    loglevel = ${akka_loglevel}
+    actor.provider = local
   }
   """
 }

@@ -1,0 +1,30 @@
+# mappedconsent.mvaliduntil keeps the time of day, not only the date.
+#
+# A separate file rather than appended to the baseline: the baseline is generated and regenerating it
+# would drop anything written into it by hand.
+databaseChangeLog:
+
+  - changeSet:
+      id: mappedconsent-mvaliduntil-to-timestamp
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - sqlCheck:
+                expectedResult: 0
+                sql: >-
+                  SELECT COUNT(*) FROM ${column.catalog}
+                  WHERE LOWER(table_name) = 'mappedconsent'
+                  AND LOWER(column_name) = 'mvaliduntil'
+                  AND LOWER(data_type) = 'date'
+      comment: >-
+        The column was a date, so the time a consent's validity ends was lost. An OBP consent valid
+        for an hour was kept as midnight at the start of today, and the expiry job, which compares
+        the column with the current time, set it to EXPIRED at its next run. A Berlin Group consent,
+        valid to the end of its last day, was kept as the start of that day and lost the day. Rows
+        already stored keep midnight of their date.
+      changes:
+        - modifyDataType:
+            tableName: mappedconsent
+            columnName: mvaliduntil
+            newDataType: ${timestamp.type}

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.{ChatMessageNotFound, ChatRoomNotFound}
@@ -74,7 +75,7 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId / "thread").GET <@ (user1)
       val response = makeGetRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
     }
   }
 
@@ -85,7 +86,7 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId / "thread").GET <@ (user1)
       val response = makeGetRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
     }
   }
 
@@ -96,7 +97,7 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId / "reactions").GET <@ (user1)
       val response = makeGetRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
     }
   }
 
@@ -107,7 +108,7 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId / "reactions").GET <@ (user1)
       val response = makeGetRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
     }
   }
 
@@ -120,7 +121,7 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId / "reactions").POST <@ (user1)
       val response = makePostRequest(request, reactionBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
       ReactionTrait.reactionProvider.vend.getReactions(messageId).openOr(Nil) shouldBe empty
     }
     scenario("A room of another bank is refused with 404", ApiEndpointAddBankReaction, VersionOfApi) {
@@ -130,7 +131,7 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "banks" / testBankId2.value / "chat-rooms" / roomId / "messages" / messageId / "reactions").POST <@ (user1)
       val response = makePostRequest(request, reactionBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomNotFound)
     }
   }
 
@@ -141,7 +142,7 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId / "reactions").POST <@ (user1)
       val response = makePostRequest(request, reactionBody)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatMessageNotFound)
       ReactionTrait.reactionProvider.vend.getReactions(messageId).openOr(Nil) shouldBe empty
     }
   }
@@ -158,7 +159,7 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
         ("message_ids", s"$ownMessageId,$otherMessageId"))
       val response = makeGetRequest(request)
       response.code should equal(200)
-      val returned = response.body.extract[BulkReactionsJsonV600].message_reactions
+      val returned = response.body.extractAs[BulkReactionsJsonV600].message_reactions
       returned.map(_.chat_message_id) should equal(List(ownMessageId))
       returned.flatMap(_.reactions.flatMap(_.user_ids)) should not contain (resourceUser2.userId)
     }

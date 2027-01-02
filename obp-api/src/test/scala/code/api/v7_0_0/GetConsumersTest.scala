@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -53,15 +54,15 @@ class GetConsumersTest extends V600ServerSetup {
       val response = makeGetRequest((v7_0_0_Request / "management" / "consumers").GET)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should include(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should include(AuthenticatedUserIsRequired)
     }
 
     Scenario("A user without the Role is refused", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest((v7_0_0_Request / "management" / "consumers").GET <@ (user1))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
-      response.body.extract[ErrorMessage].message should include(canGetConsumers.toString)
+      response.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
+      response.body.extractAs[ErrorMessage].message should include(canGetConsumers.toString)
     }
 
     Scenario("With the Role the list has every Consumer and no consumer_key", ApiEndpoint1, VersionOfApi) {
@@ -69,7 +70,7 @@ class GetConsumersTest extends V600ServerSetup {
       val response = makeGetRequest((v7_0_0_Request / "management" / "consumers").GET <@ (user1))
       Then("We should get a 200")
       response.code should equal(200)
-      val consumers = response.body.extract[ConsumersJsonV700].consumers
+      val consumers = response.body.extractAs[ConsumersJsonV700].consumers
       consumers.map(_.consumer_id) should contain(testConsumer.consumerId)
       And("no listed Consumer carries a consumer_key field")
       val fieldNames = (response.body \ "consumers") match {

@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.productAttributeJson
@@ -296,7 +297,7 @@ class ProductAttributeTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will call the Delete endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
       When("We make a request v3.1.0")
@@ -306,7 +307,7 @@ class ProductAttributeTest extends V310ServerSetup {
       response310.code should equal(403)
       val createProductEntitlementsRequiredText = UserHasMissingRoles + canDeleteProductAttribute
       And("error should be " + createProductEntitlementsRequiredText)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canDeleteProductAttribute.toString()) should be (true)
     }
@@ -330,7 +331,7 @@ class ProductAttributeTest extends V310ServerSetup {
       val responseOtherBank = makeDeleteRequest(requestOtherBank)
       Then("We should get a 404")
       responseOtherBank.code should equal(404)
-      responseOtherBank.body.extract[ErrorMessage].message should equal (ProductAttributeNotFound)
+      responseOtherBank.body.extractAs[ErrorMessage].message should equal (ProductAttributeNotFound)
       And("The attribute is still there")
       Await.result(
         ProductAttributeX.productAttributeProvider.vend.getProductAttributeById(otherBankAttribute.productAttributeId),
@@ -340,7 +341,7 @@ class ProductAttributeTest extends V310ServerSetup {
       val responseOtherProduct = makeDeleteRequest(requestOtherProduct)
       Then("We should get a 404")
       responseOtherProduct.code should equal(404)
-      responseOtherProduct.body.extract[ErrorMessage].message should equal (ProductAttributeNotFound)
+      responseOtherProduct.body.extractAs[ErrorMessage].message should equal (ProductAttributeNotFound)
       And("The attribute is still there")
       Await.result(
         ProductAttributeX.productAttributeProvider.vend.getProductAttributeById(otherProductAttribute.productAttributeId),

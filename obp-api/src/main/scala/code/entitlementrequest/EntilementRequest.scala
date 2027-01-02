@@ -27,16 +27,17 @@ TESOBE (http://www.tesobe.com/)
 
 package code.entitlementrequest
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.OBPQueryParam
 import com.openbankproject.commons.model.User
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object EntitlementRequest extends SimpleInjector {
+object EntitlementRequest {
 
   val entitlementRequest = new Inject(() => buildOne) {}
 
@@ -54,6 +55,10 @@ trait EntitlementRequestProvider {
   def getEntitlementRequestsFuture(queryParams: List[OBPQueryParam]): Future[Box[List[EntitlementRequest]]]
   def getEntitlementRequestsFuture(userId: String, queryParams: List[OBPQueryParam]): Future[Box[List[EntitlementRequest]]]
   def deleteEntitlementRequestFuture(entitlementRequestId: String): Future[Box[Boolean]]
+  /** The requests made before cutoff, oldest first. */
+  def getEntitlementRequestsCreatedBefore(cutoff: Date): List[EntitlementRequest]
+  /** Whether this call deleted the request: false when it was already gone. */
+  def deleteEntitlementRequest(entitlementRequestId: String): Boolean
 }
 
 trait EntitlementRequest {

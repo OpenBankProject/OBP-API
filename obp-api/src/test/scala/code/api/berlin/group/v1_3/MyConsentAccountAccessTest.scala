@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.{jvalue2extractable, jvalue2monadic}
 import code.api.Constant.{SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID}
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ConsentAccessAccountsJson, ConsentAccessJson}
@@ -76,7 +77,7 @@ class MyConsentAccountAccessTest extends BerlinGroupConsentFixtures {
       (baseRequest / "obp" / "v7.0.0" / "my" / "consents" / consentId / "account-access").PUT <@ (session),
       write(PutConsentPayloadJsonV510(access)))
 
-  private def messageOf(response: APIResponse): String = (response.body \ "message").extract[String]
+  private def messageOf(response: APIResponse): String = (response.body \ "message").extractAs[String]
 
   Feature("PUT /obp/v7.0.0/my/consents/CONSENT_ID/account-access") {
 

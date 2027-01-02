@@ -26,6 +26,7 @@ Berlin 13359, Germany
   */
 package code.api
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.JSONFactoryDAuth.PayloadOfJwtJSON
 import code.api.util._
 import code.consumer.Consumers
@@ -115,7 +116,7 @@ object DAuth extends MdcLoggable {
         // the token is a login credential, so it stays out of the log
         logger.debug("validateJwtToken says: verifying jwt token with RSA")
         val claim = CertificateUtil.decryptJwtWithRsa(token)
-        Box(parse(claim.toString).extractOpt[PayloadOfJwtJSON])
+        Box(parse(claim.toString).extractOptAs[PayloadOfJwtJSON])
       case false =>
         logger.debug("validateJwtToken says: verifying jwt token with HmacProtection")
         logger.debug(JwtUtil.validateJwtWithRsaKey(token).toString)
@@ -124,7 +125,7 @@ object DAuth extends MdcLoggable {
             logger.debug("validateJwtToken says: jwt is verified")
             val claim = CertificateUtil.parseJwtWithHmacProtection(token)
             logger.debug("validateJwtToken says: this is claim of verified jwt: " + claim.toString())
-            Box(parse(claim.toString).extractOpt[PayloadOfJwtJSON])
+            Box(parse(claim.toString).extractOptAs[PayloadOfJwtJSON])
           case _ =>
             logger.debug("validateJwtToken says: could not verify jwt")
             Failure(ErrorMessages.DAuthJwtTokenIsNotValid)
@@ -155,8 +156,6 @@ object DAuth extends MdcLoggable {
               Failure(ErrorMessages.DAuthCannotGetOrCreateUser)
             case Failure(msg, t, c) =>
               Failure(msg, t, c)
-            case _ =>
-              Failure(ErrorMessages.DAuthUnknownError)
           }
     } yield {
       tuple
@@ -180,8 +179,6 @@ object DAuth extends MdcLoggable {
             Failure(ErrorMessages.DAuthCannotGetOrCreateUser)
           case (Failure(msg, t, c)) =>
             Failure(msg, t, c)
-          case _ =>
-            Failure(ErrorMessages.DAuthUnknownError)
         }
     } yield {
       tuple

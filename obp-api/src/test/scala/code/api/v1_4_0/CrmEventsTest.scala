@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v1_4_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Date
 
 import code.api.util.APIUtil.OAuth._
@@ -55,7 +56,7 @@ class CrmEventsTest extends V140ServerSetup with DefaultUsers {
 
   private def crmEventsAt(bankId: String) = (v1_4Request / "banks" / bankId / "crm-events").GET
 
-  private def messageOf(response: APIResponse): String = (response.body \ "message").extractOpt[String].getOrElse("")
+  private def messageOf(response: APIResponse): String = (response.body \ "message").extractOptAs[String].getOrElse("")
 
   private def createCrmEvent(crmEventId: String, bankId: String, customerName: String) =
     DoobieCrmEventProvider.createEvent(
@@ -101,8 +102,8 @@ class CrmEventsTest extends V140ServerSetup with DefaultUsers {
       val response = makeGetRequest(crmEventsAt(testBankId1.value) <@ (user1))
       response.code should equal(200)
       val events = (response.body \ "crm_events").children
-      events.map(event => (event \ "id").extract[String]) should equal(List("CRM-EVENT-1"))
-      (events.head \ "customer_name").extract[String] should equal("Customer One")
+      events.map(event => (event \ "id").extractAs[String]) should equal(List("CRM-EVENT-1"))
+      (events.head \ "customer_name").extractAs[String] should equal("Customer One")
     }
   }
 }

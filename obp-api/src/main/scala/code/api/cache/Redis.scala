@@ -647,7 +647,7 @@ object Redis extends MdcLoggable {
         logger.warn(s"Redis cache write failed; result served uncached: ${e.getMessage}")
     }
 
-  def memoizeSyncWithRedis[A](cacheKey: Option[String])(ttl: Duration)(f: => A)(implicit m: Manifest[A]): A = {
+  def memoizeSyncWithRedis[A](cacheKey: Option[String])(ttl: Duration)(f: => A): A = {
     val key = syncKey(cacheKey)
     cacheGet[A](key) match {
       case Some(v) => v
@@ -658,7 +658,7 @@ object Redis extends MdcLoggable {
     }
   }
 
-  def memoizeWithRedis[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A])(implicit m: Manifest[A]): Future[A] = {
+  def memoizeWithRedis[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A]): Future[A] = {
     val key = asyncKey(cacheKey)
     // The read runs on the pool's thread, not the caller's, matching scalacache's Future mode;
     // a failed read is a miss (cacheGet already swallows), and only a miss evaluates f.

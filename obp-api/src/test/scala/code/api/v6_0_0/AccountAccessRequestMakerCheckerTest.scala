@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.accountaccessrequest.AccountAccessRequestTrait
 import code.api.util.APIUtil.OAuth._
@@ -90,7 +91,7 @@ class AccountAccessRequestMakerCheckerTest extends V600ServerSetup {
         write(PostApproveAccountAccessRequestJsonV600(comment = Some("approving my own request"))))
       Then("We should get a 400 and the request stays INITIATED")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(MakerCheckerSameUser)
+      response.body.extractAs[ErrorMessage].message should equal(MakerCheckerSameUser)
       AccountAccessRequestTrait.accountAccessRequest.vend.getById(requestId)
         .map(_.status) shouldBe net.liftweb.common.Full(AccountAccessRequestStatus.INITIATED.toString)
     }
@@ -102,7 +103,7 @@ class AccountAccessRequestMakerCheckerTest extends V600ServerSetup {
         write(PostRejectAccountAccessRequestJsonV600(comment = "rejecting my own request")))
       Then("We should get a 400")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should equal(MakerCheckerSameUser)
+      response.body.extractAs[ErrorMessage].message should equal(MakerCheckerSameUser)
     }
   }
 }

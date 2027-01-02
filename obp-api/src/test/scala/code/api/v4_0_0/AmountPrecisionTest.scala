@@ -1,5 +1,6 @@
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -42,7 +43,7 @@ class AmountPrecisionTest extends V400ServerSetup {
     finally Entitlement.entitlement.vend.deleteEntitlement(entitlement)
   }
 
-  private def messageOf(response: APIResponse): String = response.body.extract[ErrorMessage].message
+  private def messageOf(response: APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   Feature("Amounts with more decimal places than their currency allows are refused") {
 
@@ -74,13 +75,13 @@ class AmountPrecisionTest extends V400ServerSetup {
 
     Scenario("Crypto amounts are not checked until their real precision is recorded", AmountPrecisionTag) {
       val response = createAccountWithBalance("ETH", "0.001")
-      response.body.extractOpt[ErrorMessage].map(_.message).getOrElse("") should not include ("OBP-10068")
+      response.body.extractOptAs[ErrorMessage].map(_.message).getOrElse("") should not include ("OBP-10068")
     }
 
     Scenario("A transaction request for 10.005 EUR is refused and nothing is paid", AmountPrecisionTag) {
       Given("two EUR accounts")
-      val fromAccount = createAccountWithBalance("EUR", "0").body.extract[CreateAccountResponseJsonV310]
-      val toAccount = createAccountWithBalance("EUR", "0").body.extract[CreateAccountResponseJsonV310]
+      val fromAccount = createAccountWithBalance("EUR", "0").body.extractAs[CreateAccountResponseJsonV310]
+      val toAccount = createAccountWithBalance("EUR", "0").body.extractAs[CreateAccountResponseJsonV310]
 
       When("a transaction request for 10.005 EUR is made")
       val body = TransactionRequestBodyJsonV200(
@@ -95,7 +96,7 @@ class AmountPrecisionTest extends V400ServerSetup {
 
       And("the same request for 10.00 EUR is not refused for its precision")
       val accepted = makePostRequest(request, write(body.copy(value = AmountOfMoneyJsonV121("EUR", "10.00"))))
-      accepted.body.extractOpt[ErrorMessage].map(_.message).getOrElse("") should not include ("OBP-10068")
+      accepted.body.extractOptAs[ErrorMessage].map(_.message).getOrElse("") should not include ("OBP-10068")
     }
   }
 }

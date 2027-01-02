@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -64,7 +65,7 @@ class AttributeDefinitionCardTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putJson))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Unauthorized access") {
@@ -74,7 +75,7 @@ class AttributeDefinitionCardTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint3 version $VersionOfApi - Unauthorized access") {
@@ -85,7 +86,7 @@ class AttributeDefinitionCardTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -96,7 +97,7 @@ class AttributeDefinitionCardTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putJson))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access- missing role") {
@@ -106,7 +107,7 @@ class AttributeDefinitionCardTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
   Feature(s"test $ApiEndpoint3 version $VersionOfApi - authorized access- missing role") {
@@ -117,7 +118,7 @@ class AttributeDefinitionCardTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
 
@@ -132,21 +133,21 @@ class AttributeDefinitionCardTest extends V400ServerSetup {
       val putRequest = (v4_0_0_Request / "banks" / ownBankId / "attribute-definitions" / "card").PUT <@ (user1)
       val putResponse = makePutRequest(putRequest, write(putJson))
       putResponse.code should equal(201)
-      val definitionId = putResponse.body.extract[AttributeDefinitionResponseJsonV400].attribute_definition_id
+      val definitionId = putResponse.body.extractAs[AttributeDefinitionResponseJsonV400].attribute_definition_id
 
       When("We list the card attribute definitions of another bank")
       val getRequest = (v4_0_0_Request / "banks" / otherBankId / "attribute-definitions" / "card").GET <@ (user1)
       val getResponse = makeGetRequest(getRequest)
       Then("The definition is not listed")
       getResponse.code should equal(200)
-      getResponse.body.extract[AttributeDefinitionsResponseJsonV400].attributes.map(_.attribute_definition_id) should not contain (definitionId)
+      getResponse.body.extractAs[AttributeDefinitionsResponseJsonV400].attributes.map(_.attribute_definition_id) should not contain (definitionId)
 
       When("We delete it through the other bank")
       val deleteRequest = (v4_0_0_Request / "banks" / otherBankId / "attribute-definitions" / definitionId / "card").DELETE <@ (user1)
       val deleteResponse = makeDeleteRequest(deleteRequest)
       Then("We should get a 404 and the definition is kept")
       deleteResponse.code should equal(404)
-      deleteResponse.body.extract[ErrorMessage].message should equal(AttributeNotFound)
+      deleteResponse.body.extractAs[ErrorMessage].message should equal(AttributeNotFound)
       code.api.attributedefinition.AttributeDefinition.findByAttributeDefinitionId(definitionId).isDefined should be (true)
     }
   }

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.data.{Kleisli, OptionT}
 import cats.effect._
@@ -152,7 +153,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           _ <- passesPsd2Aisp(callContext)
           failMsg = s"$InvalidJsonFormat The Json body should be the $PostConsentJson "
           consentJson <- NewStyle.function.tryons(failMsg, 400, callContext) {
-            json.parse(cc.httpBody.getOrElse("")).extract[PostConsentJson]
+            json.parse(cc.httpBody.getOrElse("")).extractAs[PostConsentJson]
           }
           _ <- if (consentJson.access.availableAccounts.isDefined) {
             for {
@@ -746,7 +747,7 @@ object Http4sBGv13AIS extends MdcLoggable {
             _ <- assertConsentNotFinished(storedConsent, callContext)
             failMsg = s"$InvalidJsonFormat The Json body should be the $TransactionAuthorisation "
             updateJson <- NewStyle.function.tryons(failMsg, 400, callContext) {
-              parsedJson.extract[TransactionAuthorisation]
+              parsedJson.extractAs[TransactionAuthorisation]
             }
             (startedChallenge, callContext) <- NewStyle.function.getChallenge(authorisationId, callContext)
             // The connector's validateChallengeAnswerC4 matches on challengeId alone and ignores the

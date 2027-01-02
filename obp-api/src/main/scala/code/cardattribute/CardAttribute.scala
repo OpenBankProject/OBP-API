@@ -27,18 +27,19 @@ TESOBE (http://www.tesobe.com/)
 
 package code.cardattribute
 
+import code.util.Inject
+
 /* For CardAttribute */
 
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.enums.CardAttributeType
 import com.openbankproject.commons.model.{AccountId, BankId, CardAttribute, ProductCode}
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
 import scala.concurrent.Future
 
-object CardAttributeX extends SimpleInjector {
+object CardAttributeX {
 
   val cardAttributeProvider = new Inject(() => buildOne) {}
 

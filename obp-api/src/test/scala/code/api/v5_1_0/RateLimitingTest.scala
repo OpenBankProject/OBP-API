@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.util.ApiRole
@@ -98,7 +99,7 @@ class RateLimitingTest extends V510ServerSetup with PropsReset {
       Then("We should get a 401")
       response510.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     Scenario("We will try to get calls limit per minute without a proper Role " + ApiRole.canReadCallLimits, ApiCallsLimit, ApiVersion510) {
       When("We make a request v3.1.0 without a Role " + ApiRole.canReadCallLimits)
@@ -109,7 +110,7 @@ class RateLimitingTest extends V510ServerSetup with PropsReset {
       Then("We should get a 403")
       response510.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanReadCallLimits)
-      response510.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanReadCallLimits)
+      response510.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanReadCallLimits)
     }
     Scenario("We will try to get calls limit per minute with a proper Role " + ApiRole.canReadCallLimits, ApiCallsLimit, ApiVersion510) {
 
@@ -126,7 +127,7 @@ class RateLimitingTest extends V510ServerSetup with PropsReset {
       val response510 = makeGetRequest(request510)
       Then("We should get a 200")
       response510.code should equal(200)
-      response510.body.extract[CallLimitsJson510]
+      response510.body.extractAs[CallLimitsJson510]
 
     }
 

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -79,7 +80,7 @@ class TransactionAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postTransactionAttributeJsonV400))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -93,7 +94,7 @@ class TransactionAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postTransactionAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
 
@@ -114,7 +115,7 @@ class TransactionAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(putTransactionAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateTransactionAttributeAtOneBank.toString)
@@ -122,9 +123,9 @@ class TransactionAttributesTest extends V400ServerSetup {
       val responseWithRole = makePostRequest(request400, write(putTransactionAttributeJsonV400))
       Then("We should get a 201")
       responseWithRole.code should equal(201)
-      responseWithRole.body.extract[TransactionAttributeResponseJson].name equals("test") should be (true) 
-      responseWithRole.body.extract[TransactionAttributeResponseJson].value equals(postTransactionAttributeJsonV400.value) should be (true)
-      responseWithRole.body.extract[TransactionAttributeResponseJson].`type` equals(postTransactionAttributeJsonV400.`type`) should be (true)
+      responseWithRole.body.extractAs[TransactionAttributeResponseJson].name equals("test") should be (true) 
+      responseWithRole.body.extractAs[TransactionAttributeResponseJson].value equals(postTransactionAttributeJsonV400.value) should be (true)
+      responseWithRole.body.extractAs[TransactionAttributeResponseJson].`type` equals(postTransactionAttributeJsonV400.`type`) should be (true)
     }
   }
 
@@ -137,7 +138,7 @@ class TransactionAttributesTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putTransactionAttributeJsonV400))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -150,7 +151,7 @@ class TransactionAttributesTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putTransactionAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
 
@@ -163,7 +164,7 @@ class TransactionAttributesTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(putTransactionAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateTransactionAttributeAtOneBank.toString)
@@ -171,9 +172,9 @@ class TransactionAttributesTest extends V400ServerSetup {
       val responseWithRole = makePostRequest(request400, write(putTransactionAttributeJsonV400))
       Then("We should get a 201")
       responseWithRole.code should equal(201)
-      responseWithRole.body.extract[TransactionAttributeResponseJson].name equals("test") should be (true)
-      responseWithRole.body.extract[TransactionAttributeResponseJson].value equals(postTransactionAttributeJsonV400.value) should be (true)
-      responseWithRole.body.extract[TransactionAttributeResponseJson].`type` equals(postTransactionAttributeJsonV400.`type`) should be (true)
+      responseWithRole.body.extractAs[TransactionAttributeResponseJson].name equals("test") should be (true)
+      responseWithRole.body.extractAs[TransactionAttributeResponseJson].value equals(postTransactionAttributeJsonV400.value) should be (true)
+      responseWithRole.body.extractAs[TransactionAttributeResponseJson].`type` equals(postTransactionAttributeJsonV400.`type`) should be (true)
     }
   }
 
@@ -187,7 +188,7 @@ class TransactionAttributesTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putTransactionAttributeJsonV400))
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateTransactionAttributeAtOneBank.toString)
@@ -216,9 +217,9 @@ class TransactionAttributesTest extends V400ServerSetup {
       val requestWithId = (v4_0_0_Request / "banks" / bankId / "accounts"/ accountId /"transactions" / transactionId / "attributes" / transactionAttributeId).PUT <@ (user1)
       val responseWithId = makePutRequest(requestWithId, write(putTransactionAttributeJsonV400))
 
-      responseWithId.body.extract[TransactionAttributeResponseJson].name  equals("test") should be (true)
-      responseWithId.body.extract[TransactionAttributeResponseJson].value  equals(putTransactionAttributeJsonV400.value) should be (true)
-      responseWithId.body.extract[TransactionAttributeResponseJson].`type`  equals(putTransactionAttributeJsonV400.`type`) should be (true)
+      responseWithId.body.extractAs[TransactionAttributeResponseJson].name  equals("test") should be (true)
+      responseWithId.body.extractAs[TransactionAttributeResponseJson].value  equals(putTransactionAttributeJsonV400.value) should be (true)
+      responseWithId.body.extractAs[TransactionAttributeResponseJson].`type`  equals(putTransactionAttributeJsonV400.`type`) should be (true)
     }
   }
 
@@ -240,7 +241,7 @@ class TransactionAttributesTest extends V400ServerSetup {
       val response400 = makePutRequest(request400, write(putTransactionAttributeJsonV400))
       Then("We should get a 404 and the attribute should be unchanged")
       response400.code should equal(404)
-      response400.body.extract[ErrorMessage].message should equal(TransactionAttributeNotFound)
+      response400.body.extractAs[ErrorMessage].message should equal(TransactionAttributeNotFound)
       val stored = Await.result(
         DoobieTransactionAttributeProvider.getTransactionAttributeById(otherAttribute.transactionAttributeId),
         Duration(30, "seconds")).openOrThrowException("attribute should still exist")
@@ -265,7 +266,7 @@ class TransactionAttributesTest extends V400ServerSetup {
         val response400 = makeGetRequest(request400)
         Then("We should get a 403")
         response400.code should equal(403)
-        response400.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+        response400.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
         Then("We grant the role to the user1")
         Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetTransactionAttributesAtOneBank.toString)
@@ -291,9 +292,9 @@ class TransactionAttributesTest extends V400ServerSetup {
         val requestWithId = (v4_0_0_Request / "banks" / bankId / "accounts"/ accountId /"transactions" / transactionId / "attributes" / transactionAttributeId).GET <@ (user1)
         val responseWithId = makeGetRequest(requestWithId)
 
-        responseWithId.body.extract[TransactionAttributeResponseJson].name equals(postTransactionAttributeJsonV400.name) should be (true)
-        responseWithId.body.extract[TransactionAttributeResponseJson].value equals(postTransactionAttributeJsonV400.value) should be (true)
-        responseWithId.body.extract[TransactionAttributeResponseJson].`type` equals(postTransactionAttributeJsonV400.`type`) should be (true)
+        responseWithId.body.extractAs[TransactionAttributeResponseJson].name equals(postTransactionAttributeJsonV400.name) should be (true)
+        responseWithId.body.extractAs[TransactionAttributeResponseJson].value equals(postTransactionAttributeJsonV400.value) should be (true)
+        responseWithId.body.extractAs[TransactionAttributeResponseJson].`type` equals(postTransactionAttributeJsonV400.`type`) should be (true)
       }
     }
 
@@ -316,7 +317,7 @@ class TransactionAttributesTest extends V400ServerSetup {
         val response400 = makeGetRequest(request400)
         Then("We should get a 404")
         response400.code should equal(404)
-        response400.body.extract[ErrorMessage].message should equal(TransactionAttributeNotFound)
+        response400.body.extractAs[ErrorMessage].message should equal(TransactionAttributeNotFound)
       }
     }
 

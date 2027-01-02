@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import code.api.util.APIUtil.OAuth._
 import code.api.util.APIUtil.OAuth.{Consumer, Token}
@@ -104,7 +105,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       val response = makePutRequest(request, write(PutConsentStatusJsonV400(status = "REJECTED")))
       Then("We should get a 404, as if the consent did not exist")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.ConsentNotFound)
       And("The consent's JWT is not returned")
       (response.body \ "jwt") should equal(JNothing)
     }
@@ -129,7 +130,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       val response = reject(consent.consentId)
       Then("The consent is rejected, and the answer says so")
       response.code should equal(200)
-      response.body.extract[ConsentJsonV310].status should equal(ConsentStatus.REJECTED.toString)
+      response.body.extractAs[ConsentJsonV310].status should equal(ConsentStatus.REJECTED.toString)
       storedStatus(consent.consentId) should equal(ConsentStatus.REJECTED.toString)
     }
 
@@ -224,14 +225,14 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       val fromAnotherApp = addUser(consent.consentId, user2, resourceUser2.userId)
       Then("We should get a 404, as if the consent did not exist, and no JWT")
       fromAnotherApp.code should equal(404)
-      fromAnotherApp.body.extract[ErrorMessage].message should startWith(ErrorMessages.ConsentNotFound)
+      fromAnotherApp.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.ConsentNotFound)
       (fromAnotherApp.body \ "jwt") should equal(JNothing)
 
       When("user1, signed in at the consent's own app, adds user2")
       val someoneElse = addUser(consent.consentId, user1, resourceUser2.userId)
       Then("We should get a 404 as well")
       someoneElse.code should equal(404)
-      someoneElse.body.extract[ErrorMessage].message should startWith(ErrorMessages.ConsentNotFound)
+      someoneElse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.ConsentNotFound)
 
       And("The consent still belongs to nobody")
       Option(storedUserId(consent.consentId)).forall(_.trim.isEmpty) should equal(true)

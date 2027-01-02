@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{canCreateRateLimits, canDeleteRateLimits, canReadCallLimits, canUpdateRateLimits, canUseGatey}
@@ -70,7 +71,7 @@ class GateyTest extends V600ServerSetup {
   private def access(bankId: String) = v7 / "banks" / bankId / "my" / "gatey-access"
   private def limits(consumerId: String) = v7 / "management" / "consumers" / consumerId / "gatey-limits"
 
-  private def message(response: code.setup.APIResponse) = response.body.extract[ErrorMessage].message
+  private def message(response: code.setup.APIResponse) = response.body.extractAs[ErrorMessage].message
   private def consumerId = testConsumer.consumerId
   private def bankId = testBankId1.value
 
@@ -113,7 +114,7 @@ class GateyTest extends V600ServerSetup {
   }
 
   private def versionsIn(response: code.setup.APIResponse): List[String] =
-    (response.body \ "scanned_api_versions").children.map(version => (version \ "fully_qualified_version").extract[String])
+    (response.body \ "scanned_api_versions").children.map(version => (version \ "fully_qualified_version").extractAs[String])
 
   /** A limit made through the provider, current unless dates are given. */
   private def limit(bankId: Option[String], userId: Option[String] = None, from: Date = new Date(System.currentTimeMillis() - day),
@@ -128,7 +129,7 @@ class GateyTest extends V600ServerSetup {
       ("from_date" -> from) ~ ("to_date" -> to)))
 
   private def limitIdsIn(response: code.setup.APIResponse): Set[String] =
-    (response.body \ "limits").children.map(item => (item \ "gatey_limit_id").extract[String]).toSet
+    (response.body \ "limits").children.map(item => (item \ "gatey_limit_id").extractAs[String]).toSet
 
   Feature("Get My Gatey Access") {
 
@@ -141,19 +142,19 @@ class GateyTest extends V600ServerSetup {
       When("user1 holds no CanUseGatey")
       val without = makeGetRequest(access(bankId).GET <@ (user1))
       without.code should equal(200)
-      (without.body \ "can_use_gatey").extract[Boolean] should equal(false)
-      (without.body \ "consumer_id").extract[String] should equal(consumerId)
-      (without.body \ "user_id").extract[String] should equal(resourceUser1.userId)
+      (without.body \ "can_use_gatey").extractAs[Boolean] should equal(false)
+      (without.body \ "consumer_id").extractAs[String] should equal(consumerId)
+      (without.body \ "user_id").extractAs[String] should equal(resourceUser1.userId)
 
       When("user1 holds CanUseGatey at SYS")
       Entitlement.entitlement.vend.addEntitlement(SYS, resourceUser1.userId, canUseGatey.toString)
-      (makeGetRequest(access(SYS).GET <@ (user1)).body \ "can_use_gatey").extract[Boolean] should equal(true)
+      (makeGetRequest(access(SYS).GET <@ (user1)).body \ "can_use_gatey").extractAs[Boolean] should equal(true)
       Then("it does not cover a bank")
-      (makeGetRequest(access(bankId).GET <@ (user1)).body \ "can_use_gatey").extract[Boolean] should equal(false)
+      (makeGetRequest(access(bankId).GET <@ (user1)).body \ "can_use_gatey").extractAs[Boolean] should equal(false)
 
       When("user1 also holds CanUseGatey at the bank")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUseGatey.toString)
-      (makeGetRequest(access(bankId).GET <@ (user1)).body \ "can_use_gatey").extract[Boolean] should equal(true)
+      (makeGetRequest(access(bankId).GET <@ (user1)).body \ "can_use_gatey").extractAs[Boolean] should equal(true)
     }
 
     Scenario("only the limits for this bank, this User and today are given", ApiEndpoint1, VersionOfApi) {
@@ -170,10 +171,10 @@ class GateyTest extends V600ServerSetup {
     }
 
     Scenario("cost limits are counted in the bank's currency, or EUR", ApiEndpoint1, VersionOfApi) {
-      (makeGetRequest(access(SYS).GET <@ (user1)).body \ "cost_currency").extract[String] should equal("EUR")
+      (makeGetRequest(access(SYS).GET <@ (user1)).body \ "cost_currency").extractAs[String] should equal("EUR")
       Await.result(code.bankattribute.BankAttributeX.bankAttributeProvider.vend.createOrUpdateBankAttribute(
         BankId(bankId), None, GateyLimits.CostCurrencyBankAttribute, BankAttributeType.STRING, "usd", Some(true)), 10.seconds)
-      (makeGetRequest(access(bankId).GET <@ (user1)).body \ "cost_currency").extract[String] should equal("USD")
+      (makeGetRequest(access(bankId).GET <@ (user1)).body \ "cost_currency").extractAs[String] should equal("USD")
     }
   }
 
@@ -192,18 +193,18 @@ class GateyTest extends V600ServerSetup {
 
       val created = makePostRequest(limits(consumerId).POST <@ (user1), limitBody(bankId = Some(bankId)))
       created.code should equal(201)
-      val gateyLimitId = (created.body \ "gatey_limit_id").extract[String]
-      (created.body \ "bank_id").extract[String] should equal(bankId)
-      (created.body \ "per_month").extract[Long] should equal(-1)
+      val gateyLimitId = (created.body \ "gatey_limit_id").extractAs[String]
+      (created.body \ "bank_id").extractAs[String] should equal(bankId)
+      (created.body \ "per_month").extractAs[Long] should equal(-1)
 
       val listed = makeGetRequest(limits(consumerId).GET <@ (user1))
       listed.code should equal(200)
-      (listed.body \ "gatey_limits").children.map(item => (item \ "gatey_limit_id").extract[String]) should equal(List(gateyLimitId))
+      (listed.body \ "gatey_limits").children.map(item => (item \ "gatey_limit_id").extractAs[String]) should equal(List(gateyLimitId))
 
       val updated = makePutRequest((limits(consumerId) / gateyLimitId).PUT <@ (user1), limitBody(unit = "cost", perMinute = 50))
       updated.code should equal(200)
-      (updated.body \ "unit").extract[String] should equal("cost")
-      (updated.body \ "per_minute").extract[Long] should equal(50)
+      (updated.body \ "unit").extractAs[String] should equal("cost")
+      (updated.body \ "per_minute").extractAs[Long] should equal(50)
       Then("a value left out of the update is removed")
       (updated.body \ "bank_id") should equal(JNothing)
 
@@ -253,22 +254,22 @@ class GateyTest extends V600ServerSetup {
       val versions = makeGetRequest((v7 / "api" / "versions").GET)
       versions.code should equal(200)
       versionsIn(versions) should contain allOf ("OBPv7.0.0", "GATEYv1")
-      val gatey = (versions.body \ "scanned_api_versions").children.find(version => (version \ "fully_qualified_version").extract[String] == "GATEYv1").get
-      (gatey \ "served_at").extract[String] should equal("https://gatey.example.com")
-      (gatey \ "url_prefix").extract[String] should equal("gatey")
+      val gatey = (versions.body \ "scanned_api_versions").children.find(version => (version \ "fully_qualified_version").extractAs[String] == "GATEYv1").get
+      (gatey \ "served_at").extractAs[String] should equal("https://gatey.example.com")
+      (gatey \ "url_prefix").extractAs[String] should equal("gatey")
 
       val docs = makeGetRequest((v7 / "resource-docs" / "GATEYv1" / "obp").GET)
       docs.code should equal(200)
-      (docs.body \ "served_at").extract[String] should equal("https://gatey.example.com")
-      val operationIds = (docs.body \ "resource_docs").children.map(doc => (doc \ "operation_id").extract[String])
+      (docs.body \ "served_at").extractAs[String] should equal("https://gatey.example.com")
+      val operationIds = (docs.body \ "resource_docs").children.map(doc => (doc \ "operation_id").extractAs[String])
       operationIds.toSet should equal(Set("GATEYv1-getRoot", "GATEYv1-getCaller"))
       Then("Gatey's errors are given as Gatey wrote them, without OBP-API's own")
-      val root = (docs.body \ "resource_docs").children.find(doc => (doc \ "operation_id").extract[String] == "GATEYv1-getRoot").get
+      val root = (docs.body \ "resource_docs").children.find(doc => (doc \ "operation_id").extractAs[String] == "GATEYv1-getRoot").get
       (root \ "error_response_bodies").extract[List[String]] should equal(List("GATEY-10001: No token."))
 
       val openApi = makeGetRequest((v7 / "resource-docs" / "GATEYv1" / "openapi").GET)
       openApi.code should equal(200)
-      ((openApi.body \ "servers")(0) \ "url").extract[String] should equal("https://gatey.example.com")
+      ((openApi.body \ "servers")(0) \ "url").extractAs[String] should equal("https://gatey.example.com")
       (openApi.body \ "paths").asInstanceOf[JObject].obj.map(_._1).toSet should equal(Set("/gatey/v1/root", "/gatey/v1/caller"))
     }
 
@@ -282,11 +283,11 @@ class GateyTest extends V600ServerSetup {
       withGateyDocs()
       val glossary = makeGetRequest((v7 / "api" / "glossary").GET)
       glossary.code should equal(200)
-      val titles = (glossary.body \ "glossary_items").children.map(item => (item \ "title").extract[String])
+      val titles = (glossary.body \ "glossary_items").children.map(item => (item \ "title").extractAs[String])
       titles should contain allOf ("Gatey", "Gatey: Who Is Calling")
       titles.count(_ == "Gatey Access and Limits") should equal(1)
       titles.count(_ == "Account Access") should equal(1)
-      val ours = (glossary.body \ "glossary_items").children.find(item => (item \ "title").extract[String] == "Gatey Access and Limits").get
+      val ours = (glossary.body \ "glossary_items").children.find(item => (item \ "title").extractAs[String] == "Gatey Access and Limits").get
       compact(render(ours)) should not include "attempt to replace"
     }
   }

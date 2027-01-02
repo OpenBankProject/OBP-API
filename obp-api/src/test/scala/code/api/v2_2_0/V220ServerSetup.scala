@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v2_2_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import org.json4s.jvalue2extractable
 import code.api.v1_2_1.BanksJSON
@@ -64,7 +65,7 @@ trait V220ServerSetup extends ServerSetupWithTestData with  DefaultUsers{
       makeGetRequest(request)
     }
     
-    val banksJson = getBanksInfo.body.extract[code.api.v4_0_0.BanksJson400]
+    val banksJson = getBanksInfo.body.extractAs[code.api.v4_0_0.BanksJson400]
     val randomPosition = nextInt(banksJson.banks.size)
     val bank = banksJson.banks(randomPosition)
     bank.id
@@ -79,7 +80,7 @@ trait V220ServerSetup extends ServerSetupWithTestData with  DefaultUsers{
       makeGetRequest(request)
     }
     
-    val accountsJson = getPrivateAccounts(bankId, user1).body.extract[BasicAccountsJSON].accounts //TODO, how to make this map automatically. 
+    val accountsJson = getPrivateAccounts(bankId, user1).body.extractAs[BasicAccountsJSON].accounts //TODO, how to make this map automatically. 
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition).id
     

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.fx
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.cache.Caching
 import code.api.util.{APIUtil, CallContext, CustomJsonFormats}
 import code.bankconnectors.LocalMappedConnectorInternal
@@ -160,13 +161,13 @@ object fx extends MdcLoggable {
         val filename = s"/fallbackexchangerates/${fromCurrency.toLowerCase}.json"
         loadResource(filename) match {
           case Some(payload) =>
-            val fxRate: ExchangeRate = (parse(payload) \ toCurrency.toLowerCase()).extract[ExchangeRate]
+            val fxRate: ExchangeRate = (parse(payload) \ toCurrency.toLowerCase()).extractAs[ExchangeRate]
             Some(fxRate.rate)
           case None =>
             val filename2 = s"/fallbackexchangerates/${toCurrency.toLowerCase}.json"
             loadResource(filename2) match {
               case Some(payload) =>
-                val fxRate: ExchangeRate = (parse(payload) \ fromCurrency.toLowerCase()).extract[ExchangeRate]
+                val fxRate: ExchangeRate = (parse(payload) \ fromCurrency.toLowerCase()).extractAs[ExchangeRate]
                 Some(fxRate.inverseRate)
               case None =>
                 logger.debug(s"getFallbackExchangeRate Could not find / load $filename2")

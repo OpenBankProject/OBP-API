@@ -535,6 +535,9 @@ class Boot extends MdcLoggable {
     // Data retention: runs the enabled retention policies (see RETENTION_PLAN.md). Off by default.
     code.scheduler.RetentionScheduler.startIfEnabled()
 
+    // Entitlement requests nobody granted in time are deleted and their users emailed.
+    code.scheduler.EntitlementRequestExpiryScheduler.startIfEnabled()
+
 
     // connector.name.export.as.endpoints: check the exported connector fits the `connector` prop.
     // The routes themselves are served by ConnectorEndpoints.routes in Http4sApp.

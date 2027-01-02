@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.UKOpenBanking.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.data.{Kleisli, OptionT}
 import cats.effect.IO
@@ -89,7 +90,7 @@ object Http4sUKOBv310AccountAccess extends MdcLoggable {
           // ConsentDoesNotMatchUser check). Only carry a genuine PSU session through.
           createdByUser = code.api.util.Consent.genuinePsu(cc)
           consentJson <- Future.fromTry(scala.util.Try(
-            com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("{}")).extract[ConsentPostBodyUKV310]
+            com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("{}")).extractAs[ConsentPostBodyUKV310]
           ))
           // Separate step (not inlined into the saveUKConsent call below) so a bad date string
           // fails here -> 400. NewStyle.function.tryons (not Future.fromTry) is required for
@@ -248,7 +249,7 @@ object Http4sUKOBv310AccountAccess extends MdcLoggable {
           }
           _ <- Consent.assertUKConsentAccess(consent.userId, consent.consumerId, cc)
           consentViews <- Future(JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken).map(
-            com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT].views.map(_.view_id)
+            com.openbankproject.commons.util.JsonAliases.parse(_).extractAs[ConsentJWT].views.map(_.view_id)
           )) map { unboxFullOrFail(_, Some(cc), s"$ConsentViewNotFund ($consentId)") }
         } yield {
           com.openbankproject.commons.util.JsonAliases.parse(s"""{

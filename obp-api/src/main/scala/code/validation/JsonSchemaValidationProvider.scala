@@ -27,17 +27,18 @@ TESOBE (http://www.tesobe.com/)
 
 package code.validation
 
+import code.util.Inject
+
 /* For CardAttribute */
 
 import org.json4s._
 import com.openbankproject.commons.util.JsonAble
 import net.liftweb.common.Box
 import org.json4s.{Formats, JsonAST}
-import net.liftweb.util.SimpleInjector
 import org.json4s.JsonDSL._
 import com.openbankproject.commons.util.json
 
-object JsonSchemaValidationProvider extends SimpleInjector {
+object JsonSchemaValidationProvider {
 
   val validationProvider = new Inject(() => buildOne) {}
 

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.{postAgentJsonV510, putAgentJsonV510}
 import code.api.util.ErrorMessages.{AgentAccountLinkNotFound, AgentNotFound, BankNotFound, UserHasMissingRoles, AuthenticatedUserIsRequired}
@@ -64,54 +65,54 @@ class AgentTest extends V510ServerSetup {
       val request = (v5_1_0_Request / "banks" / "BANK_ID" / "agents").POST
       val response = makePostRequest(request, write(postAgentJsonV510))
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
       
       {
         val request = (v5_1_0_Request / "banks" / "BANK_ID" / "agents"/ "agentId").PUT
         val response = makePutRequest(request, write(putAgentJsonV510))
         response.code should equal(401)
-        response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired) 
+        response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired) 
       }
       
       {
         val request = (v5_1_0_Request / "banks" / "BANK_ID" / "agents").GET
         val response = makeGetRequest(request)
         response.code should equal(404)
-        response.body.extract[ErrorMessage].message contains (BankNotFound) shouldBe(true) 
+        response.body.extractAs[ErrorMessage].message contains (BankNotFound) shouldBe(true) 
       }
       
       {
         val request = (v5_1_0_Request / "banks" / "BANK_ID" / "agents"/"agentId").GET
         val response = makeGetRequest(request)
         response.code should equal(401)
-        response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired) 
+        response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired) 
       }
     }
     Scenario(s"We will test all endpoints wrong Bankid", CreateAgent, UpdateAgentStatus,GetAgent, GetAgents, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / "BANK_ID" / "agents").POST <@ (user1)
       val response = makePostRequest(request, write(postAgentJsonV510))
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message contains (BankNotFound) shouldBe(true)
+      response.body.extractAs[ErrorMessage].message contains (BankNotFound) shouldBe(true)
 
       {
         val request = (v5_1_0_Request / "banks" / "BANK_ID" / "agents"/ "agentId").PUT <@ (user1)
         val response = makePutRequest(request, write(putAgentJsonV510))
         response.code should equal(404)
-        response.body.extract[ErrorMessage].message contains (BankNotFound) shouldBe(true)
+        response.body.extractAs[ErrorMessage].message contains (BankNotFound) shouldBe(true)
       }
       
       {
         val request = (v5_1_0_Request / "banks" / "BANK_ID" / "agents").GET <@ (user1)
         val response = makeGetRequest(request)
         response.code should equal(404)
-        response.body.extract[ErrorMessage].message contains (BankNotFound) shouldBe(true) 
+        response.body.extractAs[ErrorMessage].message contains (BankNotFound) shouldBe(true) 
       }
       
       {
         val request = (v5_1_0_Request / "banks" / "BANK_ID" / "agents"/"agentId").GET <@ (user1)
         val response = makeGetRequest(request)
         response.code should equal(404)
-        response.body.extract[ErrorMessage].message contains (BankNotFound) shouldBe(true)
+        response.body.extractAs[ErrorMessage].message contains (BankNotFound) shouldBe(true)
       }
     }
     
@@ -121,13 +122,13 @@ class AgentTest extends V510ServerSetup {
       val request = (v5_1_0_Request / "banks" / bankId / "agents").POST  <@ (user1) 
       val response = makePostRequest(request, write(postAgentJsonV510))
       response.code should equal(201)
-      val agentId = response.body.extract[AgentJsonV510].agent_id
+      val agentId = response.body.extractAs[AgentJsonV510].agent_id
       
       {
         val request = (v5_1_0_Request / "banks" / bankId / "agents"/ agentId).PUT <@user1
         val response = makePutRequest(request, write(putAgentJsonV510))
         response.code should equal(403)
-        response.body.extract[ErrorMessage].message contains UserHasMissingRoles shouldBe(true)
+        response.body.extractAs[ErrorMessage].message contains UserHasMissingRoles shouldBe(true)
       }
 
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateAgentStatusAtOneBank.toString)
@@ -142,7 +143,7 @@ class AgentTest extends V510ServerSetup {
         val request = (v5_1_0_Request / "banks" / bankId2 / "agents"/ agentId).PUT <@user1
         val response = makePutRequest(request, write(putAgentJsonV510))
         response.code should equal(403)
-        response.body.extract[ErrorMessage].message contains UserHasMissingRoles shouldBe(true)
+        response.body.extractAs[ErrorMessage].message contains UserHasMissingRoles shouldBe(true)
       }
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateAgentStatusAtAnyBank.toString)
 
@@ -157,7 +158,7 @@ class AgentTest extends V510ServerSetup {
         val request = (v5_1_0_Request / "banks" / bankId2 / "agents"/ agentId).PUT <@user1
         val response = makePutRequest(request, write(putAgentJsonV510))
         response.code should equal(404)
-        response.body.extract[ErrorMessage].message contains AgentNotFound shouldBe(true)
+        response.body.extractAs[ErrorMessage].message contains AgentNotFound shouldBe(true)
       }
     }
 
@@ -165,7 +166,7 @@ class AgentTest extends V510ServerSetup {
       val request = (v5_1_0_Request / "banks" / testBankId2.value / "agents").POST <@ (user1)
       val response = makePostRequest(request, write(postAgentJsonV510))
       response.code should equal(201)
-      val agentId = response.body.extract[AgentJsonV510].agent_id
+      val agentId = response.body.extractAs[AgentJsonV510].agent_id
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canUpdateAgentStatusAtOneBank.toString)
 
       When("We update the agent through a bank that is not its own")
@@ -173,7 +174,7 @@ class AgentTest extends V510ServerSetup {
       val responsePut = makePutRequest(requestPut, write(putAgentJsonV510))
       Then("We should get a 404")
       responsePut.code should equal(404)
-      responsePut.body.extract[ErrorMessage].message contains AgentNotFound shouldBe(true)
+      responsePut.body.extractAs[ErrorMessage].message contains AgentNotFound shouldBe(true)
       And("The agent is unchanged")
       val stored = AgentX.agentProvider.vend.getAgentByAgentId(agentId).openOrThrowException("the test agent is gone")
       stored.isPendingAgent should equal(true)
@@ -185,7 +186,7 @@ class AgentTest extends V510ServerSetup {
       val response = makePostRequest(request, write(postAgentJsonV510))
       response.code should equal(201)
       val otherBankLink = CustomerAccountLinkX.customerAccountLink.vend
-        .getCustomerAccountLinksByCustomerId(response.body.extract[AgentJsonV510].agent_id)
+        .getCustomerAccountLinksByCustomerId(response.body.extractAs[AgentJsonV510].agent_id)
         .openOrThrowException("could not read the test link").head
       // agent created directly, so it has no account at its own bank
       val agent = Await.result(
@@ -200,7 +201,7 @@ class AgentTest extends V510ServerSetup {
       val responsePut = makePutRequest(requestPut, write(putAgentJsonV510))
       Then("We should get a 400, as for an agent without an account")
       responsePut.code should equal(400)
-      responsePut.body.extract[ErrorMessage].message contains AgentAccountLinkNotFound shouldBe(true)
+      responsePut.body.extractAs[ErrorMessage].message contains AgentAccountLinkNotFound shouldBe(true)
       And("The agent is unchanged")
       val stored = AgentX.agentProvider.vend.getAgentByAgentId(agent.agentId).openOrThrowException("the test agent is gone")
       stored.isPendingAgent should equal(true)
@@ -212,25 +213,25 @@ class AgentTest extends V510ServerSetup {
       val request = (v5_1_0_Request / "banks" / bankId / "agents").POST <@ (user1) 
       val response = makePostRequest(request, write(postAgentJsonV510))
       response.code should equal(201)
-      val agentId = response.body.extract[AgentJsonV510].agent_id
+      val agentId = response.body.extractAs[AgentJsonV510].agent_id
 
       {
         val request = (v5_1_0_Request / "banks" / bankId / "agents"/ agentId).GET <@ (user1)
         val response = makeGetRequest(request)
         response.code should equal(200)
-        response.body.extract[AgentJsonV510].agent_id should equal(agentId)
-        response.body.extract[AgentJsonV510].legal_name should equal(postAgentJsonV510.legal_name)
-        response.body.extract[AgentJsonV510].currency should equal(postAgentJsonV510.currency)
-        response.body.extract[AgentJsonV510].mobile_phone_number should equal(postAgentJsonV510.mobile_phone_number)
-        response.body.extract[AgentJsonV510].is_pending_agent should equal(true)
-        response.body.extract[AgentJsonV510].is_confirmed_agent should equal(false)
+        response.body.extractAs[AgentJsonV510].agent_id should equal(agentId)
+        response.body.extractAs[AgentJsonV510].legal_name should equal(postAgentJsonV510.legal_name)
+        response.body.extractAs[AgentJsonV510].currency should equal(postAgentJsonV510.currency)
+        response.body.extractAs[AgentJsonV510].mobile_phone_number should equal(postAgentJsonV510.mobile_phone_number)
+        response.body.extractAs[AgentJsonV510].is_pending_agent should equal(true)
+        response.body.extractAs[AgentJsonV510].is_confirmed_agent should equal(false)
       }
       
       {
         val request = (v5_1_0_Request / "banks" / bankId / "agents").GET
         val response = makeGetRequest(request)
         response.code should equal(200)
-        response.body.extract[MinimalAgentsJsonV510].agents.length shouldBe(0)
+        response.body.extractAs[MinimalAgentsJsonV510].agents.length shouldBe(0)
       }
 
       {
@@ -238,8 +239,8 @@ class AgentTest extends V510ServerSetup {
         val request = (v5_1_0_Request / "banks" / bankId / "agents"/ agentId).PUT <@user1
         val response = makePutRequest(request, write(putAgentJsonV510))
         response.code should equal(200)
-        response.body.extract[AgentJsonV510].is_pending_agent should equal(putAgentJsonV510.is_pending_agent)
-        response.body.extract[AgentJsonV510].is_confirmed_agent should equal(putAgentJsonV510.is_confirmed_agent)
+        response.body.extractAs[AgentJsonV510].is_pending_agent should equal(putAgentJsonV510.is_pending_agent)
+        response.body.extractAs[AgentJsonV510].is_confirmed_agent should equal(putAgentJsonV510.is_confirmed_agent)
       }
 
       //After updated the status, we can get the agents back ;
@@ -247,9 +248,9 @@ class AgentTest extends V510ServerSetup {
         val request = (v5_1_0_Request / "banks" / bankId / "agents").GET
         val response = makeGetRequest(request)
         response.code should equal(200)
-        response.body.extract[MinimalAgentsJsonV510].agents.length shouldBe(1)
-        response.body.extract[MinimalAgentsJsonV510].agents.head.agent_number should equal(postAgentJsonV510.agent_number)
-        response.body.extract[MinimalAgentsJsonV510].agents.head.legal_name should equal(postAgentJsonV510.legal_name)
+        response.body.extractAs[MinimalAgentsJsonV510].agents.length shouldBe(1)
+        response.body.extractAs[MinimalAgentsJsonV510].agents.head.agent_number should equal(postAgentJsonV510.agent_number)
+        response.body.extractAs[MinimalAgentsJsonV510].agents.head.legal_name should equal(postAgentJsonV510.legal_name)
       }
       
       

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.Constant
 import code.api.util.APIUtil.OAuth._
@@ -65,13 +66,13 @@ class TelemetryEndpointTest extends V600ServerSetup {
     Scenario("Anonymous access fails with 401", ApiEndpoint, VersionOfApi) {
       val response = makeGetRequest(telemetryRequest.GET)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("A logged-in user without CanGetTelemetry gets 403", ApiEndpoint, VersionOfApi) {
       val response = makeGetRequest(telemetryRequest.GET <@ (user1))
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetTelemetry)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetTelemetry)
     }
 
     Scenario("A user with CanGetTelemetry sees this instance's Telemetry", ApiEndpoint, VersionOfApi) {
@@ -80,7 +81,7 @@ class TelemetryEndpointTest extends V600ServerSetup {
       }
       first.code should equal(200)
       second.code should equal(200)
-      val telemetry = second.body.extract[TelemetryJsonV700]
+      val telemetry = second.body.extractAs[TelemetryJsonV700]
 
       Then("it names the instance that answered")
       telemetry.api_instance_id should equal(Constant.ApiInstanceId)
@@ -117,7 +118,7 @@ class TelemetryEndpointTest extends V600ServerSetup {
       Given("a list endpoint and a Connector call that is memoised with a key built by CacheKey")
       makeGetRequest((v7_0_0_Request / "banks").GET).code should equal(200)
       val response = withTelemetryRole { makeGetRequest(telemetryRequest.GET <@ (user1)) }
-      val meters = response.body.extract[TelemetryJsonV700].meters
+      val meters = response.body.extractAs[TelemetryJsonV700].meters
 
       Then("the list response's item count was recorded under its operation id")
       meters.exists(meter => meter.name == "obp.api.endpoint.response.items" && meter.tags.get("operation").exists(_.endsWith("-getBanks"))) shouldBe true
@@ -134,7 +135,7 @@ class TelemetryEndpointTest extends V600ServerSetup {
         makeGetRequest(telemetryRequest.GET <@ (user1) <<? List("name_prefix" -> "jvm.memory"))
       }
       response.code should equal(200)
-      val names = response.body.extract[TelemetryJsonV700].meters.map(_.name)
+      val names = response.body.extractAs[TelemetryJsonV700].meters.map(_.name)
       names should not be empty
       all(names) should startWith("jvm.memory")
     }
@@ -151,7 +152,7 @@ class TelemetryEndpointTest extends V600ServerSetup {
 
       Then("Telemetry is returned to the Consumer acting as itself")
       response.code should equal(200)
-      response.body.extract[TelemetryJsonV700].api_instance_id should equal(Constant.ApiInstanceId)
+      response.body.extractAs[TelemetryJsonV700].api_instance_id should equal(Constant.ApiInstanceId)
 
       And("a person calling through testConsumer2, without an Entitlement, is refused")
       personResponse.code should equal(403)

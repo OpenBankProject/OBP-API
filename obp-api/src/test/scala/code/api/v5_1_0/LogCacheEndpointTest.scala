@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanGetSystemLogCacheAll,CanGetSystemLogCacheError,CanGetSystemLogCacheInfo}
@@ -58,7 +59,7 @@ class LogCacheEndpointTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -69,9 +70,9 @@ class LogCacheEndpointTest extends V510ServerSetup {
       val response = makeGetRequest(request)
       Then("error should be " + UserHasMissingRoles + CanGetSystemLogCacheAll)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message contains (UserHasMissingRoles) shouldBe (true)
-      response.body.extract[ErrorMessage].message contains CanGetSystemLogCacheInfo.toString() shouldBe (true)
-      response.body.extract[ErrorMessage].message contains CanGetSystemLogCacheAll.toString() shouldBe (true)
+      response.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles) shouldBe (true)
+      response.body.extractAs[ErrorMessage].message contains CanGetSystemLogCacheInfo.toString() shouldBe (true)
+      response.body.extractAs[ErrorMessage].message contains CanGetSystemLogCacheAll.toString() shouldBe (true)
     }
   }
 
@@ -86,7 +87,7 @@ class LogCacheEndpointTest extends V510ServerSetup {
       
       Then("We should get a successful response")
       response.code should equal(200)
-      val json = response.body.extract[JObject]
+      val json = response.body.extractAs[JObject]
       
       And("The response should contain log entries")
       (json \ "entries") should not be JNothing
@@ -104,10 +105,10 @@ class LogCacheEndpointTest extends V510ServerSetup {
       
       Then("We should get a successful response")
       response.code should equal(200)
-      val json = response.body.extract[JObject]
+      val json = response.body.extractAs[JObject]
       
       And("The response should contain limited log entries")
-      val entries = (json \ "entries").extract[JArray]
+      val entries = (json \ "entries").extractAs[JArray]
       entries.values.asInstanceOf[List[_]].size should be <= 5
     }
   }
@@ -123,7 +124,7 @@ class LogCacheEndpointTest extends V510ServerSetup {
       
       Then("We should get a successful response")
       response.code should equal(200)
-      val json = response.body.extract[JObject]
+      val json = response.body.extractAs[JObject]
       
       And("The response should contain log entries starting from offset")
       (json \ "entries") should not be JNothing
@@ -141,10 +142,10 @@ class LogCacheEndpointTest extends V510ServerSetup {
       
       Then("We should get a successful response")
       response.code should equal(200)
-      val json = response.body.extract[JObject]
+      val json = response.body.extractAs[JObject]
       
       And("The response should contain paginated log entries")
-      val entries = (json \ "entries").extract[JArray]
+      val entries = (json \ "entries").extractAs[JArray]
       entries.values.asInstanceOf[List[_]].size should be <= 3
     }
   }
@@ -160,10 +161,10 @@ class LogCacheEndpointTest extends V510ServerSetup {
       
       Then("We should get a not found response since endpoint does not exist")
       response.code should equal(400)
-      val json = response.body.extract[JObject]
+      val json = response.body.extractAs[JObject]
       
       And("The response should contain the correct error message")
-      val message = (json \ "message").extract[String]
+      val message = (json \ "message").extractAs[String]
       message should include("wrong value for obp_limit parameter")
     }
 
@@ -177,10 +178,10 @@ class LogCacheEndpointTest extends V510ServerSetup {
       
       Then("We should get a successful response")
       response.code should equal(200)
-      val json = response.body.extract[JObject]
+      val json = response.body.extractAs[JObject]
       
       And("The response should not fail")
-      val entries = (json \ "entries").extract[JArray]
+      val entries = (json \ "entries").extractAs[JArray]
       entries.values.asInstanceOf[List[_]].size should be >= 0
     }
 
@@ -194,10 +195,10 @@ class LogCacheEndpointTest extends V510ServerSetup {
       
       Then("We should get a successful response")
       response.code should equal(200)
-      val json = response.body.extract[JObject]
+      val json = response.body.extractAs[JObject]
       
       And("The response should contain at most 1 entry")
-      val entries = (json \ "entries").extract[JArray]
+      val entries = (json \ "entries").extractAs[JArray]
       entries.values.asInstanceOf[List[_]].size should be <= 1
     }
   }
@@ -216,7 +217,7 @@ class LogCacheEndpointTest extends V510ServerSetup {
         
         Then(s"We should get successful response for log level $logLevel")
         response.code should equal(200)
-        val json = response.body.extract[JObject]
+        val json = response.body.extractAs[JObject]
         
         And("The response should have the correct structure")
         (json \ "entries") should not be JNothing

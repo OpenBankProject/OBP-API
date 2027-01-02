@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors.rabbitmq
 
+import scala.reflect.ClassTag
 import org.json4s._
 import code.amqpbroker.{AmqpBankBroker, AmqpBankConnections}
 import code.api.util.ErrorMessages.{AdapterUnknownError, BankAdapterQueueNotFound, UnknownError}
@@ -36,7 +37,6 @@ import code.util.Helper.MdcLoggable
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.TopicTrait
 import net.liftweb.common.{Box, Empty, Failure, Full}
-import org.json4s.native.Serialization.write
 import com.rabbitmq.client.AMQP.BasicProperties
 import com.rabbitmq.client._
 import java.util
@@ -147,9 +147,9 @@ object RabbitMQUtils extends MdcLoggable{
    * Send a message to an Adapter and wait for its answer. A bank with a broker record (AmqpBankBroker) has its own Adapter, which reads BANK_ADAPTER_QUEUE_NAME on the bank's own virtual host.
    * Messages for other banks, and those for no particular bank, go to the shared broker in the rabbitmq_connector.* props. A bank with a record never falls back to the shared broker.
    */
-  def sendRequestUndGetResponseFromRabbitMQ[T: Manifest](messageId: String, outBound: TopicTrait, bankId: Option[String]): Future[Box[T]] = {
+  def sendRequestUndGetResponseFromRabbitMQ[T: ClassTag](messageId: String, outBound: TopicTrait, bankId: Option[String]): Future[Box[T]] = {
 
-    val rabbitRequestJsonString: String = write(outBound) // convert OutBound to json string
+    val rabbitRequestJsonString: String = Connector.writeOutBound(outBound)
 
     var connectionOpt: Option[com.rabbitmq.client.Connection] = None
 

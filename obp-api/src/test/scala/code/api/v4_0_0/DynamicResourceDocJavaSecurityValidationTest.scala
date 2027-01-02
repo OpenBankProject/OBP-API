@@ -1,5 +1,6 @@
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.ApiRole
@@ -138,7 +139,7 @@ class DynamicResourceDocJavaSecurityValidationTest extends V400ServerSetup {
       withClue(s"direct ${directResp.body}, via a local object ${hiddenResp.body}: ") {
         directResp.code should equal(400)
         hiddenResp.code should equal(400)
-        hiddenResp.body.extract[ErrorMessage].message should include(DynamicResourceDocMethodDependency)
+        hiddenResp.body.extractAs[ErrorMessage].message should include(DynamicResourceDocMethodDependency)
       }
     }
 
@@ -224,7 +225,7 @@ class DynamicResourceDocJavaSecurityValidationTest extends V400ServerSetup {
 
       Then("the compile is rejected with 400 DynamicResourceDocMethodDependency, not accepted")
       resp.code should equal(400)
-      resp.body.extract[ErrorMessage].message should include(DynamicResourceDocMethodDependency)
+      resp.body.extractAs[ErrorMessage].message should include(DynamicResourceDocMethodDependency)
     }
 
     // Regression guard for the bug createJavaHttp4sEndpoint had before it split compilation from
@@ -261,7 +262,7 @@ class DynamicResourceDocJavaSecurityValidationTest extends V400ServerSetup {
 
       Then("the second create is still rejected -- the compile-result cache must not bypass fresh validation")
       secondResp.code should equal(400)
-      secondResp.body.extract[ErrorMessage].message should include(DynamicResourceDocMethodDependency)
+      secondResp.body.extractAs[ErrorMessage].message should include(DynamicResourceDocMethodDependency)
     }
   }
 }

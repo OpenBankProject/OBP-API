@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.DynamicData.{DynamicData, DynamicDataAccess, DynamicDataProvider}
 import code.accountholders.MapperAccountHolders
@@ -81,7 +82,7 @@ class DeleteBankCascadeTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access") {
@@ -92,7 +93,7 @@ class DeleteBankCascadeTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      val errorMessage = response400.body.extract[ErrorMessage].message
+      val errorMessage = response400.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanDeleteBankCascade.toString()) should be (true)
     }
@@ -109,7 +110,7 @@ class DeleteBankCascadeTest extends V400ServerSetup {
   
       Then("We should get a 201")
       response400.code should equal(201)
-      val account = response400.body.extract[CreateAccountResponseJsonV310]
+      val account = response400.body.extractAs[CreateAccountResponseJsonV310]
       account.account_id should not be empty
 
       val postBodyView = createViewJsonV300.copy(name = "_cascade_delete", metadata_view = "_cascade_delete", is_public = false).toCreateViewJson
@@ -167,7 +168,7 @@ class DeleteBankCascadeTest extends V400ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 200")
       response.code should equal(200)
-      val responseBody = response.body.extract[CustomersMinimalJsonV400]
+      val responseBody = response.body.extractAs[CustomersMinimalJsonV400]
       responseBody.customers.length equals 0
     }
     Scenario("We delete a bank whose accounts have paid by transaction requests", ApiEndpoint1, VersionOfApi) {

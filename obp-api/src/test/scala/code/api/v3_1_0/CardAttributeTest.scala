@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v3_1_0
 
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.createPhysicalCardJsonV310
@@ -79,7 +80,7 @@ class CardAttributeTest extends V310ServerSetup with DefaultUsers {
       val postCustomerJson = SwaggerDefinitionsJSON.postCustomerJsonV310
       Entitlement.entitlement.vend.addEntitlement(testBank.value, resourceUser1.userId, CanCreateCustomer.toString)
       val responseCustomer310 = makePostRequest(requestForCreateCustomer, write(postCustomerJson))
-      val customerId = responseCustomer310.body.extract[CustomerJsonV310].customer_id
+      val customerId = responseCustomer310.body.extractAs[CustomerJsonV310].customer_id
       
       val properCardJson = dummyCard.copy(account_id = testAccount.value, issue_number = "123", customer_id = customerId)
 
@@ -152,7 +153,7 @@ class CardAttributeTest extends V310ServerSetup with DefaultUsers {
       val response = makePostRequest(request, write(cardAttributeJson))
       Then("We should get a 403 naming the missing role")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + ApiRole.canCreateCardsForBank)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + ApiRole.canCreateCardsForBank)
     }
 
     Scenario("Update Card Attribute without CanUpdateCardsForBank", VersionOfApi) {
@@ -161,7 +162,7 @@ class CardAttributeTest extends V310ServerSetup with DefaultUsers {
       val response = makePutRequest(request, write(cardAttributeJson))
       Then("We should get a 403 naming the missing role")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + ApiRole.canUpdateCardsForBank)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + ApiRole.canUpdateCardsForBank)
     }
 
     Scenario("Update Card Attribute refuses an attribute of another bank's card", VersionOfApi) {
@@ -189,7 +190,7 @@ class CardAttributeTest extends V310ServerSetup with DefaultUsers {
 
       Then("We should get a 404 and the attribute is left as it was")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(CardAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(CardAttributeNotFound)
       val kept = Await.result(DoobieCardAttributeProvider.getCardAttributeById(attributeId), Duration(30, "seconds"))
         .openOrThrowException("attribute not found")
       kept.cardId should equal(Some(otherCardId))

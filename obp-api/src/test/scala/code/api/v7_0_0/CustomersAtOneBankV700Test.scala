@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import java.util.Date
 
@@ -85,7 +86,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
   private def ids(query: (String, String)*): List[String] = {
     val response = withRole { get(query: _*) }
     withClue(response.body) { response.code should equal(200) }
-    response.body.extract[CustomersWithAttributesJsonV700].customers.map(_.customer_id)
+    response.body.extractAs[CustomersWithAttributesJsonV700].customers.map(_.customer_id)
   }
 
   Feature(s"Get Customers at Bank, filtered by Customer Attributes - GET /banks/BANK_ID/customers - $VersionOfApi") {
@@ -105,7 +106,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       Seq("", ",", " , ").foreach { value =>
         val response = withRole { get("organisation_kind" -> value) }
         withClue(s"value '$value': ${response.body}") { response.code should equal(400) }
-        response.body.extract[ErrorMessage].message should include(InvalidUrlParameters)
+        response.body.extractAs[ErrorMessage].message should include(InvalidUrlParameters)
       }
     }
 
@@ -165,7 +166,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
     Scenario("It needs the Role", CustomersAtOneBank, VersionOfApi) {
       val response = get()
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+      response.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
     }
 
     Scenario("Without attribute parameters it lists the bank's Customers with their attributes", CustomersAtOneBank, VersionOfApi) {
@@ -175,7 +176,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       withClue(response.body) { response.code should equal(200) }
       And("it is served by v7.0.0 itself, not passed on to v6.0.0")
       response.headers.flatMap(h => Option(h.get("X-OBP-Version-Served"))) should equal(None)
-      val listed = response.body.extract[CustomersWithAttributesJsonV700].customers.find(_.customer_id == customerId)
+      val listed = response.body.extractAs[CustomersWithAttributesJsonV700].customers.find(_.customer_id == customerId)
       listed.map(_.customer_attributes.map(a => a.name -> a.value)) should equal(Some(List("organisation_kind" -> kind)))
     }
 
@@ -202,7 +203,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
     Scenario("A query parameter name given twice is refused, as on every endpoint", CustomersAtOneBank, VersionOfApi) {
       val response = withRole { get("organisation_kind" -> "university", "organisation_kind" -> "regulator") }
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should include(DuplicateQueryParameters)
+      response.body.extractAs[ErrorMessage].message should include(DuplicateQueryParameters)
     }
 
     Scenario("limit and offset page through the matching Customers only", CustomersAtOneBank, VersionOfApi) {

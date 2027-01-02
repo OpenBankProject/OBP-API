@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.Constant.{SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID}
@@ -126,10 +127,10 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
     try withConnectorRoutings(BankIdAccountId(testBankId1, accountId), routing) {
       val responsePost = makePostRequest((V1_3_BG / "consents").POST <@ (user1), write(consentBody))
       responsePost.code should equal(201)
-      val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
+      val consentId = responsePost.body.extractAs[PostConsentResponseJson].consentId
       val responseStart = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), StartAuthorisationBody)
       responseStart.code should be (201)
-      val authorisationId = responseStart.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = responseStart.body.extractAs[StartConsentAuthorisationJson].authorisationId
       makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1),
         ScaAnswerBody).code should be (200)
       (accountId, consentViewsOf(consentId).map(v => (v.bank_id, v.account_id, v.view_id)))
@@ -211,7 +212,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 401 ")
       response.code should equal(401)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(AuthenticatedUserIsRequired)
     }
 
     Scenario("A user who reaches no account through Berlin Group gets an empty list", BerlinGroupV1_3, getAccountList) {
@@ -241,7 +242,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
         Then("We should get a 200 listing the readable account and not the one only the connector added")
         response.code should equal(200)
-        val listed = (response.body \ "accounts").children.map(account => (account \ "resourceId").extract[String])
+        val listed = (response.body \ "accounts").children.map(account => (account \ "resourceId").extractAs[String])
         listed should equal(List(readable.value))
 
         And("the account the connector added is named in a warning, so an account that goes missing can be traced")
@@ -276,7 +277,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         response.code should equal(200)
         val listed = (response.body \ "accounts").children.filter(account => (account \ "resourceId") == JString(accountId.value))
         listed.size should equal(1)
-        (listed.head \ "balances").children.map(balance => (balance \ "balanceType").extract[String]) should equal(List("closingBooked"))
+        (listed.head \ "balances").children.map(balance => (balance \ "balanceType").extractAs[String]) should equal(List("closingBooked"))
       } finally {
         grantedViews.foreach(Views.views.vend.revokeAccessToSystemView(testBankId1, accountId, _, resourceUser1))
         List(ownBalance, otherBanksBalance).foreach(balance =>
@@ -329,7 +330,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 401 ")
       response.code should equal(401)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(AuthenticatedUserIsRequired)
     }
 
     Scenario("Authentication User, test succeed", BerlinGroupV1_3, getAccountDetails) {
@@ -364,7 +365,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 200 ")
       response.code should equal(200)
-      val jsonResponse = response.body.extract[AccountDetailsJsonV13]
+      val jsonResponse = response.body.extractAs[AccountDetailsJsonV13]
       jsonResponse.account.resourceId should be (accountId)
 
       jsonResponse.account._links.balances match {
@@ -389,7 +390,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestGetFailed = (V1_3_BG / "accounts" / testAccountId1.value / "balances").GET <@ (user1)
       val responseGetFailed: APIResponse = makeGetRequest(requestGetFailed)
       responseGetFailed.code should equal(403)
-      responseGetFailed.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(NoViewReadAccountsBerlinGroup)
+      responseGetFailed.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(NoViewReadAccountsBerlinGroup)
       
       grantUserAccessToViewViaEndpoint(
         bankId,
@@ -404,8 +405,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 200 ")
       response.code should equal(200)
-      response.body.extract[AccountBalancesV13].`balances`.length > 0 should be (true)
-      response.body.extract[AccountBalancesV13].account.iban should not be ("")
+      response.body.extractAs[AccountBalancesV13].`balances`.length > 0 should be (true)
+      response.body.extractAs[AccountBalancesV13].account.iban should not be ("")
     }
   }  
 
@@ -417,7 +418,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val responseGetFailed: APIResponse = makeGetRequest(requestGetFailed)
       Then("We should get a 403 ")
       responseGetFailed.code should equal(403)
-      responseGetFailed.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(UserNoPermissionAccessView)
+      responseGetFailed.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(UserNoPermissionAccessView)
       
       val bankId = APIUtil.defaultBankId 
       grantUserAccessToViewViaEndpoint(
@@ -432,25 +433,25 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 200 ")
       response.code should equal(200)
-      response.body.extract[TransactionsJsonV13].account.iban should not be ("")
-      response.body.extract[TransactionsJsonV13].transactions.booked.head.length >0 should be (true)
-      response.body.extract[TransactionsJsonV13].transactions.pending.head.length >0 should be (true)
+      response.body.extractAs[TransactionsJsonV13].account.iban should not be ("")
+      response.body.extractAs[TransactionsJsonV13].transactions.booked.head.length >0 should be (true)
+      response.body.extractAs[TransactionsJsonV13].transactions.pending.head.length >0 should be (true)
 
       val requestGet2 = (V1_3_BG / "accounts" / testAccountId1.value / "transactions").GET <@ (user1) <<? List(("bookingStatus", "booked"))
       val response2: APIResponse = makeGetRequest(requestGet2)
       Then("We should get a 200 ")
       response2.code should equal(200)
-      response2.body.extract[TransactionsJsonV13].account.iban should not be ("")
-      response2.body.extract[TransactionsJsonV13].transactions.pending.isEmpty should be(true)
-      response2.body.extract[TransactionsJsonV13].transactions.booked.nonEmpty should be(true)
+      response2.body.extractAs[TransactionsJsonV13].account.iban should not be ("")
+      response2.body.extractAs[TransactionsJsonV13].transactions.pending.isEmpty should be(true)
+      response2.body.extractAs[TransactionsJsonV13].transactions.booked.nonEmpty should be(true)
 
       val requestGet3 = (V1_3_BG / "accounts" / testAccountId1.value / "transactions").GET <@ (user1) <<? List(("bookingStatus", "pending"))
       val response3: APIResponse = makeGetRequest(requestGet3)
       Then("We should get a 200 ")
       response3.code should equal(200)
-      response3.body.extract[TransactionsJsonV13].account.iban should not be ("")
-      response3.body.extract[TransactionsJsonV13].transactions.pending.nonEmpty should be(true)
-      response3.body.extract[TransactionsJsonV13].transactions.booked.isEmpty should be(true)
+      response3.body.extractAs[TransactionsJsonV13].account.iban should not be ("")
+      response3.body.extractAs[TransactionsJsonV13].transactions.pending.nonEmpty should be(true)
+      response3.body.extractAs[TransactionsJsonV13].transactions.booked.isEmpty should be(true)
     }
   }
 
@@ -470,8 +471,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val responseInvalid: APIResponse = makeGetRequest(requestGetWithInvalidStatus)
       Then("We should get a 400 for invalid bookingStatus")
       responseInvalid.code should equal(400)
-      responseInvalid.body.extract[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
-      responseInvalid.body.extract[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
+      responseInvalid.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
+      responseInvalid.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
     }
 
     Scenario("Authentication User, test failed with empty bookingStatus parameter", BerlinGroupV1_3, getTransactionList) {
@@ -489,8 +490,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val responseEmpty: APIResponse = makeGetRequest(requestGetWithEmptyStatus)
       Then("We should get a 400 for empty bookingStatus")
       responseEmpty.code should equal(400)
-      responseEmpty.body.extract[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
-      responseEmpty.body.extract[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
+      responseEmpty.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
+      responseEmpty.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
     }
 
     Scenario("Authentication User, test failed with case sensitive bookingStatus parameter", BerlinGroupV1_3, getTransactionList) {
@@ -508,15 +509,15 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val responseUpperCase: APIResponse = makeGetRequest(requestGetWithUpperCaseStatus)
       Then("We should get a 400 for case sensitive bookingStatus")
       responseUpperCase.code should equal(400)
-      responseUpperCase.body.extract[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
-      responseUpperCase.body.extract[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
+      responseUpperCase.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
+      responseUpperCase.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
 
       val requestGetWithMixedCaseStatus = (V1_3_BG / "accounts" / testAccountId.value / "transactions").GET <@ (user1) <<? List(("bookingStatus", "Booked"))
       val responseMixedCase: APIResponse = makeGetRequest(requestGetWithMixedCaseStatus)
       Then("We should get a 400 for mixed case bookingStatus")
       responseMixedCase.code should equal(400)
-      responseMixedCase.body.extract[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
-      responseMixedCase.body.extract[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
+      responseMixedCase.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
+      responseMixedCase.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
     }
 
     Scenario("Authentication User, test failed with special characters in bookingStatus parameter", BerlinGroupV1_3, getTransactionList) {
@@ -537,8 +538,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         val responseSpecialChars: APIResponse = makeGetRequest(requestGetWithSpecialChars)
         Then(s"We should get a 400 for bookingStatus with special characters: '$invalidStatus'")
         responseSpecialChars.code should equal(400)
-        responseSpecialChars.body.extract[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
-        responseSpecialChars.body.extract[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
+        responseSpecialChars.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
+        responseSpecialChars.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
       }
     }
 
@@ -558,8 +559,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val responseWithoutParam: APIResponse = makeGetRequest(requestGetWithoutBookingStatus)
       Then("We should get a 400 for missing bookingStatus parameter (treated as empty string)")
       responseWithoutParam.code should equal(400)
-      responseWithoutParam.body.extract[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
-      responseWithoutParam.body.extract[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
+      responseWithoutParam.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
+      responseWithoutParam.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
     }
 
     Scenario("Authentication User, test multiple invalid bookingStatus parameters", BerlinGroupV1_3, getTransactionList) {
@@ -578,7 +579,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val responseMultipleParams: APIResponse = makeGetRequest(requestGetWithMultipleParams)
       Then("We should get a 400 because first parameter is invalid")
       responseMultipleParams.code should equal(400)
-      responseMultipleParams.body.extract[ErrorMessage].message should include(DuplicateQueryParameters)
+      responseMultipleParams.body.extractAs[ErrorMessage].message should include(DuplicateQueryParameters)
     }
 
     Scenario("Authentication User, test URL encoding in bookingStatus parameter", BerlinGroupV1_3, getTransactionList) {
@@ -600,8 +601,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         val responseEncoded: APIResponse = makeGetRequest(requestGetWithEncodedStatus)
         Then(s"We should get a 400 for URL encoded invalid bookingStatus: '$encodedStatus'")
         responseEncoded.code should equal(400)
-        responseEncoded.body.extract[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
-        responseEncoded.body.extract[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
+        responseEncoded.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(InvalidUrlParameters)
+        responseEncoded.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include("bookingStatus parameter must take two one of those values : booked, pending or both!")
       }
     }
   }
@@ -614,7 +615,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val responseGetFailed: APIResponse = makeGetRequest(requestGetFailed)
       Then("We should get a 403 ")
       responseGetFailed.code should equal(403)
-      responseGetFailed.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(UserNoPermissionAccessView)
+      responseGetFailed.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(UserNoPermissionAccessView)
       
       val bankId = APIUtil.defaultBankId
       grantUserAccessToViewViaEndpoint(
@@ -629,9 +630,9 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 200 ")
       response.code should equal(200)
-      response.body.extract[TransactionsJsonV13].account.iban should not be ("")
-      response.body.extract[TransactionsJsonV13].transactions.pending.head.length > 0 should be (true)
-      val transactionId = response.body.extract[TransactionsJsonV13].transactions.pending.head.head.transactionId
+      response.body.extractAs[TransactionsJsonV13].account.iban should not be ("")
+      response.body.extractAs[TransactionsJsonV13].transactions.pending.head.length > 0 should be (true)
+      val transactionId = response.body.extractAs[TransactionsJsonV13].transactions.pending.head.head.transactionId
 
       val requestGet2 = (V1_3_BG / "accounts" / testAccountId.value / "transactions" / transactionId).GET <@ (user1)
       val response2: APIResponse = makeGetRequest(requestGet2)
@@ -651,7 +652,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val response: APIResponse = makeGetRequest(requestGet)
       Then("We should get a 401 ")
       response.code should equal(401)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should include(X509CannotGetCertificate)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include(X509CannotGetCertificate)
     }
   }
 
@@ -662,7 +663,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val responseGetFailed: APIResponse = makeGetRequest(requestGetFailed)
       Then("We should get a 403 ")
       responseGetFailed.code should equal(403)
-      responseGetFailed.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(UserNoPermissionAccessView)
+      responseGetFailed.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(UserNoPermissionAccessView)
 
       val bankId = APIUtil.defaultBankId
       grantUserAccessToViewViaEndpoint(
@@ -677,8 +678,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val response: APIResponse = makeGetRequest(requestGet)
       Then("We should get a 200 ")
       response.code should equal(200)
-      response.body.extract[CardTransactionsJsonV13].cardAccount.maskedPan.length >0 should be (true)
-      response.body.extract[CardTransactionsJsonV13].transactions.booked.length >0 should be (true)
+      response.body.extractAs[CardTransactionsJsonV13].cardAccount.maskedPan.length >0 should be (true)
+      response.body.extractAs[CardTransactionsJsonV13].transactions.booked.length >0 should be (true)
     }
   }
 
@@ -714,7 +715,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 400")
       response.code should equal(400)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessAvailableAccounts)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessAvailableAccounts)
     }
     Scenario("Authentication User, test failed due to frequency per day", BerlinGroupV1_3, createConsent) {
       val requestPost = (V1_3_BG / "consents" ).POST <@ (user1)
@@ -722,7 +723,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 400")
       response.code should equal(400)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessFrequencyPerDay)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessFrequencyPerDay)
     }
     Scenario("Authentication User, test failed due to recurringIndicator = true", BerlinGroupV1_3, createConsent) {
       val requestPost = (V1_3_BG / "consents" ).POST <@ (user1)
@@ -730,7 +731,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 400")
       response.code should equal(400)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessRecurringIndicator)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessRecurringIndicator)
     }
     Scenario("Authentication User, test succeed", BerlinGroupV1_3, createConsent) {
       val requestPost = (V1_3_BG / "consents" ).POST <@ (user1)
@@ -738,7 +739,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 201 ")
       response.code should equal(201)
-      val jsonResponse = response.body.extract[PostConsentResponseJson]
+      val jsonResponse = response.body.extractAs[PostConsentResponseJson]
       jsonResponse.consentId should not be (empty)
       And("The Location header names the created consent")
       response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/consents/${jsonResponse.consentId}"))
@@ -752,7 +753,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestPost = (V1_3_BG / "consents").POST <@ (user1)
       val responsePost = makePostRequest(requestPost, write(postJsonBody))
       responsePost.code should equal(201)
-      val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
+      val consentId = responsePost.body.extractAs[PostConsentResponseJson].consentId
 
       Then("Nothing can be resolved at creation: the consent is created with an empty view list")
       consentViewsOf(consentId) should be (Nil)
@@ -761,12 +762,12 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestStartAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
       val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, StartAuthorisationBody)
       responseStartAuthorisation.code should be (201)
-      val authorisationId = responseStartAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = responseStartAuthorisation.body.extractAs[StartConsentAuthorisationJson].authorisationId
 
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
       val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, ScaAnswerBody)
       responseUpdatePsuData.code should be (200)
-      responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
+      responseUpdatePsuData.body.extractAs[ScaStatusResponse].scaStatus should be ("finalised")
 
       Then("The consent covers every IBAN-addressable account the authorising PSU holds, and only for reading the account list")
       val grantedViews = consentViewsOf(consentId)
@@ -806,7 +807,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestPost = (V1_3_BG / "consents").POST <@ (user1)
       val responsePost = makePostRequest(requestPost, write(bgConsentPostBody()))
       responsePost.code should equal(201)
-      val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
+      val consentId = responsePost.body.extractAs[PostConsentResponseJson].consentId
       val viewsAtCreation = consentViewsOf(consentId)
       viewsAtCreation should not be (empty)
 
@@ -814,7 +815,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestStartAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
       val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, StartAuthorisationBody)
       responseStartAuthorisation.code should be (201)
-      val authorisationId = responseStartAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = responseStartAuthorisation.body.extractAs[StartConsentAuthorisationJson].authorisationId
 
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
       val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, ScaAnswerBody)
@@ -899,7 +900,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       def bookedIds(params: List[(String, String)]): Set[String] = {
         val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions").GET <@ (user1) <<? (("bookingStatus", "booked") :: params))
         response.code should equal(200)
-        (response.body \ "transactions" \ "booked").children.map(t => (t \ "transactionId").extract[String]).toSet
+        (response.body \ "transactions" \ "booked").children.map(t => (t \ "transactionId").extractAs[String]).toSet
       }
 
       Then("A range covering all 60 lists all 60 and nothing else")
@@ -910,7 +911,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       Then("A dateFrom that is not an ISO date is refused with 400")
       val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions").GET <@ (user1) <<? List(("bookingStatus", "booked"), ("dateFrom", "01.01.2001")))
       response.code should equal(400)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidDateFormat)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidDateFormat)
     }
 
     Scenario("A transaction list longer than berlin_group_transactions_max_rows is refused with 400", BerlinGroupV1_3, getTransactionList, getCardAccountTransactionList) {
@@ -931,7 +932,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       for (path <- List(V1_3_BG / "accounts", V1_3_BG / "card-accounts")) {
         val response = makeGetRequest((path / testAccountId1.value / "transactions").GET <@ (user1) <<? wholeYear)
         response.code should equal(400)
-        response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(TransactionListTooLong)
+        response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(TransactionListTooLong)
       }
 
       And("A range holding 5 transactions lists all 5")
@@ -1001,8 +1002,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 400")
       response.code should equal(400)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessAllPsd2)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("FORMAT_ERROR")
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessAllPsd2)
+      response.body.extractAs[ErrorMessagesBG].tppMessages.head.code should equal("FORMAT_ERROR")
     }
 
     Scenario("An allPsd2 consent gains the PSU's own accounts with accounts, balances and transactions when it is authorised", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
@@ -1011,15 +1012,15 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       Given("An allPsd2 consent, which names no IBAN")
       val responsePost = makePostRequest((V1_3_BG / "consents").POST <@ (user1), write(allPsd2Body))
       responsePost.code should equal(201)
-      val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
+      val consentId = responsePost.body.extractAs[PostConsentResponseJson].consentId
 
       When("The PSU answers the SCA challenge")
       val started = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), StartAuthorisationBody)
       started.code should be (201)
-      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartConsentAuthorisationJson].authorisationId
       val answered = makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1), ScaAnswerBody)
       answered.code should be (200)
-      answered.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
+      answered.body.extractAs[ScaStatusResponse].scaStatus should be ("finalised")
 
       Then("Every IBAN-addressable account the PSU holds is bound for all PSD2 account information services")
       val held = ibanAddressableAccountsHeldBy(resourceUser1)
@@ -1063,7 +1064,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 201 ")
       response.code should equal(201)
-      val jsonResponse = response.body.extract[PostConsentResponseJson]
+      val jsonResponse = response.body.extractAs[PostConsentResponseJson]
       jsonResponse.consentId should not be (empty)
       And("The Location header names the created consent")
       response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/consents/${jsonResponse.consentId}"))
@@ -1102,9 +1103,9 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 201 ")
       response.code should equal(201)
-      response.body.extract[PostConsentResponseJson].consentId should not be (empty)
+      response.body.extractAs[PostConsentResponseJson].consentId should not be (empty)
 
-      val consentId =response.body.extract[PostConsentResponseJson].consentId
+      val consentId =response.body.extractAs[PostConsentResponseJson].consentId
 
       Then("We test the delete consent ")  
       val requestDelete = (V1_3_BG / "consents"/ consentId ).DELETE <@ (user1)
@@ -1115,7 +1116,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestGetStatus = (V1_3_BG / "consents" / consentId / "status").GET <@ (user1)
       val responseGetStatus = makeGetRequest(requestGetStatus)
       responseGetStatus.code should be(200)
-      responseGetStatus.body.extract[ConsentStatusJsonV13].consentStatus should be(ConsentStatus.terminatedByTpp.toString)
+      responseGetStatus.body.extractAs[ConsentStatusJsonV13].consentStatus should be(ConsentStatus.terminatedByTpp.toString)
 
       //TODO We can not delete one consent two time, will fix it later.
 //      val responseDeleteSecondTime = makeDeleteRequest(requestDelete)
@@ -1153,21 +1154,21 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 201 ")
       response.code should equal(201)
-      response.body.extract[PostConsentResponseJson].consentId should not be (empty)
+      response.body.extractAs[PostConsentResponseJson].consentId should not be (empty)
 
-      val consentId =response.body.extract[PostConsentResponseJson].consentId
+      val consentId =response.body.extractAs[PostConsentResponseJson].consentId
 
       Then(s"We test the $getConsentInformation")
       val requestGet = (V1_3_BG / "consents"/consentId ).GET <@ (user1)
       val responseGet = makeGetRequest(requestGet)
       responseGet.code should be (200)
-      responseGet.body.extract[GetConsentResponseJson].consentStatus should be (ConsentStatus.received.toString)
+      responseGet.body.extractAs[GetConsentResponseJson].consentStatus should be (ConsentStatus.received.toString)
 
       Then(s"We test the $getConsentStatus")
       val requestGetStatus = (V1_3_BG / "consents"/consentId /"status" ).GET <@ (user1)
       val responseGetStatus = makeGetRequest(requestGetStatus)
       responseGetStatus.code should be (200)
-      responseGetStatus.body.extract[ConsentStatusJsonV13].consentStatus should be (ConsentStatus.received.toString)
+      responseGetStatus.body.extractAs[ConsentStatusJsonV13].consentStatus should be (ConsentStatus.received.toString)
       
     }
   }
@@ -1201,9 +1202,9 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
         Then("We should get a 201 ")
         response.code should equal(201)
-        response.body.extract[PostConsentResponseJson].consentId should not be (empty)
+        response.body.extractAs[PostConsentResponseJson].consentId should not be (empty)
 
-        val consentId =response.body.extract[PostConsentResponseJson].consentId
+        val consentId =response.body.extractAs[PostConsentResponseJson].consentId
 
         Then(s"We test the $startConsentAuthorisationTransactionAuthorisation")
         // a challenge the user can be sent: with the default SMS and no linked customer there is no one to send it to
@@ -1211,7 +1212,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/consentId /"authorisations" ).POST <@ (user1)
         val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
         responseStartConsentAuthorisation.code should be (201)
-        responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].scaStatus should be (ConsentStatus.received.toString)
+        responseStartConsentAuthorisation.body.extractAs[StartConsentAuthorisationJson].scaStatus should be (ConsentStatus.received.toString)
       }
     }
   
@@ -1261,9 +1262,9 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
   
         Then("We should get a 201 ")
         response.code should equal(201)
-        response.body.extract[PostConsentResponseJson].consentId should not be (empty)
+        response.body.extractAs[PostConsentResponseJson].consentId should not be (empty)
   
-        val consentId =response.body.extract[PostConsentResponseJson].consentId
+        val consentId =response.body.extractAs[PostConsentResponseJson].consentId
   
         Then(s"We test the $startConsentAuthorisationTransactionAuthorisation")
         // a challenge the user can be sent: with the default SMS and no linked customer there is no one to send it to
@@ -1271,20 +1272,20 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/consentId /"authorisations" ).POST <@ (user1)
         val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
         responseStartConsentAuthorisation.code should be (201)
-        responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].scaStatus should be (ConsentStatus.received.toString)
+        responseStartConsentAuthorisation.body.extractAs[StartConsentAuthorisationJson].scaStatus should be (ConsentStatus.received.toString)
 
         Then(s"We test the $getConsentAuthorisation")
         val requestGetConsentAuthorisation = (V1_3_BG / "consents"/consentId /"authorisations" ).GET<@ (user1)
         val responseGetConsentAuthorisation = makeGetRequest(requestGetConsentAuthorisation)
         responseGetConsentAuthorisation.code should be (200)
-        responseGetConsentAuthorisation.body.extract[AuthorisationJsonV13].authorisationIds.length > 0 should be (true)
+        responseGetConsentAuthorisation.body.extractAs[AuthorisationJsonV13].authorisationIds.length > 0 should be (true)
 
         Then(s"We test the $getConsentScaStatus")
-        val authorisationId = responseGetConsentAuthorisation.body.extract[AuthorisationJsonV13].authorisationIds.head
+        val authorisationId = responseGetConsentAuthorisation.body.extractAs[AuthorisationJsonV13].authorisationIds.head
         val requestGetConsentScaStatus = (V1_3_BG / "consents"/consentId /"authorisations"/authorisationId ).GET <@ (user1)
         val responseGetConsentScaStatus = makeGetRequest(requestGetConsentScaStatus)
         responseGetConsentScaStatus.code should be (200)
-        responseGetConsentScaStatus.body.extract[ScaStatusJsonV13].scaStatus should be (ConsentStatus.received.toString)
+        responseGetConsentScaStatus.body.extractAs[ScaStatusJsonV13].scaStatus should be (ConsentStatus.received.toString)
       }
     }  
 
@@ -1330,7 +1331,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestStartConsentAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
       val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
       responseStartConsentAuthorisation.code should be (201)
-      val authorisationId = responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = responseStartConsentAuthorisation.body.extractAs[StartConsentAuthorisationJson].authorisationId
 
       Then("The returned authorisationId must resolve on GET — this used to be the wrong field (Bug C)")
       val requestGetConsentScaStatus = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).GET <@ (user1)
@@ -1341,7 +1342,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
       val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, ScaAnswerBody)
       responseUpdatePsuData.code should be (200)
-      responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
+      responseUpdatePsuData.body.extractAs[ScaStatusResponse].scaStatus should be ("finalised")
 
       val updatedConsent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("test consent lookup failed")
       updatedConsent.userId should be (resourceUser1.userId)
@@ -1357,13 +1358,13 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestStartConsentAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
       val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
       responseStartConsentAuthorisation.code should be (201)
-      val authorisationId = responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = responseStartConsentAuthorisation.body.extractAs[StartConsentAuthorisationJson].authorisationId
 
       Then("We submit a wrong OTP")
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
       val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"wrong-otp"}""")
       responseUpdatePsuData.code should be (400)
-      responseUpdatePsuData.body.extract[ErrorMessagesBG].tppMessages.head.text should include ("OBP-40016")
+      responseUpdatePsuData.body.extractAs[ErrorMessagesBG].tppMessages.head.text should include ("OBP-40016")
 
       Then("The consent is not claimed — validateChallengeAnswerC4 fails the Box before updateConsentUser runs")
       val updatedConsent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("test consent lookup failed")
@@ -1379,7 +1380,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 201")
       response.code should equal(201)
-      val consentId = response.body.extract[PostConsentResponseJson].consentId
+      val consentId = response.body.extractAs[PostConsentResponseJson].consentId
 
       Then("The consent must be left unowned — a pseudo-user owner is neither blank nor the PSU, so it " +
         "would fail the mUserId guard on GET /obp/v5.1.0/user/current/consents/CONSENT_ID and hide the " +
@@ -1395,7 +1396,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 201")
       response.code should equal(201)
-      val consentId = response.body.extract[PostConsentResponseJson].consentId
+      val consentId = response.body.extractAs[PostConsentResponseJson].consentId
 
       Then("The client's own user, named after the client id kept in azp, must not become the owner")
       val createdConsent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("test consent lookup failed")
@@ -1413,7 +1414,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then("We should get a 201")
       response.code should equal(201)
-      val consentId = response.body.extract[PostConsentResponseJson].consentId
+      val consentId = response.body.extractAs[PostConsentResponseJson].consentId
 
       Then("Filtering out the consumer's pseudo-user must not drop a real PSU session (DirectLogin/OAuth1)")
       val createdConsent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("test consent lookup failed")

@@ -1,5 +1,6 @@
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{canGetUserCounts, canGetUserSignInCounts, canVerifyUserCredentials}
@@ -68,10 +69,10 @@ class UserCountsEndpointTest extends V600ServerSetup {
       for ((request, role) <- List[(code.setup.OBPReq, ApiRole)](signInCounts -> canGetUserSignInCounts, userCounts -> canGetUserCounts)) {
         val anonymous = makeGetRequest(request.GET)
         anonymous.code should equal(401)
-        anonymous.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        anonymous.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
         val noRole = makeGetRequest(request.GET <@ (user1))
         noRole.code should equal(403)
-        noRole.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + role)
+        noRole.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + role)
       }
     }
 
@@ -85,7 +86,7 @@ class UserCountsEndpointTest extends V600ServerSetup {
           )) {
             val response = makeGetRequest(request.GET <@ (user1) <<? params)
             response.code should equal(400)
-            response.body.extract[ErrorMessage].message should equal(InvalidUserCountDates)
+            response.body.extractAs[ErrorMessage].message should equal(InvalidUserCountDates)
           }
         }
       }
@@ -98,7 +99,7 @@ class UserCountsEndpointTest extends V600ServerSetup {
 
       val response = withRole(canGetUserSignInCounts)(makeGetRequest(signInCounts.GET <@ (user1)))
       response.code should equal(200)
-      val counts = response.body.extract[UserSignInCountsJsonV700]
+      val counts = response.body.extractAs[UserSignInCountsJsonV700]
 
       Then("the default range is the last 30 days, ending today, with every day listed")
       counts.to_date should equal(today)
@@ -116,7 +117,7 @@ class UserCountsEndpointTest extends V600ServerSetup {
       val response = withRole(canGetUserCounts)(makeGetRequest(userCounts.GET <@ (user1) <<?
         List("from_date" -> today, "to_date" -> today)))
       response.code should equal(200)
-      val counts = response.body.extract[UserCountsJsonV700]
+      val counts = response.body.extractAs[UserCountsJsonV700]
       counts.days.map(_.date) should equal(List(today))
       counts.users_created should be >= 1L
       counts.days.head.users_created should equal(counts.users_created)

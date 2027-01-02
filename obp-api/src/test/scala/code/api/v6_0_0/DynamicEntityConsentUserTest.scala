@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.RequestHeader
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
@@ -73,7 +74,7 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
     Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, CanCreateDynamicEntityDefinition.toString)
     val response = makePostRequest((v6_0_0_Request / "management" / "system-dynamic-entities").POST <@ (user1), write(definition(name, personalRequiresRole)))
     response.code should equal(201)
-    (response.body \ "dynamic_entity_id").extract[String]
+    (response.body \ "dynamic_entity_id").extractAs[String]
   }
 
   private def deleteSystemEntity(dynamicEntityId: String): Unit = {
@@ -110,7 +111,7 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
   private def consentHeaders(roleNames: List[String], myResources: Option[JValue]): List[(String, String)] = {
     val created = postConsent(roleNames, myResources)
     created.code should equal(201)
-    val consent = created.body.extract[ConsentJsonV310]
+    val consent = created.body.extractAs[ConsentJsonV310]
     val answered = makePostRequest(
       (v5_1_0_Request / "banks" / testBankId1.value / "consents" / consent.consent_id / "challenge").POST <@ (user1),
       write(PostConsentChallengeJsonV310(answer = Consent.challengeAnswerAtTestEnvironment)))
@@ -121,7 +122,7 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
   private val record: JValue = ("name" -> "written with a consent")
 
   private def idsOf(listResponse: JValue, name: String): List[String] =
-    (listResponse \ s"${name}_list").extract[List[JObject]].map(o => (o \ s"${name}_id").extract[String])
+    (listResponse \ s"${name}_list").extract[List[JObject]].map(o => (o \ s"${name}_id").extractAs[String])
 
   Feature("Personal dynamic entity endpoints and consent users (my_resources)") {
 
@@ -139,11 +140,11 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
         val headers = consentHeaders(List(s"CanCreateDynamicEntityRecord_$entityName", s"CanGetDynamicEntityRecord_$entityName"), None)
         val create = makePostRequest((dynamicEntity_Request / "my" / entityName).POST, write(record), headers)
         create.code should equal(403)
-        create.body.extract[ErrorMessage].message should include(ConsentMyResourcesMissing)
-        create.body.extract[ErrorMessage].message should include(entityName)
+        create.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesMissing)
+        create.body.extractAs[ErrorMessage].message should include(entityName)
         val list = makeGetRequest((dynamicEntity_Request / "my" / entityName).GET, headers)
         list.code should equal(403)
-        list.body.extract[ErrorMessage].message should include(ConsentMyResourcesMissing)
+        list.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesMissing)
       } finally deleteSystemEntity(dynamicEntityId)
     }
 
@@ -153,7 +154,7 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
         val headers = consentHeaders(Nil, Some(("personal_dynamic_entities" -> List(personalEntity(entityName, List("read", "write"))))))
         val create = makePostRequest((dynamicEntity_Request / "my" / entityName).POST, write(record), headers)
         create.code should equal(201)
-        val rowId = (create.body \ entityName \ s"${entityName}_id").extract[String]
+        val rowId = (create.body \ entityName \ s"${entityName}_id").extractAs[String]
 
         And("the consent user reads the row it wrote")
         val asConsent = makeGetRequest((dynamicEntity_Request / "my" / entityName).GET, headers)
@@ -172,7 +173,7 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
         And("the consent's my_resources block is echoed by GET /users/current")
         val current = makeGetRequest((v6_0_0_Request / "users" / "current").GET, headers)
         current.code should equal(200)
-        ((current.body \ "my_resources" \ "personal_dynamic_entities")(0) \ "entity_name").extract[String] should equal(entityName)
+        ((current.body \ "my_resources" \ "personal_dynamic_entities")(0) \ "entity_name").extractAs[String] should equal(entityName)
       } finally deleteSystemEntity(dynamicEntityId)
     }
 
@@ -193,7 +194,7 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
         val headers = consentHeaders(Nil, Some(("personal_dynamic_entities" -> List(personalEntity(entityName, List("read"))))))
         val create = makePostRequest((dynamicEntity_Request / "my" / entityName).POST, write(record), headers)
         create.code should equal(403)
-        create.body.extract[ErrorMessage].message should include(s"bank_id '$DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID'")
+        create.body.extractAs[ErrorMessage].message should include(s"bank_id '$DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID'")
       } finally deleteSystemEntity(dynamicEntityId)
     }
 
@@ -203,7 +204,7 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
         val headers = consentHeaders(Nil, Some(("personal_dynamic_entities" -> List(personalEntity(entityName, List("read"))))))
         val create = makePostRequest((dynamicEntity_Request / "my" / entityName).POST, write(record), headers)
         create.code should equal(403)
-        create.body.extract[ErrorMessage].message should include(ConsentMyResourcesMissing)
+        create.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesMissing)
         val list = makeGetRequest((dynamicEntity_Request / "my" / entityName).GET, headers)
         list.code should equal(200)
       } finally deleteSystemEntity(dynamicEntityId)
@@ -216,7 +217,7 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
         val withoutRole = consentHeaders(Nil, listed)
         val refused = makePostRequest((dynamicEntity_Request / "my" / roleEntityName).POST, write(record), withoutRole)
         refused.code should equal(403)
-        refused.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+        refused.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
         val withRole = consentHeaders(List(createRole), listed)
         val accepted = makePostRequest((dynamicEntity_Request / "my" / roleEntityName).POST, write(record), withRole)
         accepted.code should equal(201)
@@ -228,10 +229,10 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
       try {
         val unknownEntity = postConsent(Nil, Some(("personal_dynamic_entities" -> List(personalEntity("no_such_entity", List("read"))))))
         unknownEntity.code should equal(400)
-        unknownEntity.body.extract[ErrorMessage].message should include(ConsentMyResourcesInvalid)
+        unknownEntity.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesInvalid)
         val badAction = postConsent(Nil, Some(("personal_dynamic_entities" -> List(personalEntity(entityName, List("delete"))))))
         badAction.code should equal(400)
-        badAction.body.extract[ErrorMessage].message should include(ConsentMyResourcesInvalid)
+        badAction.body.extractAs[ErrorMessage].message should include(ConsentMyResourcesInvalid)
         val noAction = postConsent(Nil, Some(("personal_dynamic_entities" -> List(personalEntity(entityName, Nil)))))
         noAction.code should equal(400)
       } finally deleteSystemEntity(dynamicEntityId)

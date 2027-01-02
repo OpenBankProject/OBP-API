@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.ResourceDocs1_4_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.ResourceDocs1_4_0.ResourceDocs140.ImplementationsResourceDocs
@@ -128,7 +129,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV6_0Request / "resource-docs" / v600 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       responseDocs.resource_docs.head.implemented_by.technology should (equal(Some(Constant.TECHNOLOGY_LIFTWEB)) or equal(Some(Constant.TECHNOLOGY_HTTP4S)))
       //This should not throw any exceptions
@@ -138,7 +139,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV6_0Request / "resource-docs" / fq600 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -147,7 +148,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV5_0Request / "resource-docs" / v500 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       responseDocs.resource_docs.head.implemented_by.technology shouldBe None
       //This should not throw any exceptions
@@ -203,7 +204,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV5_0Request / "resource-docs" / v510 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -213,7 +214,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV5_0Request / "resource-docs" / fq500 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -223,7 +224,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v400 / "obp").GET 
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -233,7 +234,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / fq400 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -243,7 +244,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v310 / "obp").GET 
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       println(s"responseGetObp = $responseGetObp")
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
@@ -254,7 +255,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / fq310 / "obp").GET 
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -264,7 +265,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v300 / "obp").GET 
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -274,7 +275,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / fq300 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -284,7 +285,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v220 / "obp").GET 
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -294,7 +295,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / fq220 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -304,7 +305,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v210 / "obp").GET 
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -314,7 +315,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / fq210 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -324,7 +325,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v200 / "obp").GET 
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -334,7 +335,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / fq200 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -344,7 +345,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v140 / "obp").GET 
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      responseGetObp.body.extract[ResourceDocsJson]
+      responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
     }
 
@@ -352,7 +353,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / fq140 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -362,7 +363,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v130 / "obp").GET 
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -372,7 +373,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / fq130 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -382,7 +383,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v121 / "obp").GET 
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -392,7 +393,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / fq121 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -402,7 +403,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / ConstantsBG.berlinGroupVersion1.apiShortVersion / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -412,7 +413,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / s"BG${ConstantsBG.berlinGroupVersion1.apiShortVersion}" / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -422,7 +423,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / "v3.1" / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -432,7 +433,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / "UKv3.1" / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -445,7 +446,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v400 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(401)
       responseGetObp.toString contains(AuthenticatedUserIsRequired) should be (true)
     }
@@ -457,7 +458,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV4_0Request / "resource-docs" / v400 / "obp").GET <@ (user1)
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(403)
       responseGetObp.toString contains(UserHasMissingRoles) should be (true)
       responseGetObp.toString contains( ApiRole.canReadResourceDoc.toString()) should be (true)
@@ -470,7 +471,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v600 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -479,7 +480,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / fq600 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -488,7 +489,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v500 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -498,7 +499,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v400 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -508,7 +509,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / fq400 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -518,7 +519,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v310 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       println(s"responseGetObp = $responseGetObp")
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
@@ -529,7 +530,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / fq310 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -539,7 +540,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v300 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -549,7 +550,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / fq300 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -559,7 +560,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v220 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -569,7 +570,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / fq220 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -579,7 +580,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v210 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -589,7 +590,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / fq210 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -599,7 +600,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v200 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -609,7 +610,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / fq200 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -619,7 +620,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v140 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      responseGetObp.body.extract[ResourceDocsJson]
+      responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
     }
 
@@ -627,7 +628,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / fq140 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -637,7 +638,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v130 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -647,7 +648,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / fq130 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -657,7 +658,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v121 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -667,7 +668,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / fq121 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -677,7 +678,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / ConstantsBG.berlinGroupVersion1.apiShortVersion / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -687,7 +688,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / s"BG${ConstantsBG.berlinGroupVersion1.apiShortVersion}" / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -697,7 +698,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / "v3.1" / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -707,7 +708,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / "UKv3.1" / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(200)
       //This should not throw any exceptions
       responseDocs.resource_docs.take(3).foreach(doc => stringToNodeSeq(doc.description))
@@ -720,7 +721,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v400 / "obp").GET
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(401)
       responseGetObp.toString contains(AuthenticatedUserIsRequired) should be (true)
     }
@@ -732,7 +733,7 @@ class ResourceDocsTest extends ResourceDocsV140ServerSetup with PropsReset with 
       val requestGetObp = (ResourceDocsV1_4Request /"banks"/ testBankId1.value/ "resource-docs" / v400 / "obp").GET <@ (user1)
       val responseGetObp = makeGetRequest(requestGetObp)
       And("We should get  200 and the response can be extract to case classes")
-      val responseDocs = responseGetObp.body.extract[ResourceDocsJson]
+      val responseDocs = responseGetObp.body.extractAs[ResourceDocsJson]
       responseGetObp.code should equal(403)
       responseGetObp.toString contains(UserHasMissingRoles) should be (true)
       responseGetObp.toString contains(ApiRole.canReadDynamicResourceDocsAtOneBank.toString) should be (true)

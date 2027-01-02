@@ -66,7 +66,7 @@ object Http4s700ConsumerGrantTypes {
 
   val resourceDocs = ArrayBuffer[ResourceDoc]()
 
-  private def fullOrFail[T: Manifest](box: Box[T], cc: CallContext): T =
+  private def fullOrFail[T](box: Box[T], cc: CallContext): T =
     code.api.util.APIUtil.unboxFullOrFail(box, Some(cc), UnknownError, 400)
 
   private def json(consumer: Consumer) = ConsumerGrantTypesJsonV700(

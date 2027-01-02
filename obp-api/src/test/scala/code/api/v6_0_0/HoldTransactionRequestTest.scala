@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.accountattribute.AccountAttributeX
 import code.accountholders.AccountHolders
@@ -112,7 +113,7 @@ class HoldTransactionRequestTest extends V600ServerSetup {
       Then("We should get a 404")
       response.code should equal(404)
       And("error should be " + NoExistingAccountHolders)
-      response.body.extract[ErrorMessage].message should include(NoExistingAccountHolders)
+      response.body.extractAs[ErrorMessage].message should include(NoExistingAccountHolders)
 
       And("No Holding Account is created for the account")
       holdingAccountIdsOf(releaserAccountId) should be(empty)

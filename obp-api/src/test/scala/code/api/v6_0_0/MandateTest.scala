@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
@@ -79,7 +80,7 @@ class MandateTest extends V600ServerSetup {
 
       val response = updateMandate(testBankId1.value, testAccountId1.value, mandateId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateNotFound)
       mandateStatus(mandateId) should equal("REVOKED")
     }
 
@@ -89,7 +90,7 @@ class MandateTest extends V600ServerSetup {
 
       val response = updateMandate(testBankId1.value, testAccountId1.value, mandateId)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateNotFound)
       mandateStatus(mandateId) should equal("REVOKED")
     }
 
@@ -99,7 +100,7 @@ class MandateTest extends V600ServerSetup {
 
       val response = updateMandate(testBankId1.value, testAccountId1.value, mandateId)
       response.code should equal(200)
-      response.body.extract[MandateJsonV600].mandate_name should equal("Changed")
+      response.body.extractAs[MandateJsonV600].mandate_name should equal("Changed")
       mandateStatus(mandateId) should equal("ACTIVE")
     }
   }
@@ -113,7 +114,7 @@ class MandateTest extends V600ServerSetup {
       val request = (v6 / "banks" / testBankId1.value / "accounts" / testAccountId1.value / "mandates" / mandateId).GET <@ (user1)
       val response = makeGetRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateNotFound)
     }
   }
 
@@ -126,7 +127,7 @@ class MandateTest extends V600ServerSetup {
       val request = (v6 / "banks" / testBankId1.value / "accounts" / testAccountId1.value / "mandates" / mandateId).DELETE <@ (user1)
       val response = makeDeleteRequest(request)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(MandateNotFound)
       mandateStatus(mandateId) should equal("REVOKED")
     }
 

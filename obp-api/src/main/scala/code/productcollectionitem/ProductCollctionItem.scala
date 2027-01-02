@@ -27,16 +27,17 @@ TESOBE (http://www.tesobe.com/)
 
 package code.productcollectionitem
 
+import code.util.Inject
+
 import code.api.util.APIUtil
 import code.products.MappedProduct
 import com.openbankproject.commons.model.{ProductAttribute, ProductCollectionItem}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
 
-object ProductCollectionItems extends SimpleInjector {
+object ProductCollectionItems {
 
   val productCollectionItem = new Inject(() => buildOne) {}
 

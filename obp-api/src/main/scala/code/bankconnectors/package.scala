@@ -406,7 +406,7 @@ package object bankconnectors extends MdcLoggable {
         }
         if(bankIdOption.isEmpty) {
           val argValues = argNameToValues.values
-          bankIdOption = argValues.toStream.map(findBankIdIn(_)).find(_.isDefined).map(_.get)
+          bankIdOption = argValues.iterator.map(findBankIdIn(_)).find(_.isDefined).map(_.get)
         }
         bankIdOption
       }
@@ -591,10 +591,8 @@ package object bankconnectors extends MdcLoggable {
       val paramNames = method.getParameters.map(_.getName)
       val filtered = paramNames.zip(args).filterNot {
         case (_, v) => v.isInstanceOf[Option[_]] && v.asInstanceOf[Option[_]].exists(_.isInstanceOf[CallContext])
-        case _ => false
       }.filterNot {
         case (_, v) => v.isInstanceOf[CallContext]
-        case _ => false
       }
       filtered.map { case (name, value) =>
         s"$name=${Option(value).map(_.toString).getOrElse("null")}"
@@ -656,7 +654,7 @@ package object bankconnectors extends MdcLoggable {
         case bankId: BankId => bankId.value
       }.getOrElse {
         // Try nested search
-        args.toStream.map(findBankIdIn(_)).find(_.isDefined).flatten.getOrElse("")
+        args.iterator.map(findBankIdIn(_)).find(_.isDefined).flatten.getOrElse("")
       }
     } catch {
       case _: Throwable => ""

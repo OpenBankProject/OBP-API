@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v1_4_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.CustomJsonFormats
 import code.util.Helper.MdcLoggable
 import org.json4s._
@@ -77,10 +78,10 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val numbersField = (properties \ "numbers")
-      (numbersField \ "type").extract[String] shouldBe "array"
+      (numbersField \ "type").extractAs[String] shouldBe "array"
       
       val items = (numbersField \ "items")
-      (items \ "type").extract[String] shouldBe "object"
+      (items \ "type").extractAs[String] shouldBe "object"
       
       // Current behavior: single-level arrays of primitives generate object items
       val itemProps = (items \ "properties")
@@ -102,10 +103,10 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val tagsField = (properties \ "tags")
-      (tagsField \ "type").extract[String] shouldBe "array"
+      (tagsField \ "type").extractAs[String] shouldBe "array"
       
       val items = (tagsField \ "items")
-      (items \ "type").extract[String] shouldBe "object"
+      (items \ "type").extractAs[String] shouldBe "object"
       
       // Current behavior: single-level arrays of primitives generate object items
       val itemProps = (items \ "properties")
@@ -127,10 +128,10 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val flagsField = (properties \ "flags")
-      (flagsField \ "type").extract[String] shouldBe "array"
+      (flagsField \ "type").extractAs[String] shouldBe "array"
       
       val items = (flagsField \ "items")
-      (items \ "type").extract[String] shouldBe "object"
+      (items \ "type").extractAs[String] shouldBe "object"
       
       // Current behavior: single-level arrays of primitives generate object items
       val itemProps = (items \ "properties")
@@ -152,10 +153,10 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val valuesField = (properties \ "values")
-      (valuesField \ "type").extract[String] shouldBe "array"
+      (valuesField \ "type").extractAs[String] shouldBe "array"
       
       val items = (valuesField \ "items")
-      (items \ "type").extract[String] shouldBe "object"
+      (items \ "type").extractAs[String] shouldBe "object"
       
       // Current behavior: single-level arrays of primitives generate object items
       val itemProps = (items \ "properties")
@@ -189,10 +190,10 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val usersField = (properties \ "users")
-      (usersField \ "type").extract[String] shouldBe "array"
+      (usersField \ "type").extractAs[String] shouldBe "array"
       
       val items = (usersField \ "items")
-      (items \ "type").extract[String] shouldBe "object"
+      (items \ "type").extractAs[String] shouldBe "object"
       
       // Should have properties for the object fields
       val itemProps = (items \ "properties")
@@ -200,10 +201,10 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       
       // Verify the object has id and name properties
       val idProp = (itemProps \ "id")
-      (idProp \ "type").extract[String] shouldBe "integer"
+      (idProp \ "type").extractAs[String] shouldBe "integer"
       
       val nameProp = (itemProps \ "name")
-      (nameProp \ "type").extract[String] shouldBe "string"
+      (nameProp \ "type").extractAs[String] shouldBe "string"
     }
   }
   
@@ -223,7 +224,7 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val nameField = (properties \ "name")
-      (nameField \ "type").extract[String] shouldBe "string"
+      (nameField \ "type").extractAs[String] shouldBe "string"
     }
     
     Scenario("Integer field should generate integer schema") {
@@ -240,7 +241,7 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val countField = (properties \ "count")
-      (countField \ "type").extract[String] shouldBe "integer"
+      (countField \ "type").extractAs[String] shouldBe "integer"
     }
     
     Scenario("Double field should generate number schema") {
@@ -257,7 +258,7 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val priceField = (properties \ "price")
-      (priceField \ "type").extract[String] shouldBe "number"
+      (priceField \ "type").extractAs[String] shouldBe "number"
     }
     
     Scenario("Boolean field should generate boolean schema") {
@@ -274,7 +275,7 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val activeField = (properties \ "active")
-      (activeField \ "type").extract[String] shouldBe "boolean"
+      (activeField \ "type").extractAs[String] shouldBe "boolean"
     }
   }
   
@@ -295,7 +296,7 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val optionalField = (properties \ "optional")
-      (optionalField \ "type").extract[String] shouldBe "string"
+      (optionalField \ "type").extractAs[String] shouldBe "string"
     }
     
     Scenario("Some(List(...)) should generate array schema") {
@@ -313,10 +314,10 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val optionalListField = (properties \ "optionalList")
-      (optionalListField \ "type").extract[String] shouldBe "array"
+      (optionalListField \ "type").extractAs[String] shouldBe "array"
       
       val items = (optionalListField \ "items")
-      (items \ "type").extract[String] shouldBe "object"
+      (items \ "type").extractAs[String] shouldBe "object"
     }
   }
   
@@ -342,20 +343,20 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val properties = (parsedSchema \ "properties")
       
       val userField = (properties \ "user")
-      (userField \ "type").extract[String] shouldBe "object"
+      (userField \ "type").extractAs[String] shouldBe "object"
       
       val userProps = (userField \ "properties")
       userProps should not be JNothing
       
       // Verify nested properties
       val idProp = (userProps \ "id")
-      (idProp \ "type").extract[String] shouldBe "integer"
+      (idProp \ "type").extractAs[String] shouldBe "integer"
       
       val nameProp = (userProps \ "name")
-      (nameProp \ "type").extract[String] shouldBe "string"
+      (nameProp \ "type").extractAs[String] shouldBe "string"
       
       val emailProp = (userProps \ "email")
-      (emailProp \ "type").extract[String] shouldBe "string"
+      (emailProp \ "type").extractAs[String] shouldBe "string"
     }
     
     Scenario("Object with mixed field types should generate correct schema") {
@@ -377,12 +378,12 @@ class JSONFactory1_4_0PreservationTest extends AnyFeatureSpec
       val parsedSchema = parse(schema)
       val properties = (parsedSchema \ "properties")
       
-      (properties \ "id" \ "type").extract[String] shouldBe "integer"
-      (properties \ "name" \ "type").extract[String] shouldBe "string"
-      (properties \ "price" \ "type").extract[String] shouldBe "number"
-      (properties \ "inStock" \ "type").extract[String] shouldBe "boolean"
-      (properties \ "tags" \ "type").extract[String] shouldBe "array"
-      (properties \ "tags" \ "items" \ "type").extract[String] shouldBe "object"
+      (properties \ "id" \ "type").extractAs[String] shouldBe "integer"
+      (properties \ "name" \ "type").extractAs[String] shouldBe "string"
+      (properties \ "price" \ "type").extractAs[String] shouldBe "number"
+      (properties \ "inStock" \ "type").extractAs[String] shouldBe "boolean"
+      (properties \ "tags" \ "type").extractAs[String] shouldBe "array"
+      (properties \ "tags" \ "items" \ "type").extractAs[String] shouldBe "object"
     }
   }
 }

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.util.APIUtil.OAuth._
@@ -70,7 +71,7 @@ class EthSendRawTransactionRequestTest extends V600ServerSetup {
         Then("We should get a 400")
         response.code should equal(400)
         And("error should be " + InvalidJsonValue)
-        response.body.extract[ErrorMessage].message should include(InvalidJsonValue)
+        response.body.extractAs[ErrorMessage].message should include(InvalidJsonValue)
       }
     }
 

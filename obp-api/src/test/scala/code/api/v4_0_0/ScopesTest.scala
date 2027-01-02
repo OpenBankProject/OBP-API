@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -104,7 +105,7 @@ class ScopesTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We get successful response")
       response400.code should equal(200)
-      response400.body.extract[UserJsonV400].user_id should equal(resourceUser3.userId)
+      response400.body.extractAs[UserJsonV400].user_id should equal(resourceUser3.userId)
     }
     Scenario("We will call the endpoint with require_scopes_for_all_roles=true but without user entitlement", ApiEndpoint1, VersionOfApi) {
       setPropsValues("require_scopes_for_all_roles"-> "true")
@@ -149,7 +150,7 @@ class ScopesTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We get successful response")
       response400.code should equal(200)
-      response400.body.extract[UserJsonV400].user_id should equal(resourceUser3.userId)
+      response400.body.extractAs[UserJsonV400].user_id should equal(resourceUser3.userId)
     }
     Scenario("We will call the endpoint with require_scopes_for_listed_roles=CanGetAnyUser but without user entitlement", ApiEndpoint1, VersionOfApi) {
       setPropsValues("require_scopes_for_listed_roles"-> "CanGetAnyUser")
@@ -209,7 +210,7 @@ class ScopesTest extends V400ServerSetup {
       
       val scopes = getScopes(testConsumer.consumerId)
       scopes.code should equal(200)
-      scopes.body.extract[ScopeJsons].list.exists(_.role_name == CanDeleteScopeAtAnyBank.toString())
+      scopes.body.extractAs[ScopeJsons].list.exists(_.role_name == CanDeleteScopeAtAnyBank.toString())
     }
     Scenario("We will try to add scope to a consumer which exists but with incorrect role name", ApiEndpoint2, VersionOfApi) {
       val result = addScope(
@@ -217,7 +218,7 @@ class ScopesTest extends V400ServerSetup {
         SwaggerDefinitionsJSON.createScopeJson.copy(bank_id = "", role_name = "IncorrectRoleName")
       )
       result.code should equal(400)
-      val errorMessage = result.body.extract[ErrorMessage].message
+      val errorMessage = result.body.extractAs[ErrorMessage].message
       errorMessage contains IncorrectRoleName should be (true)
     }
     Scenario("We will try to add scope to a consumer which exists but with incorrect bank id", ApiEndpoint2, VersionOfApi) {
@@ -226,7 +227,7 @@ class ScopesTest extends V400ServerSetup {
         SwaggerDefinitionsJSON.createScopeJson.copy(bank_id = "InvalidBankId", role_name = CanCreateAnyTransactionRequest.toString())
       )
       result.code should equal(400)
-      val errorMessage = result.body.extract[ErrorMessage].message
+      val errorMessage = result.body.extractAs[ErrorMessage].message
       errorMessage contains BankNotFound should be (true)
     }
     Scenario("We will try to add the same scope twice to a consumer", ApiEndpoint2, VersionOfApi) {
@@ -236,7 +237,7 @@ class ScopesTest extends V400ServerSetup {
         addScope(testConsumer.consumerId, json).code should equal(201)
         val result = addScope(testConsumer.consumerId, json)
         result.code should equal(400)
-        result.body.extract[ErrorMessage].message contains EntitlementAlreadyExists should be (true)
+        result.body.extractAs[ErrorMessage].message contains EntitlementAlreadyExists should be (true)
         Scope.scope.vend.getScopesByConsumerId(testConsumer.id.toString).openOrThrowException("scopes")
           .count(_.roleName == ApiRole.canGetConfig.toString) should equal(1)
       } finally {

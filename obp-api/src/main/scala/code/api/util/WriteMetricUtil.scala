@@ -151,7 +151,6 @@ object WriteMetricUtil extends MdcLoggable {
     } else {
       Extraction.decompose(responseBody) match {
         case jValue: JValue => compactRender(jValue)
-        case _ => responseBody.toString
       }
     }
 

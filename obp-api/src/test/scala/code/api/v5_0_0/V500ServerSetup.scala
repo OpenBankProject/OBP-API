@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth.{Consumer, Token}
@@ -57,7 +58,7 @@ trait V500ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       val request = baseRequest / "obp" / "v5.1.0" / "banks"
       makeGetRequest(request)
     }
-    val banksJson = getBanksInfo.body.extract[BanksJson400]
+    val banksJson = getBanksInfo.body.extractAs[BanksJson400]
     if (banksJson.banks.isEmpty) return "DEFAULT_BANK_ID_NOT_SET_Test"
     val randomPosition = nextInt(banksJson.banks.size)
     val bank = banksJson.banks(randomPosition)
@@ -69,7 +70,7 @@ trait V500ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     makeGetRequest(request)
   }
   def randomPrivateAccountId(bankId : String) : String = {
-    val accountsJson = getPrivateAccounts(bankId, user1).body.extract[BasicAccountsJSON].accounts //TODO, how to make this map automatically.
+    val accountsJson = getPrivateAccounts(bankId, user1).body.extractAs[BasicAccountsJSON].accounts //TODO, how to make this map automatically.
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition).id
   }
@@ -82,7 +83,7 @@ trait V500ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       val request310 = (v5_0_0_Request / "banks" / bankId / "customers").POST <@(user1)
       val response310 = makePostRequest(request310, write(postCustomerJson))
       response310.code should equal(201)
-      response310.body.extract[CustomerJsonV310]
+      response310.body.extractAs[CustomerJsonV310]
     }
     createCustomer(consumerAndToken).customer_id
   }
@@ -94,7 +95,7 @@ trait V500ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val response = makePostRequest(request, write(PostCustomerJsonV500(legal_name = legalName,mobile_phone_number = mobilePhoneNumber)))
     Then("We should get a 201")
     response.code should equal(201)
-    response.body.extract[CustomerJsonV310]
+    response.body.extractAs[CustomerJsonV310]
   }
   
 }

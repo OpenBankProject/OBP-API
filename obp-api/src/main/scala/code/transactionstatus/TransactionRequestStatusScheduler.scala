@@ -43,11 +43,10 @@ object TransactionRequestStatusScheduler extends MdcLoggable {
   private lazy val scheduler = actorSystem.scheduler
 
   def start(interval: Long): Unit = {
-    scheduler.schedule(
+    scheduler.scheduleAtFixedRate(
       initialDelay = Duration(interval, TimeUnit.SECONDS),
-      interval = Duration(interval, TimeUnit.SECONDS),
-      runnable = code.scheduler.SchedulerUtil.tick("TransactionRequestStatusScheduler")(updateAllPendingTransactionRequests)
-    )
+      interval = Duration(interval, TimeUnit.SECONDS)
+    )(code.scheduler.SchedulerUtil.tick("TransactionRequestStatusScheduler")(updateAllPendingTransactionRequests))
   }
 
   def updateAllPendingTransactionRequests = {

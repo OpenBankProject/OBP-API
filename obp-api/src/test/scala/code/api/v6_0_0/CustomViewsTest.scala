@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateCustomView, CanGetCustomViews, CanGetCustomViewsAtOneBank}
@@ -73,7 +74,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("We should get a 401 - User Not Logged In")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("We try to get custom views without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
@@ -83,7 +84,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403 - Missing Required Role")
       response.code should equal(403)
       And("Error message should indicate missing CanGetCustomViews role")
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCustomViews)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCustomViews)
     }
 
     Scenario("We try to get custom views with proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
@@ -154,7 +155,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       
       Then("The automatic role guard should reject the request")
       responseWithoutRole.code should equal(403)
-      responseWithoutRole.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCustomViews.toString)
+      responseWithoutRole.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCustomViews.toString)
       
       When("The same user is granted the required role")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetCustomViews.toString)
@@ -217,7 +218,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       val response = makePostRequest(request, viewJson)
       Then("We should get a 401 - User Not Logged In")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     Scenario("We try to create a custom view via management endpoint without proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
@@ -238,7 +239,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403 - Missing Required Role")
       response.code should equal(403)
       And("Error message should indicate missing CanCreateCustomView role")
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateCustomView)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateCustomView)
     }
 
     Scenario("We try to create a custom view via management endpoint with proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
@@ -300,7 +301,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       response.code should equal(400)
       
       And("Error message should indicate invalid custom view format")
-      response.body.extract[ErrorMessage].message should include(InvalidCustomViewFormat)
+      response.body.extractAs[ErrorMessage].message should include(InvalidCustomViewFormat)
     }
 
     Scenario("We verify automatic role guard from ResourceDoc configuration for management endpoint", ApiEndpoint2, VersionOfApi) {
@@ -324,7 +325,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       
       Then("The automatic role guard should reject the request")
       responseWithoutRole.code should equal(403)
-      responseWithoutRole.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateCustomView.toString)
+      responseWithoutRole.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateCustomView.toString)
       
       When("The same user is granted the required role")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateCustomView.toString)
@@ -354,7 +355,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       response.code should equal(400)
 
       And("Error message should indicate invalid JSON format")
-      response.body.extract[ErrorMessage].message should include(InvalidJsonFormat)
+      response.body.extractAs[ErrorMessage].message should include(InvalidJsonFormat)
     }
   }
 
@@ -366,7 +367,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("We should get a 403 - Missing Required Role")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(
+      response.body.extractAs[ErrorMessage].message should equal(
         UserHasMissingRoles + CanGetCustomViews + " or " + CanGetCustomViewsAtOneBank)
     }
 
@@ -378,7 +379,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       val refused = makeGetRequest(path.GET <@ (user1))
       Then("A request at the first test bank is refused with 403")
       refused.code should equal(403)
-      refused.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+      refused.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
 
       When("We grant the same Role to user1 at the first test bank")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanGetCustomViewsAtOneBank.toString)

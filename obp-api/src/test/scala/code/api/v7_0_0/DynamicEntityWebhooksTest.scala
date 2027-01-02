@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{canCreateDynamicEntityWebhook, canDeleteDynamicEntityWebhook, canGetDynamicEntityWebhooks, canUpdateDynamicEntityWebhook}
@@ -89,9 +90,9 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
     v7 / "management" / "banks" / bankId / "dynamic-entities" / dynamicEntityId / "web-hooks"
   private def webhooksAtBank(bankId: String) = v7 / "management" / "banks" / bankId / "dynamic-entity-web-hooks"
 
-  private def message(response: code.setup.APIResponse) = response.body.extract[ErrorMessage].message
+  private def message(response: code.setup.APIResponse) = response.body.extractAs[ErrorMessage].message
   private def webhookIdsIn(response: code.setup.APIResponse): List[String] =
-    (response.body \ "web_hooks").children.map(webhook => (webhook \ "webhook_id").extract[String])
+    (response.body \ "web_hooks").children.map(webhook => (webhook \ "webhook_id").extractAs[String])
   private def grantAllAt(bankId: String): Unit =
     List(canCreateDynamicEntityWebhook, canGetDynamicEntityWebhooks, canUpdateDynamicEntityWebhook, canDeleteDynamicEntityWebhook)
       .foreach(role => Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, role.toString))
@@ -158,10 +159,10 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
   private def webhookWithTestRequest(entityId: String, url: String): (String, String) = {
     val created = makePostRequest(webhooks(SYS, entityId).POST <@ (user1), webhookBody(url, List("CREATED")))
     withClue(created.body) { created.code should equal(201) }
-    val webhookId = (created.body \ "webhook_id").extract[String]
+    val webhookId = (created.body \ "webhook_id").extractAs[String]
     val queued = makePostRequest((webhooks(SYS, entityId) / webhookId / "test").POST <@ (user1), "")
     withClue(queued.body) { queued.code should equal(201) }
-    (webhookId, (queued.body \ "event_id").extract[String])
+    (webhookId, (queued.body \ "event_id").extractAs[String])
   }
 
   private val approvedCondition: JValue = JArray(List(("field" -> "approved") ~ ("from" -> false) ~ ("to" -> true)))
@@ -187,17 +188,17 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       When("user1 creates one with the Role at SYS")
       val created = makePostRequest(webhooks(SYS, entityId).POST <@ (user1), body)
       withClue(created.body) { created.code should equal(201) }
-      val webhookId = (created.body \ "webhook_id").extract[String]
-      (created.body \ "bank_id").extract[String] should equal(SYS)
-      (created.body \ "dynamic_entity_id").extract[String] should equal(entityId)
-      (created.body \ "entity_name").extract[String] should equal(s"loan_$suffix")
-      (created.body \ "url").extract[String] should equal(url)
+      val webhookId = (created.body \ "webhook_id").extractAs[String]
+      (created.body \ "bank_id").extractAs[String] should equal(SYS)
+      (created.body \ "dynamic_entity_id").extractAs[String] should equal(entityId)
+      (created.body \ "entity_name").extractAs[String] should equal(s"loan_$suffix")
+      (created.body \ "url").extractAs[String] should equal(url)
       (created.body \ "events").extract[List[String]] should equal(List("CREATED", "UPDATED"))
       (created.body \ "field_conditions") should equal(approvedCondition)
-      (created.body \ "is_active").extract[Boolean] should equal(true)
+      (created.body \ "is_active").extractAs[Boolean] should equal(true)
       (created.body \ "deactivated_reason") should equal(JNothing)
-      (created.body \ "created_by_user_id").extract[String] should equal(resourceUser1.userId)
-      List("signed", "not_configured") should contain((created.body \ "signature_status").extract[String])
+      (created.body \ "created_by_user_id").extractAs[String] should equal(resourceUser1.userId)
+      List("signed", "not_configured") should contain((created.body \ "signature_status").extractAs[String])
 
       Then("it is listed for its entity and for its space, and can be read")
       val listed = makeGetRequest(webhooks(SYS, entityId).GET <@ (user1))
@@ -213,8 +214,8 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
         compact(render("description" -> "Changed.")))
       withClue(updated.body) { updated.code should equal(200) }
       Then("everything left out keeps its value")
-      (updated.body \ "description").extract[String] should equal("Changed.")
-      (updated.body \ "url").extract[String] should equal(url)
+      (updated.body \ "description").extractAs[String] should equal("Changed.")
+      (updated.body \ "url").extractAs[String] should equal(url)
       (updated.body \ "events").extract[List[String]] should equal(List("CREATED", "UPDATED"))
       (updated.body \ "field_conditions") should equal(approvedCondition)
 
@@ -234,7 +235,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
 
       val atBank = makePostRequest(webhooks(bankId, bankEntityId).POST <@ (user1), webhookBody(receiverUrl("bank"), List("CREATED")))
       withClue(atBank.body) { atBank.code should equal(201) }
-      (atBank.body \ "bank_id").extract[String] should equal(bankId)
+      (atBank.body \ "bank_id").extractAs[String] should equal(bankId)
 
       Then("the bank's Role does not reach the system space")
       val atSystem = makePostRequest(webhooks(SYS, systemEntityId).POST <@ (user1), webhookBody(receiverUrl("bank"), List("CREATED")))
@@ -323,7 +324,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       When("another webhook is moved onto that url")
       val second = makePostRequest(webhooks(SYS, entityId).POST <@ (user1), webhookBody(receiverUrl("two"), List("DELETED")))
       withClue(second.body) { second.code should equal(201) }
-      val secondId = (second.body \ "webhook_id").extract[String]
+      val secondId = (second.body \ "webhook_id").extractAs[String]
       val moved = makePutRequest((webhooks(SYS, entityId) / secondId).PUT <@ (user1), compact(render("url" -> receiverUrl("one"))))
       moved.code should equal(409)
 
@@ -344,25 +345,25 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       When("a webhook is created inactive")
       val created = makePostRequest(webhooks(SYS, entityId).POST <@ (user1), webhookBody(receiverUrl("toggle"), List("CREATED"), isActive = Some(false)))
       withClue(created.body) { created.code should equal(201) }
-      val webhookId = (created.body \ "webhook_id").extract[String]
-      (created.body \ "is_active").extract[Boolean] should equal(false)
-      (created.body \ "deactivated_reason").extract[String] should equal("TURNED_OFF")
+      val webhookId = (created.body \ "webhook_id").extractAs[String]
+      (created.body \ "is_active").extractAs[Boolean] should equal(false)
+      (created.body \ "deactivated_reason").extractAs[String] should equal("TURNED_OFF")
 
       When("it is turned on")
       val on = put(webhookId, "is_active" -> true)
       withClue(on.body) { on.code should equal(200) }
-      (on.body \ "is_active").extract[Boolean] should equal(true)
+      (on.body \ "is_active").extractAs[Boolean] should equal(true)
       (on.body \ "deactivated_reason") should equal(JNothing)
 
       When("it is turned off")
       val off = put(webhookId, "is_active" -> false)
-      (off.body \ "is_active").extract[Boolean] should equal(false)
-      (off.body \ "deactivated_reason").extract[String] should equal("TURNED_OFF")
+      (off.body \ "is_active").extractAs[Boolean] should equal(false)
+      (off.body \ "deactivated_reason").extractAs[String] should equal("TURNED_OFF")
 
       When("something else changes while it is off")
       val stillOff = put(webhookId, "description" -> "Still off.")
-      (stillOff.body \ "is_active").extract[Boolean] should equal(false)
-      (stillOff.body \ "deactivated_reason").extract[String] should equal("TURNED_OFF")
+      (stillOff.body \ "is_active").extractAs[Boolean] should equal(false)
+      (stillOff.body \ "deactivated_reason").extractAs[String] should equal("TURNED_OFF")
     }
 
     Scenario("an empty field_conditions list removes the conditions on update", ApiEndpoint5, VersionOfApi) {
@@ -371,7 +372,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       val created = makePostRequest(webhooks(SYS, entityId).POST <@ (user1),
         webhookBody(receiverUrl("clear"), List("UPDATED"), Some(approvedCondition)))
       withClue(created.body) { created.code should equal(201) }
-      val webhookId = (created.body \ "webhook_id").extract[String]
+      val webhookId = (created.body \ "webhook_id").extractAs[String]
 
       Then("events cannot drop UPDATED while conditions remain")
       val dropUpdated = makePutRequest((webhooks(SYS, entityId) / webhookId).PUT <@ (user1), compact(render("events" -> List("CREATED"))))
@@ -398,14 +399,14 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
         When("an anonymous caller asks for a test request")
         val created = makePostRequest(webhooks(SYS, entityId).POST <@ (user1), webhookBody(receiver.url, List("CREATED")))
         withClue(created.body) { created.code should equal(201) }
-        val webhookId = (created.body \ "webhook_id").extract[String]
+        val webhookId = (created.body \ "webhook_id").extractAs[String]
         makePostRequest((webhooks(SYS, entityId) / webhookId / "test").POST, "").code should equal(401)
 
         When("user1 asks for one")
         val queued = makePostRequest((webhooks(SYS, entityId) / webhookId / "test").POST <@ (user1), "")
         withClue(queued.body) { queued.code should equal(201) }
-        val eventId = (queued.body \ "event_id").extract[String]
-        (queued.body \ "event_name").extract[String] should equal("webhook.test")
+        val eventId = (queued.body \ "event_id").extractAs[String]
+        (queued.body \ "event_name").extractAs[String] should equal("webhook.test")
         (queued.body \ "record_id") should equal(JNothing)
 
         When("the relay sends it")
@@ -425,12 +426,12 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
         request.headers.get("obp-signature").isDefined should equal(WebhookOutbox.isSigningConfigured)
         request.headers("content-type") should startWith("application/json")
         val body = org.json4s.native.JsonMethods.parse(request.body)
-        (body \ "event_name").extract[String] should equal("webhook.test")
-        (body \ "event_id").extract[String] should equal(eventId)
-        (body \ "webhook_id").extract[String] should equal(webhookId)
-        (body \ "bank_id").extract[String] should equal(SYS)
-        (body \ "entity_name").extract[String] should equal(entityName)
-        (body \ "occurred_at").extract[String] should fullyMatch regex """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"""
+        (body \ "event_name").extractAs[String] should equal("webhook.test")
+        (body \ "event_id").extractAs[String] should equal(eventId)
+        (body \ "webhook_id").extractAs[String] should equal(webhookId)
+        (body \ "bank_id").extractAs[String] should equal(SYS)
+        (body \ "entity_name").extractAs[String] should equal(entityName)
+        (body \ "occurred_at").extractAs[String] should fullyMatch regex """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"""
         (body \ "record_id") should equal(JNothing)
       } finally receiver.stop()
     }
@@ -514,13 +515,13 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
         When("user1 lists them")
         val listed = makeGetRequest(deliveries.GET <@ (user1))
         withClue(listed.body) { listed.code should equal(200) }
-        val delivery = (listed.body \ "deliveries").children.find(d => (d \ "event_id").extract[String] == eventId)
+        val delivery = (listed.body \ "deliveries").children.find(d => (d \ "event_id").extractAs[String] == eventId)
           .getOrElse(fail(s"delivery $eventId is not listed"))
-        (delivery \ "event_name").extract[String] should equal("webhook.test")
-        (delivery \ "status").extract[String] should equal("STICKY")
-        (delivery \ "attempts").extract[Int] should equal(1)
-        (delivery \ "last_http_status").extract[Int] should equal(400)
-        (delivery \ "last_error").extract[String] should include("400")
+        (delivery \ "event_name").extractAs[String] should equal("webhook.test")
+        (delivery \ "status").extractAs[String] should equal("STICKY")
+        (delivery \ "attempts").extractAs[Int] should equal(1)
+        (delivery \ "last_http_status").extractAs[Int] should equal(400)
+        (delivery \ "last_error").extractAs[String] should include("400")
         (delivery \ "record_id") should equal(JNothing)
 
         Then("the status filter narrows the list, and an unknown status is refused")
@@ -534,9 +535,9 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
         val retried = makePostRequest((deliveries / eventId / "retry").POST <@ (user1), "")
         withClue(retried.body) { retried.code should equal(200) }
         Then("it is PENDING again, with its attempts reset and the same event id")
-        (retried.body \ "status").extract[String] should equal("PENDING")
-        (retried.body \ "attempts").extract[Int] should equal(0)
-        (retried.body \ "event_id").extract[String] should equal(eventId)
+        (retried.body \ "status").extractAs[String] should equal("PENDING")
+        (retried.body \ "attempts").extractAs[Int] should equal(0)
+        (retried.body \ "event_id").extractAs[String] should equal(eventId)
 
         Then("a delivery that is not STICKY cannot be retried")
         // The relay running in the test server may have sent it again already; either way it is not STICKY
@@ -572,7 +573,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
     def create(entityId: String, body: String): String = {
       val created = makePostRequest(webhooks(SYS, entityId).POST <@ (user1), body)
       withClue(created.body) { created.code should equal(201) }
-      (created.body \ "webhook_id").extract[String]
+      (created.body \ "webhook_id").extractAs[String]
     }
 
     Scenario("removing or retyping a field a condition names turns the webhook off; other webhooks are left alone",
@@ -588,18 +589,18 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       When("the definition drops approved")
       redefine(entityId, entityName, """{"amount":{"type":"number","example":"1"},"status":{"type":"string","example":"OPEN"}}""")
       Then("the active webhook whose condition names approved is turned off, saying why")
-      (webhookAt(entityId, onApproved) \ "is_active").extract[Boolean] should equal(false)
-      (webhookAt(entityId, onApproved) \ "deactivated_reason").extract[String] should equal("ENTITY_FIELD_REMOVED")
+      (webhookAt(entityId, onApproved) \ "is_active").extractAs[Boolean] should equal(false)
+      (webhookAt(entityId, onApproved) \ "deactivated_reason").extractAs[String] should equal("ENTITY_FIELD_REMOVED")
       And("the others are as they were")
-      (webhookAt(entityId, onAmount) \ "is_active").extract[Boolean] should equal(true)
-      (webhookAt(entityId, unconditional) \ "is_active").extract[Boolean] should equal(true)
-      (webhookAt(entityId, alreadyOff) \ "deactivated_reason").extract[String] should equal("TURNED_OFF")
+      (webhookAt(entityId, onAmount) \ "is_active").extractAs[Boolean] should equal(true)
+      (webhookAt(entityId, unconditional) \ "is_active").extractAs[Boolean] should equal(true)
+      (webhookAt(entityId, alreadyOff) \ "deactivated_reason").extractAs[String] should equal("TURNED_OFF")
 
       When("the definition changes amount from a number to a string")
       redefine(entityId, entityName, """{"amount":{"type":"string","example":"1"},"status":{"type":"string","example":"OPEN"}}""")
       Then("the webhook whose condition names amount is turned off, saying why")
-      (webhookAt(entityId, onAmount) \ "deactivated_reason").extract[String] should equal("ENTITY_FIELD_TYPE_CHANGED")
-      (webhookAt(entityId, unconditional) \ "is_active").extract[Boolean] should equal(true)
+      (webhookAt(entityId, onAmount) \ "deactivated_reason").extractAs[String] should equal("ENTITY_FIELD_TYPE_CHANGED")
+      (webhookAt(entityId, unconditional) \ "is_active").extractAs[Boolean] should equal(true)
 
       When("the owner turns the first back on without fixing its condition")
       val unfixed = makePutRequest((webhooks(SYS, entityId) / onApproved).PUT <@ (user1), compact(render("is_active" -> true)))
@@ -611,7 +612,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       val fixed = makePutRequest((webhooks(SYS, entityId) / onApproved).PUT <@ (user1),
         compact(render(("is_active" -> true) ~ ("field_conditions" -> JArray(List(("field" -> "status") ~ ("to" -> "CLOSED")))))))
       withClue(fixed.body) { fixed.code should equal(200) }
-      (fixed.body \ "is_active").extract[Boolean] should equal(true)
+      (fixed.body \ "is_active").extractAs[Boolean] should equal(true)
       (fixed.body \ "deactivated_reason") should equal(JNothing)
     }
 
@@ -624,7 +625,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       redefine(entityId, s"renamed_again_$suffix",
         """{"approved":{"type":"boolean","example":"false"},"amount":{"type":"number","example":"1"},"status":{"type":"string","example":"OPEN"}}""")
       Then("its webhook carries the new name")
-      (webhookAt(entityId, webhookId) \ "entity_name").extract[String] should equal(s"renamed_again_$suffix")
+      (webhookAt(entityId, webhookId) \ "entity_name").extractAs[String] should equal(s"renamed_again_$suffix")
 
       When("the entity is deleted")
       val entity = DynamicEntityProvider.connectorMethodProvider.vend.getById(None, entityId).openOrThrowException("entity")
@@ -639,7 +640,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
     def createWebhook(entityId: String, body: String): String = {
       val created = makePostRequest(webhooks(SYS, entityId).POST <@ (user1), body)
       withClue(created.body) { created.code should equal(201) }
-      (created.body \ "webhook_id").extract[String]
+      (created.body \ "webhook_id").extractAs[String]
     }
 
     /** The requests queued for a webhook, oldest first, with their bodies parsed. */
@@ -680,11 +681,11 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       queued.map(_._1.status).distinct.foreach(status => List("PENDING", "STICKY") should contain(status))
       And("each body names the record and carries none of its values")
       queued.foreach { case (row, body) =>
-        (body \ "record_id").extract[String] should equal(recordId)
-        (body \ "event_id").extract[String] should equal(row.subjectId)
-        (body \ "entity_name").extract[String] should equal(entityName)
-        (body \ "bank_id").extract[String] should equal(SYS)
-        (body \ "record_updated_at").extract[String] should fullyMatch regex """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"""
+        (body \ "record_id").extractAs[String] should equal(recordId)
+        (body \ "event_id").extractAs[String] should equal(row.subjectId)
+        (body \ "entity_name").extractAs[String] should equal(entityName)
+        (body \ "bank_id").extractAs[String] should equal(SYS)
+        (body \ "record_updated_at").extractAs[String] should fullyMatch regex """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"""
         row.payloadJson should not include "CLOSED"
         row.payloadJson should not include "10.5"
         (body \ "matched_conditions") should equal(JNothing)
@@ -735,8 +736,8 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       Then("two requests are queued, and the webhook is off with reason CIRCUIT_BREAKER")
       queuedFor(webhookId) should have size 2
       val webhook = makeGetRequest((webhooks(SYS, entityId) / webhookId).GET <@ (user1))
-      (webhook.body \ "is_active").extract[Boolean] should equal(false)
-      (webhook.body \ "deactivated_reason").extract[String] should equal("CIRCUIT_BREAKER")
+      (webhook.body \ "is_active").extractAs[Boolean] should equal(false)
+      (webhook.body \ "deactivated_reason").extractAs[String] should equal("CIRCUIT_BREAKER")
 
       When("a fourth record is created")
       save(entityName, record(entityName, java.util.UUID.randomUUID().toString, "status" -> JString("OPEN")))

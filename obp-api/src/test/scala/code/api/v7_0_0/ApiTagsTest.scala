@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.v7_0_0.Http4s700.Implementations7_0_0
 import code.api.v7_0_0.JSONFactory700.ApiTagsJsonV700
@@ -56,7 +57,7 @@ class ApiTagsTest extends ServerSetupWithTestData {
 
       Then("it is public and returns 200")
       response.code should equal(200)
-      val json = response.body.extract[ApiTagsJsonV700]
+      val json = response.body.extractAs[ApiTagsJsonV700]
 
       And("there are tags and endpoints")
       json.tags should not be empty
@@ -83,10 +84,10 @@ class ApiTagsTest extends ServerSetupWithTestData {
     }
 
     Scenario("the v5.1.0 GET /tags name list is a subset of the v7.0.0 tags", GetApiTags, VersionOfApi) {
-      val v7Tags = makeGetRequest(v7 / "api" / "tags").body.extract[ApiTagsJsonV700].tags.map(_.tag).toSet
+      val v7Tags = makeGetRequest(v7 / "api" / "tags").body.extractAs[ApiTagsJsonV700].tags.map(_.tag).toSet
       val v51 = makeGetRequest(baseRequest / "obp" / "v5.1.0" / "tags")
       v51.code should equal(200)
-      val v51Tags = v51.body.extract[code.api.v5_1_0.APITags].tags.toSet
+      val v51Tags = v51.body.extractAs[code.api.v5_1_0.APITags].tags.toSet
       v51Tags.subsetOf(v7Tags) shouldBe true
     }
   }

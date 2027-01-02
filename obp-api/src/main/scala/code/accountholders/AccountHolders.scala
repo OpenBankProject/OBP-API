@@ -27,13 +27,14 @@ TESOBE (http://www.tesobe.com/)
 
 package code.accountholders
 
+import code.util.Inject
+
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.{AccountId, BankId, BankIdAccountId, User}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 
-object AccountHolders extends SimpleInjector {
+object AccountHolders {
 
   val accountHolders = new Inject(() => buildOne) {}
 

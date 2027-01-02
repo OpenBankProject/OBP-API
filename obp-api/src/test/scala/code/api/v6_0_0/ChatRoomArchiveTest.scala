@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.canArchiveBankChatRoom
 import code.api.util.ErrorMessages.ChatRoomNotFound
@@ -62,7 +63,7 @@ class ChatRoomArchiveTest extends V600ServerSetup {
       val roomId = createRoom(testBankId1.value)
       val response = makePutRequest(archiveRequest(testBankId2.value, roomId), "")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomNotFound)
       isArchived(roomId) should equal(false)
     }
 
@@ -71,7 +72,7 @@ class ChatRoomArchiveTest extends V600ServerSetup {
       val roomId = createRoom("")
       val response = makePutRequest(archiveRequest(testBankId1.value, roomId), "")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ChatRoomNotFound)
       isArchived(roomId) should equal(false)
     }
 

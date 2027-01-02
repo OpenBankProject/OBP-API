@@ -302,7 +302,7 @@ object CommonsEmailWrapper extends MdcLoggable {
           attachPart.setDataHandler(new DataHandler(fds))
           attachPart.setFileName(att.name.getOrElse(new File(att.filePath.get).getName))
         } else if (att.url.isDefined) {
-          val uds = new URLDataSource(new URL(att.url.get))
+          val uds = new URLDataSource(java.net.URI.create(att.url.get).toURL)
           attachPart.setDataHandler(new DataHandler(uds))
           attachPart.setFileName(att.name.getOrElse(att.url.get.split('/').last))
         }

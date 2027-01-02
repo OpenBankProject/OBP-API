@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant._
 import org.json4s.jvalue2extractable
 import com.openbankproject.commons.util.ApiVersion
@@ -64,7 +65,7 @@ class CounterpartyTest extends V300ServerSetup {
 
       Then("We should get a 200 and check the response body")
       httpResponseAccounts.code should equal(200)
-      val otherAccountsJson = httpResponseAccounts.body.extract[OtherAccountsJsonV300]
+      val otherAccountsJson = httpResponseAccounts.body.extractAs[OtherAccountsJsonV300]
       
       
       Then("We random get a otherAccountId ")
@@ -76,7 +77,7 @@ class CounterpartyTest extends V300ServerSetup {
       
       Then("We should get a 200 and check the response body")
       httpResponseAccount.code should equal(200)
-      httpResponseAccount.body.extract[OtherAccountJsonV300]
+      httpResponseAccount.body.extractAs[OtherAccountJsonV300]
     }
   }
 
@@ -94,13 +95,13 @@ class CounterpartyTest extends V300ServerSetup {
 
       Then("We should get a 200 with that counterparty")
       response.code should equal(200)
-      response.body.extract[OtherAccountJsonV300].id should equal(counterparty.counterpartyId)
+      response.body.extractAs[OtherAccountJsonV300].id should equal(counterparty.counterpartyId)
     }
 
     Scenario("A counterparty of a different account is not found", VersionOfApi, ApiEndpoint2) {
       Given("A counterparty that belongs to a different account than the one in the URL")
       val bankId = randomBankId
-      val accountIds = getPrivateAccounts(bankId, user1).body.extract[BasicAccountsJSON].accounts.map(_.id)
+      val accountIds = getPrivateAccounts(bankId, user1).body.extractAs[BasicAccountsJSON].accounts.map(_.id)
       accountIds.size should be >= 2
       val accountInUrl = accountIds(0)
       val otherAccount = accountIds(1)
@@ -113,7 +114,7 @@ class CounterpartyTest extends V300ServerSetup {
 
       Then("We should get a 400 CounterpartyNotFound, even though the caller can also see the other account")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(CounterpartyNotFound)
+      response.body.extractAs[ErrorMessage].message should startWith(CounterpartyNotFound)
     }
   }
 

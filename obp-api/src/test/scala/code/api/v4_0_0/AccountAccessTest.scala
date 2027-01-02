@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -79,7 +80,7 @@ class AccountAccessTest extends V400ServerSetup {
     Then("We should get a 201")
     
     response400.code should equal(201)
-    response400.body.extract[CreateAccountResponseJsonV310]
+    response400.body.extractAs[CreateAccountResponseJsonV310]
   }
   
   def createViewForAnAccount(bankId: String, accountId: String): ViewJsonV300 = {
@@ -105,7 +106,7 @@ class AccountAccessTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postAccountAccessJson))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Unauthorized access") {
@@ -115,7 +116,7 @@ class AccountAccessTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postAccountAccessJson))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -134,7 +135,7 @@ class AccountAccessTest extends V400ServerSetup {
       val responseRevoke = makePostRequest(requestRevoke, write(postJson))
       Then("We should get a 403")
       responseRevoke.code should equal(403)
-      responseRevoke.body.extract[ErrorMessage].message should include(CannotRevokeOwnAccountAccess)
+      responseRevoke.body.extractAs[ErrorMessage].message should include(CannotRevokeOwnAccountAccess)
     }
 
     Scenario("We will call the endpoint with user credentials", VersionOfApi, ApiEndpoint1, ApiEndpoint2) {
@@ -153,14 +154,14 @@ class AccountAccessTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postJson))
       Then("We should get a 201 and check the response body")
       response.code should equal(201)
-      response.body.extract[ViewJsonV300]
+      response.body.extractAs[ViewJsonV300]
       
       When("We send the request")
       val requestRevoke = (v4_0_0_Request / "banks" / bankId / "accounts" / account.account_id / "account-access" / "revoke").POST <@ (user1)
       val responseRevoke = makePostRequest(requestRevoke, write(postJson))
       Then("We should get a 201 and check the response body")
       responseRevoke.code should equal(201)
-      responseRevoke.body.extract[RevokedJsonV400]
+      responseRevoke.body.extractAs[RevokedJsonV400]
       
       {
         val postCreateUserJson = PostCreateUserAccountAccessJsonV400(resourceUser2.userId, "dauth."+resourceUser2.provider, List(PostViewJsonV400(view.id, view.is_system)))
@@ -190,7 +191,7 @@ class AccountAccessTest extends V400ServerSetup {
       val response = makePutRequest(request, write(PostRevokeGrantAccountAccessJsonV400(List(code.api.Constant.SYSTEM_OWNER_VIEW_ID))))
       Then("We should get a 403, and the user keeps only the limited view")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should include(UserLacksPermissionCanGrantAccessToViewForTargetAccount)
+      response.body.extractAs[ErrorMessage].message should include(UserLacksPermissionCanGrantAccessToViewForTargetAccount)
       Views.views.vend.permission(BankIdAccountId(BankId(bankId), AccountId(account.account_id)), resourceUser2)
         .map(_.views.map(_.viewId.value)).openOr(Nil) should equal(List(limitedView.viewId.value))
     }
@@ -210,7 +211,7 @@ class AccountAccessTest extends V400ServerSetup {
       val response = makePutRequest(request, write(PostRevokeGrantAccountAccessJsonV400(List(missingViewId))))
       Then("We should get a 404, and the user keeps the limited view")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should include(ViewNotFound)
+      response.body.extractAs[ErrorMessage].message should include(ViewNotFound)
       Views.views.vend.permission(BankIdAccountId(BankId(bankId), AccountId(account.account_id)), resourceUser2)
         .map(_.views.map(_.viewId.value)).openOr(Nil) should equal(List(limitedView.viewId.value))
     }

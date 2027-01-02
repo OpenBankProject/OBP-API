@@ -27,13 +27,14 @@ TESOBE (http://www.tesobe.com/)
 
 package code.regulatedentities
 
+import code.util.Inject
+
 
 import com.openbankproject.commons.model.{RegulatedEntityTrait}
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
-object RegulatedEntityX extends SimpleInjector {
+object RegulatedEntityX {
   val regulatedEntityProvider = new Inject(() => buildOne) {}
   def buildOne: RegulatedEntityProvider = MappedRegulatedEntityProvider
 }

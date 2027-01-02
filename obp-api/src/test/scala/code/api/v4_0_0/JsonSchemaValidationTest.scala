@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
@@ -72,7 +73,7 @@ class JsonSchemaValidationTest extends V400ServerSetup {
       val response= makePostRequest(request, jsonSchemaFooBar)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario(s"We will call the endpoint $ApiEndpoint2 without user credentials", ApiEndpoint2, VersionOfApi) {
@@ -81,7 +82,7 @@ class JsonSchemaValidationTest extends V400ServerSetup {
       val response= makePutRequest(request, jsonSchemaFooBar)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario(s"We will call the endpoint $ApiEndpoint3 without user credentials", ApiEndpoint3, VersionOfApi) {
@@ -90,7 +91,7 @@ class JsonSchemaValidationTest extends V400ServerSetup {
       val response= makeDeleteRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario(s"We will call the endpoint $ApiEndpoint4 without user credentials", ApiEndpoint4, VersionOfApi) {
@@ -99,7 +100,7 @@ class JsonSchemaValidationTest extends V400ServerSetup {
       val response= makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario(s"We will call the endpoint $ApiEndpoint5 without user credentials", ApiEndpoint5, VersionOfApi) {
@@ -108,7 +109,7 @@ class JsonSchemaValidationTest extends V400ServerSetup {
       val response= makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -119,7 +120,7 @@ class JsonSchemaValidationTest extends V400ServerSetup {
       val response= makePostRequest(request, jsonSchemaFooBar)
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles$canCreateJsonSchemaValidation")
+      response.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles$canCreateJsonSchemaValidation")
     }
 
     Scenario(s"We will call the endpoint $ApiEndpoint2 without required role", ApiEndpoint2, VersionOfApi) {
@@ -128,7 +129,7 @@ class JsonSchemaValidationTest extends V400ServerSetup {
       val response= makePutRequest(request, jsonSchemaFooBar)
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles$canUpdateJsonSchemaValidation")
+      response.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles$canUpdateJsonSchemaValidation")
     }
 
     Scenario(s"We will call the endpoint $ApiEndpoint3 without required role", ApiEndpoint3, VersionOfApi) {
@@ -137,7 +138,7 @@ class JsonSchemaValidationTest extends V400ServerSetup {
       val response= makeDeleteRequest(request)
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles$canDeleteJsonSchemaValidation")
+      response.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles$canDeleteJsonSchemaValidation")
     }
 
     Scenario(s"We will call the endpoint $ApiEndpoint4 without required role", ApiEndpoint4, VersionOfApi) {
@@ -146,7 +147,7 @@ class JsonSchemaValidationTest extends V400ServerSetup {
       val response= makeGetRequest(request)
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles$canGetJsonSchemaValidation")
+      response.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles$canGetJsonSchemaValidation")
     }
 
     Scenario(s"We will call the endpoint $ApiEndpoint5 without required role", ApiEndpoint5, VersionOfApi) {
@@ -155,7 +156,7 @@ class JsonSchemaValidationTest extends V400ServerSetup {
       val response= makeGetRequest(request)
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles$canGetJsonSchemaValidation")
+      response.body.extractAs[ErrorMessage].message should equal(s"$UserHasMissingRoles$canGetJsonSchemaValidation")
     }
   }
 

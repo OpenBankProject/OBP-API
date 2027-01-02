@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.metrics
 
+import code.util.Inject
+
 import java.util.{Calendar, Date}
 
 import code.api.util.OBPQueryParam
-import net.liftweb.util.SimpleInjector
 
-object ConnectorMetricsProvider extends SimpleInjector {
+object ConnectorMetricsProvider {
 
   val metrics = new Inject(() => buildOne) {}
 

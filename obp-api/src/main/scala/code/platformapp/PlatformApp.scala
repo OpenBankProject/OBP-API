@@ -27,10 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.platformapp
 
+import code.util.Inject
+
 import java.util.Date
 
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 /**
  * A Platform App is a Consumer an installation runs as part of its own deployment (the Portal, the
@@ -39,7 +40,7 @@ import net.liftweb.util.SimpleInjector
  * The declaration is refused for a Consumer nobody has marked, so an arbitrary Consumer cannot put
  * itself on the list of apps an administrator is asked to grant Scopes to.
  */
-object PlatformApps extends SimpleInjector {
+object PlatformApps {
   val platformAppProvider = new Inject(() => buildOne) {}
   def buildOne: PlatformAppProvider = PlatformAppDbProvider
 }

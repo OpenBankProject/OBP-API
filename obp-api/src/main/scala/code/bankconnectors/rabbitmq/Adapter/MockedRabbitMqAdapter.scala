@@ -38,7 +38,7 @@ import com.openbankproject.commons.model._
 import com.rabbitmq.client.AMQP.BasicProperties
 import com.rabbitmq.client._
 import net.liftweb.db.DB
-import com.openbankproject.commons.util.json
+import com.github.plokhotnyuk.jsoniter_scala.core.readFromString
 import org.json4s.native.Serialization.write
 
 import java.util.Date
@@ -75,7 +75,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
 
     try {
       val responseToOBP = if (obpMessageId.contains("obp_get_banks")) {
-        val outBound = json.parse(message).extract[OutBoundGetBanks]
+        val outBound = readFromString[OutBoundGetBanks](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBanks(None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetBanks(
@@ -94,7 +94,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("obp_get_bank")) {
-        val outBound = json.parse(message).extract[OutBoundGetBank]
+        val outBound = readFromString[OutBoundGetBank](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBank(outBound.bankId, None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetBank(
@@ -116,7 +116,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
 // ---------- created on 2025-05-27T08:15:58Z
 
       } else if (obpMessageId.contains("get_adapter_info")) {
-        val outBound = json.parse(message).extract[OutBoundGetAdapterInfo]
+        val outBound = readFromString[OutBoundGetAdapterInfo](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getAdapterInfo(None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetAdapterInfo(          
@@ -143,7 +143,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("validate_and_check_iban_number")) {
-        val outBound = json.parse(message).extract[OutBoundValidateAndCheckIbanNumber]
+        val outBound = readFromString[OutBoundValidateAndCheckIbanNumber](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.validateAndCheckIbanNumber(outBound.iban,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundValidateAndCheckIbanNumber(          
@@ -164,7 +164,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_challenge_threshold")) {
-        val outBound = json.parse(message).extract[OutBoundGetChallengeThreshold]
+        val outBound = readFromString[OutBoundGetChallengeThreshold](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getChallengeThreshold(outBound.bankId,outBound.accountId,outBound.viewId,outBound.transactionRequestType,outBound.currency,outBound.userId,outBound.username,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetChallengeThreshold(          
@@ -185,7 +185,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_charge_level")) {
-        val outBound = json.parse(message).extract[OutBoundGetChargeLevel]
+        val outBound = readFromString[OutBoundGetChargeLevel](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getChargeLevel(outBound.bankId,outBound.accountId,outBound.viewId,outBound.userId,outBound.username,outBound.transactionRequestType,outBound.currency,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetChargeLevel(          
@@ -206,7 +206,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_charge_level_c2")) {
-        val outBound = json.parse(message).extract[OutBoundGetChargeLevelC2]
+        val outBound = readFromString[OutBoundGetChargeLevelC2](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getChargeLevelC2(outBound.bankId,outBound.accountId,outBound.viewId,outBound.userId,outBound.username,outBound.transactionRequestType,outBound.currency,outBound.amount,outBound.toAccountRoutings,outBound.customAttributes,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetChargeLevelC2(          
@@ -227,7 +227,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_challenge")) {
-        val outBound = json.parse(message).extract[OutBoundCreateChallenge]
+        val outBound = readFromString[OutBoundCreateChallenge](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createChallenge(outBound.bankId,outBound.accountId,outBound.userId,outBound.transactionRequestType,outBound.transactionRequestId,outBound.scaMethod,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateChallenge(          
@@ -248,7 +248,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_challenges")) {
-        val outBound = json.parse(message).extract[OutBoundCreateChallenges]
+        val outBound = readFromString[OutBoundCreateChallenges](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createChallenges(outBound.bankId,outBound.accountId,outBound.userIds,outBound.transactionRequestType,outBound.transactionRequestId,outBound.scaMethod,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateChallenges(          
@@ -269,7 +269,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_challenges_c2")) {
-        val outBound = json.parse(message).extract[OutBoundCreateChallengesC2]
+        val outBound = readFromString[OutBoundCreateChallengesC2](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createChallengesC2(outBound.userIds,outBound.challengeType,outBound.transactionRequestId,outBound.scaMethod,outBound.scaStatus,outBound.consentId,outBound.authenticationMethodId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateChallengesC2(          
@@ -290,7 +290,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_challenges_c3")) {
-        val outBound = json.parse(message).extract[OutBoundCreateChallengesC3]
+        val outBound = readFromString[OutBoundCreateChallengesC3](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createChallengesC3(outBound.userIds,outBound.challengeType,outBound.transactionRequestId,outBound.scaMethod,outBound.scaStatus,outBound.consentId,outBound.basketId,outBound.authenticationMethodId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateChallengesC3(          
@@ -311,7 +311,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("validate_challenge_answer")) {
-        val outBound = json.parse(message).extract[OutBoundValidateChallengeAnswer]
+        val outBound = readFromString[OutBoundValidateChallengeAnswer](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.validateChallengeAnswer(outBound.challengeId,outBound.hashOfSuppliedAnswer,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundValidateChallengeAnswer(          
@@ -332,7 +332,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("validate_challenge_answer_v2")) {
-        val outBound = json.parse(message).extract[OutBoundValidateChallengeAnswerV2]
+        val outBound = readFromString[OutBoundValidateChallengeAnswerV2](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.validateChallengeAnswerV2(outBound.challengeId,outBound.suppliedAnswer,outBound.suppliedAnswerType,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundValidateChallengeAnswerV2(          
@@ -353,7 +353,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("validate_challenge_answer_c2")) {
-        val outBound = json.parse(message).extract[OutBoundValidateChallengeAnswerC2]
+        val outBound = readFromString[OutBoundValidateChallengeAnswerC2](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.validateChallengeAnswerC2(outBound.transactionRequestId,outBound.consentId,outBound.challengeId,outBound.hashOfSuppliedAnswer,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundValidateChallengeAnswerC2(          
@@ -374,7 +374,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("validate_challenge_answer_c3")) {
-        val outBound = json.parse(message).extract[OutBoundValidateChallengeAnswerC3]
+        val outBound = readFromString[OutBoundValidateChallengeAnswerC3](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.validateChallengeAnswerC3(outBound.transactionRequestId,outBound.consentId,outBound.basketId,outBound.challengeId,outBound.hashOfSuppliedAnswer,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundValidateChallengeAnswerC3(          
@@ -395,7 +395,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("validate_challenge_answer_c4")) {
-        val outBound = json.parse(message).extract[OutBoundValidateChallengeAnswerC4]
+        val outBound = readFromString[OutBoundValidateChallengeAnswerC4](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.validateChallengeAnswerC4(outBound.transactionRequestId,outBound.consentId,outBound.challengeId,outBound.suppliedAnswer,outBound.suppliedAnswerType,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundValidateChallengeAnswerC4(          
@@ -416,7 +416,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("validate_challenge_answer_c5")) {
-        val outBound = json.parse(message).extract[OutBoundValidateChallengeAnswerC5]
+        val outBound = readFromString[OutBoundValidateChallengeAnswerC5](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.validateChallengeAnswerC5(outBound.transactionRequestId,outBound.consentId,outBound.basketId,outBound.challengeId,outBound.suppliedAnswer,outBound.suppliedAnswerType,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundValidateChallengeAnswerC5(          
@@ -437,7 +437,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_challenges_by_transaction_request_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetChallengesByTransactionRequestId]
+        val outBound = readFromString[OutBoundGetChallengesByTransactionRequestId](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getChallengesByTransactionRequestId(outBound.transactionRequestId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetChallengesByTransactionRequestId(          
@@ -458,7 +458,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_challenges_by_consent_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetChallengesByConsentId]
+        val outBound = readFromString[OutBoundGetChallengesByConsentId](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getChallengesByConsentId(outBound.consentId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetChallengesByConsentId(          
@@ -479,7 +479,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_challenges_by_basket_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetChallengesByBasketId]
+        val outBound = readFromString[OutBoundGetChallengesByBasketId](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getChallengesByBasketId(outBound.basketId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetChallengesByBasketId(          
@@ -500,7 +500,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_challenge")) {
-        val outBound = json.parse(message).extract[OutBoundGetChallenge]
+        val outBound = readFromString[OutBoundGetChallenge](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getChallenge(outBound.challengeId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetChallenge(          
@@ -521,7 +521,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank")) {
-        val outBound = json.parse(message).extract[OutBoundGetBank]
+        val outBound = readFromString[OutBoundGetBank](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBank(outBound.bankId,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetBank(          
@@ -542,7 +542,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_banks")) {
-        val outBound = json.parse(message).extract[OutBoundGetBanks]
+        val outBound = readFromString[OutBoundGetBanks](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBanks(None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetBanks(          
@@ -563,7 +563,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_accounts_for_user")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAccountsForUser]
+        val outBound = readFromString[OutBoundGetBankAccountsForUser](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAccountsForUser(outBound.provider,outBound.username,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetBankAccountsForUser(          
@@ -584,7 +584,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_account_by_iban")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAccountByIban]
+        val outBound = readFromString[OutBoundGetBankAccountByIban](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAccountByIban(outBound.iban,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetBankAccountByIban(          
@@ -605,7 +605,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_account_by_routing")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAccountByRouting]
+        val outBound = readFromString[OutBoundGetBankAccountByRouting](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAccountByRouting(outBound.bankId,outBound.scheme,outBound.address,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetBankAccountByRouting(          
@@ -626,7 +626,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_accounts")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAccounts]
+        val outBound = readFromString[OutBoundGetBankAccounts](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAccounts(outBound.bankIdAccountIds,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetBankAccounts(          
@@ -647,7 +647,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_accounts_balances")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAccountsBalances]
+        val outBound = readFromString[OutBoundGetBankAccountsBalances](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAccountsBalances(outBound.bankIdAccountIds,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetBankAccountsBalances(          
@@ -668,7 +668,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_account_balances")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAccountBalances]
+        val outBound = readFromString[OutBoundGetBankAccountBalances](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAccountBalances(outBound.bankIdAccountId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetBankAccountBalances(          
@@ -689,7 +689,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_core_bank_accounts")) {
-        val outBound = json.parse(message).extract[OutBoundGetCoreBankAccounts]
+        val outBound = readFromString[OutBoundGetCoreBankAccounts](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCoreBankAccounts(outBound.bankIdAccountIds,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetCoreBankAccounts(          
@@ -710,7 +710,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_accounts_held")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAccountsHeld]
+        val outBound = readFromString[OutBoundGetBankAccountsHeld](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAccountsHeld(outBound.bankIdAccountIds,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetBankAccountsHeld(          
@@ -731,7 +731,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_accounts_held")) {
-        val outBound = json.parse(message).extract[OutBoundGetAccountsHeld]
+        val outBound = readFromString[OutBoundGetAccountsHeld](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getAccountsHeld(outBound.bankId,outBound.user,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetAccountsHeld(          
@@ -752,7 +752,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_accounts_held_by_user")) {
-        val outBound = json.parse(message).extract[OutBoundGetAccountsHeldByUser]
+        val outBound = readFromString[OutBoundGetAccountsHeldByUser](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getAccountsHeldByUser(outBound.user,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetAccountsHeldByUser(          
@@ -773,7 +773,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("check_bank_account_exists")) {
-        val outBound = json.parse(message).extract[OutBoundCheckBankAccountExists]
+        val outBound = readFromString[OutBoundCheckBankAccountExists](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.checkBankAccountExists(outBound.bankId,outBound.accountId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCheckBankAccountExists(          
@@ -794,7 +794,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_counterparty_trait")) {
-        val outBound = json.parse(message).extract[OutBoundGetCounterpartyTrait]
+        val outBound = readFromString[OutBoundGetCounterpartyTrait](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCounterpartyTrait(outBound.bankId,outBound.accountId,outBound.couterpartyId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCounterpartyTrait(          
@@ -815,7 +815,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_counterparty_by_counterparty_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetCounterpartyByCounterpartyId]
+        val outBound = readFromString[OutBoundGetCounterpartyByCounterpartyId](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCounterpartyByCounterpartyId(outBound.counterpartyId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCounterpartyByCounterpartyId(          
@@ -836,7 +836,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_counterparty_by_iban")) {
-        val outBound = json.parse(message).extract[OutBoundGetCounterpartyByIban]
+        val outBound = readFromString[OutBoundGetCounterpartyByIban](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCounterpartyByIban(outBound.iban,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCounterpartyByIban(          
@@ -857,7 +857,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_counterparty_by_iban_and_bank_account_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetCounterpartyByIbanAndBankAccountId]
+        val outBound = readFromString[OutBoundGetCounterpartyByIbanAndBankAccountId](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCounterpartyByIbanAndBankAccountId(outBound.iban,outBound.bankId,outBound.accountId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCounterpartyByIbanAndBankAccountId(          
@@ -878,7 +878,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_counterparties")) {
-        val outBound = json.parse(message).extract[OutBoundGetCounterparties]
+        val outBound = readFromString[OutBoundGetCounterparties](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCounterparties(outBound.thisBankId,outBound.thisAccountId,outBound.viewId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCounterparties(          
@@ -899,7 +899,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_transactions")) {
-        val outBound = json.parse(message).extract[OutBoundGetTransactions]
+        val outBound = readFromString[OutBoundGetTransactions](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getTransactions(outBound.bankId,outBound.accountId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetTransactions(          
@@ -920,7 +920,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_transactions_core")) {
-        val outBound = json.parse(message).extract[OutBoundGetTransactionsCore]
+        val outBound = readFromString[OutBoundGetTransactionsCore](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getTransactionsCore(outBound.bankId,outBound.accountId,Nil,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetTransactionsCore(          
@@ -941,7 +941,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_transaction")) {
-        val outBound = json.parse(message).extract[OutBoundGetTransaction]
+        val outBound = readFromString[OutBoundGetTransaction](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getTransaction(outBound.bankId,outBound.accountId,outBound.transactionId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetTransaction(          
@@ -962,7 +962,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_physical_cards_for_user")) {
-        val outBound = json.parse(message).extract[OutBoundGetPhysicalCardsForUser]
+        val outBound = readFromString[OutBoundGetPhysicalCardsForUser](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getPhysicalCardsForUser(outBound.user,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetPhysicalCardsForUser(          
@@ -983,7 +983,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_physical_card_for_bank")) {
-        val outBound = json.parse(message).extract[OutBoundGetPhysicalCardForBank]
+        val outBound = readFromString[OutBoundGetPhysicalCardForBank](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getPhysicalCardForBank(outBound.bankId,outBound.cardId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetPhysicalCardForBank(          
@@ -1004,7 +1004,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("delete_physical_card_for_bank")) {
-        val outBound = json.parse(message).extract[OutBoundDeletePhysicalCardForBank]
+        val outBound = readFromString[OutBoundDeletePhysicalCardForBank](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.deletePhysicalCardForBank(outBound.bankId,outBound.cardId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundDeletePhysicalCardForBank(          
@@ -1025,7 +1025,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_physical_cards_for_bank")) {
-        val outBound = json.parse(message).extract[OutBoundGetPhysicalCardsForBank]
+        val outBound = readFromString[OutBoundGetPhysicalCardsForBank](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getPhysicalCardsForBank(outBound.bank,outBound.user,Nil,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetPhysicalCardsForBank(          
@@ -1046,7 +1046,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_physical_card")) {
-        val outBound = json.parse(message).extract[OutBoundCreatePhysicalCard]
+        val outBound = readFromString[OutBoundCreatePhysicalCard](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createPhysicalCard(outBound.bankCardNumber,outBound.nameOnCard,outBound.cardType,outBound.issueNumber,outBound.serialNumber,outBound.validFrom,outBound.expires,outBound.enabled,outBound.cancelled,outBound.onHotList,outBound.technology,outBound.networks,outBound.allows,outBound.accountId,outBound.bankId,outBound.replacement,outBound.pinResets,outBound.collected,outBound.posted,outBound.customerId,outBound.cvv,outBound.brand,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreatePhysicalCard(          
@@ -1067,7 +1067,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("update_physical_card")) {
-        val outBound = json.parse(message).extract[OutBoundUpdatePhysicalCard]
+        val outBound = readFromString[OutBoundUpdatePhysicalCard](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.updatePhysicalCard(outBound.cardId,outBound.bankCardNumber,outBound.nameOnCard,outBound.cardType,outBound.issueNumber,outBound.serialNumber,outBound.validFrom,outBound.expires,outBound.enabled,outBound.cancelled,outBound.onHotList,outBound.technology,outBound.networks,outBound.allows,outBound.accountId,outBound.bankId,outBound.replacement,outBound.pinResets,outBound.collected,outBound.posted,outBound.customerId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundUpdatePhysicalCard(          
@@ -1088,7 +1088,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("make_paymentv210")) {
-        val outBound = json.parse(message).extract[OutBoundMakePaymentv210]
+        val outBound = readFromString[OutBoundMakePaymentv210](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.makePaymentv210(outBound.fromAccount,outBound.toAccount,outBound.transactionRequestId,outBound.transactionRequestCommonBody,outBound.amount,outBound.description,outBound.transactionRequestType,outBound.chargePolicy,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundMakePaymentv210(          
@@ -1109,7 +1109,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_charge_value")) {
-        val outBound = json.parse(message).extract[OutBoundGetChargeValue]
+        val outBound = readFromString[OutBoundGetChargeValue](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getChargeValue(outBound.chargeLevelAmount,outBound.transactionRequestCommonBodyAmount,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetChargeValue(          
@@ -1130,7 +1130,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_transaction_requestv210")) {
-        val outBound = json.parse(message).extract[OutBoundCreateTransactionRequestv210]
+        val outBound = readFromString[OutBoundCreateTransactionRequestv210](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createTransactionRequestv210(outBound.initiator,outBound.viewId,outBound.fromAccount,outBound.toAccount,outBound.transactionRequestType,outBound.transactionRequestCommonBody,outBound.detailsPlain,outBound.chargePolicy,outBound.challengeType,outBound.scaMethod,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateTransactionRequestv210(          
@@ -1151,7 +1151,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_transaction_requestv400")) {
-        val outBound = json.parse(message).extract[OutBoundCreateTransactionRequestv400]
+        val outBound = readFromString[OutBoundCreateTransactionRequestv400](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createTransactionRequestv400(outBound.initiator,outBound.viewId,outBound.fromAccount,outBound.toAccount,outBound.transactionRequestType,outBound.transactionRequestCommonBody,outBound.detailsPlain,outBound.chargePolicy,outBound.challengeType,outBound.scaMethod,outBound.reasons,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateTransactionRequestv400(          
@@ -1172,7 +1172,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_transaction_request_sepa_credit_transfers_bgv1")) {
-        val outBound = json.parse(message).extract[OutBoundCreateTransactionRequestSepaCreditTransfersBGV1]
+        val outBound = readFromString[OutBoundCreateTransactionRequestSepaCreditTransfersBGV1](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createTransactionRequestSepaCreditTransfersBGV1(outBound.initiator,outBound.paymentServiceType,outBound.transactionRequestType,outBound.transactionRequestBody,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateTransactionRequestSepaCreditTransfersBGV1(          
@@ -1193,7 +1193,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_transaction_request_periodic_sepa_credit_transfers_bgv1")) {
-        val outBound = json.parse(message).extract[OutBoundCreateTransactionRequestPeriodicSepaCreditTransfersBGV1]
+        val outBound = readFromString[OutBoundCreateTransactionRequestPeriodicSepaCreditTransfersBGV1](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createTransactionRequestPeriodicSepaCreditTransfersBGV1(outBound.initiator,outBound.paymentServiceType,outBound.transactionRequestType,outBound.transactionRequestBody,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateTransactionRequestPeriodicSepaCreditTransfersBGV1(          
@@ -1214,7 +1214,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("save_transaction_request_transaction")) {
-        val outBound = json.parse(message).extract[OutBoundSaveTransactionRequestTransaction]
+        val outBound = readFromString[OutBoundSaveTransactionRequestTransaction](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.saveTransactionRequestTransaction(outBound.transactionRequestId,outBound.transactionId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundSaveTransactionRequestTransaction(          
@@ -1235,7 +1235,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("save_transaction_request_challenge")) {
-        val outBound = json.parse(message).extract[OutBoundSaveTransactionRequestChallenge]
+        val outBound = readFromString[OutBoundSaveTransactionRequestChallenge](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.saveTransactionRequestChallenge(outBound.transactionRequestId,outBound.challenge,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundSaveTransactionRequestChallenge(          
@@ -1256,7 +1256,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("save_transaction_request_status_impl")) {
-        val outBound = json.parse(message).extract[OutBoundSaveTransactionRequestStatusImpl]
+        val outBound = readFromString[OutBoundSaveTransactionRequestStatusImpl](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.saveTransactionRequestStatusImpl(outBound.transactionRequestId,outBound.status,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundSaveTransactionRequestStatusImpl(          
@@ -1277,7 +1277,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_transaction_requests210")) {
-        val outBound = json.parse(message).extract[OutBoundGetTransactionRequests210]
+        val outBound = readFromString[OutBoundGetTransactionRequests210](message)
         val obpMappedResponse = Future{code.bankconnectors.LocalMappedConnector.getTransactionRequests210(outBound.initiator,outBound.fromAccount,None).map(_._1).head}
         
         obpMappedResponse.map(response => InBoundGetTransactionRequests210(          
@@ -1298,7 +1298,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_transaction_request_impl")) {
-        val outBound = json.parse(message).extract[OutBoundGetTransactionRequestImpl]
+        val outBound = readFromString[OutBoundGetTransactionRequestImpl](message)
         val obpMappedResponse = Future{code.bankconnectors.LocalMappedConnector.getTransactionRequestImpl(outBound.transactionRequestId,None).map(_._1).head}
         
         obpMappedResponse.map(response => InBoundGetTransactionRequestImpl(          
@@ -1319,7 +1319,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_transaction_request_types")) {
-        val outBound = json.parse(message).extract[OutBoundGetTransactionRequestTypes]
+        val outBound = readFromString[OutBoundGetTransactionRequestTypes](message)
         val obpMappedResponse = Future{code.bankconnectors.LocalMappedConnector.getTransactionRequestTypes(outBound.initiator,outBound.fromAccount,None).map(_._1).head}
         
         obpMappedResponse.map(response => InBoundGetTransactionRequestTypes(          
@@ -1340,7 +1340,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_transaction_after_challenge_v210")) {
-        val outBound = json.parse(message).extract[OutBoundCreateTransactionAfterChallengeV210]
+        val outBound = readFromString[OutBoundCreateTransactionAfterChallengeV210](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createTransactionAfterChallengeV210(outBound.fromAccount,outBound.transactionRequest,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateTransactionAfterChallengeV210(          
@@ -1361,7 +1361,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("update_bank_account")) {
-        val outBound = json.parse(message).extract[OutBoundUpdateBankAccount]
+        val outBound = readFromString[OutBoundUpdateBankAccount](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.updateBankAccount(outBound.bankId,outBound.accountId,outBound.accountType,outBound.accountLabel,outBound.branchId,outBound.accountRoutings,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundUpdateBankAccount(          
@@ -1382,7 +1382,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_bank_account")) {
-        val outBound = json.parse(message).extract[OutBoundCreateBankAccount]
+        val outBound = readFromString[OutBoundCreateBankAccount](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createBankAccount(outBound.bankId,outBound.accountId,outBound.accountType,outBound.accountLabel,outBound.currency,outBound.initialBalance,outBound.accountHolderName,outBound.branchId,outBound.accountRoutings,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateBankAccount(          
@@ -1403,7 +1403,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("update_account_label")) {
-        val outBound = json.parse(message).extract[OutBoundUpdateAccountLabel]
+        val outBound = readFromString[OutBoundUpdateAccountLabel](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.updateAccountLabel(outBound.bankId,outBound.accountId,outBound.label,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundUpdateAccountLabel(          
@@ -1424,7 +1424,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_products")) {
-        val outBound = json.parse(message).extract[OutBoundGetProducts]
+        val outBound = readFromString[OutBoundGetProducts](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getProducts(outBound.bankId,outBound.params,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetProducts(          
@@ -1445,7 +1445,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_product")) {
-        val outBound = json.parse(message).extract[OutBoundGetProduct]
+        val outBound = readFromString[OutBoundGetProduct](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getProduct(outBound.bankId,outBound.productCode,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetProduct(          
@@ -1466,7 +1466,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_branch")) {
-        val outBound = json.parse(message).extract[OutBoundGetBranch]
+        val outBound = readFromString[OutBoundGetBranch](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBranch(outBound.bankId,outBound.branchId,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetBranch(          
@@ -1487,7 +1487,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_branches")) {
-        val outBound = json.parse(message).extract[OutBoundGetBranches]
+        val outBound = readFromString[OutBoundGetBranches](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBranches(outBound.bankId,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetBranches(          
@@ -1508,7 +1508,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_atm")) {
-        val outBound = json.parse(message).extract[OutBoundGetAtm]
+        val outBound = readFromString[OutBoundGetAtm](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getAtm(outBound.bankId,outBound.atmId,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetAtm(          
@@ -1529,7 +1529,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_atms")) {
-        val outBound = json.parse(message).extract[OutBoundGetAtms]
+        val outBound = readFromString[OutBoundGetAtms](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getAtms(outBound.bankId,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetAtms(          
@@ -1550,7 +1550,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_transaction_after_challengev300")) {
-        val outBound = json.parse(message).extract[OutBoundCreateTransactionAfterChallengev300]
+        val outBound = readFromString[OutBoundCreateTransactionAfterChallengev300](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createTransactionAfterChallengev300(outBound.initiator,outBound.fromAccount,outBound.transReqId,outBound.transactionRequestType,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateTransactionAfterChallengev300(          
@@ -1571,7 +1571,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("make_paymentv300")) {
-        val outBound = json.parse(message).extract[OutBoundMakePaymentv300]
+        val outBound = readFromString[OutBoundMakePaymentv300](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.makePaymentv300(outBound.initiator,outBound.fromAccount,outBound.toAccount,outBound.toCounterparty,outBound.transactionRequestCommonBody,outBound.transactionRequestType,outBound.chargePolicy,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundMakePaymentv300(          
@@ -1592,7 +1592,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_transaction_requestv300")) {
-        val outBound = json.parse(message).extract[OutBoundCreateTransactionRequestv300]
+        val outBound = readFromString[OutBoundCreateTransactionRequestv300](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createTransactionRequestv300(outBound.initiator,outBound.viewId,outBound.fromAccount,outBound.toAccount,outBound.toCounterparty,outBound.transactionRequestType,outBound.transactionRequestCommonBody,outBound.detailsPlain,outBound.chargePolicy,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundCreateTransactionRequestv300(          
@@ -1613,7 +1613,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("make_payment_v400")) {
-        val outBound = json.parse(message).extract[OutBoundMakePaymentV400]
+        val outBound = readFromString[OutBoundMakePaymentV400](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.makePaymentV400(outBound.transactionRequest,outBound.reasons,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundMakePaymentV400(          
@@ -1634,7 +1634,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("cancel_payment_v400")) {
-        val outBound = json.parse(message).extract[OutBoundCancelPaymentV400]
+        val outBound = readFromString[OutBoundCancelPaymentV400](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.cancelPaymentV400(outBound.transactionId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCancelPaymentV400(          
@@ -1655,7 +1655,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("confirm_payment_cancellation")) {
-        val outBound = json.parse(message).extract[OutBoundConfirmPaymentCancellation]
+        val outBound = readFromString[OutBoundConfirmPaymentCancellation](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.confirmPaymentCancellation(outBound.transactionRequestId,outBound.transactionId,outBound.challengeId,None).map(_._1.head)
 
         obpMappedResponse.map(response => InBoundConfirmPaymentCancellation(
@@ -1674,7 +1674,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_transaction_request_type_charges")) {
-        val outBound = json.parse(message).extract[OutBoundGetTransactionRequestTypeCharges]
+        val outBound = readFromString[OutBoundGetTransactionRequestTypeCharges](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getTransactionRequestTypeCharges(outBound.bankId,outBound.accountId,outBound.viewId,outBound.transactionRequestTypes,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetTransactionRequestTypeCharges(          
@@ -1695,7 +1695,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_counterparty")) {
-        val outBound = json.parse(message).extract[OutBoundCreateCounterparty]
+        val outBound = readFromString[OutBoundCreateCounterparty](message)
         val obpMappedResponse = Future{code.bankconnectors.LocalMappedConnector.createCounterparty(outBound.name,outBound.description,outBound.currency,outBound.createdByUserId,outBound.thisBankId,outBound.thisAccountId,outBound.thisViewId,outBound.otherAccountRoutingScheme,outBound.otherAccountRoutingAddress,outBound.otherAccountSecondaryRoutingScheme,outBound.otherAccountSecondaryRoutingAddress,outBound.otherBankRoutingScheme,outBound.otherBankRoutingAddress,outBound.otherBranchRoutingScheme,outBound.otherBranchRoutingAddress,outBound.isBeneficiary,outBound.bespoke,None).map(_._1).head}
         
         obpMappedResponse.map(response => InBoundCreateCounterparty(          
@@ -1716,7 +1716,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("check_customer_number_available")) {
-        val outBound = json.parse(message).extract[OutBoundCheckCustomerNumberAvailable]
+        val outBound = readFromString[OutBoundCheckCustomerNumberAvailable](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.checkCustomerNumberAvailable(outBound.bankId,outBound.customerNumber,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCheckCustomerNumberAvailable(          
@@ -1737,7 +1737,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_customer")) {
-        val outBound = json.parse(message).extract[OutBoundCreateCustomer]
+        val outBound = readFromString[OutBoundCreateCustomer](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createCustomer(outBound.bankId,outBound.legalName,outBound.mobileNumber,outBound.email,outBound.faceImage,outBound.dateOfBirth,outBound.relationshipStatus,outBound.dependents,outBound.dobOfDependents,outBound.highestEducationAttained,outBound.employmentStatus,outBound.kycStatus,outBound.lastOkDate,outBound.creditRating,outBound.creditLimit,outBound.title,outBound.branchId,outBound.nameSuffix,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateCustomer(          
@@ -1758,7 +1758,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("update_customer_sca_data")) {
-        val outBound = json.parse(message).extract[OutBoundUpdateCustomerScaData]
+        val outBound = readFromString[OutBoundUpdateCustomerScaData](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.updateCustomerScaData(outBound.customerId,outBound.mobileNumber,outBound.email,outBound.customerNumber,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundUpdateCustomerScaData(          
@@ -1779,7 +1779,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("update_customer_credit_data")) {
-        val outBound = json.parse(message).extract[OutBoundUpdateCustomerCreditData]
+        val outBound = readFromString[OutBoundUpdateCustomerCreditData](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.updateCustomerCreditData(outBound.customerId,outBound.creditRating,outBound.creditSource,outBound.creditLimit,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundUpdateCustomerCreditData(          
@@ -1800,7 +1800,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("update_customer_general_data")) {
-        val outBound = json.parse(message).extract[OutBoundUpdateCustomerGeneralData]
+        val outBound = readFromString[OutBoundUpdateCustomerGeneralData](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.updateCustomerGeneralData(outBound.customerId,outBound.legalName,outBound.faceImage,outBound.dateOfBirth,outBound.relationshipStatus,outBound.dependents,outBound.highestEducationAttained,outBound.employmentStatus,outBound.title,outBound.branchId,outBound.nameSuffix,None,None,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundUpdateCustomerGeneralData(          
@@ -1821,7 +1821,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_customers_by_user_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetCustomersByUserId]
+        val outBound = readFromString[OutBoundGetCustomersByUserId](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCustomersByUserId(outBound.userId,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetCustomersByUserId(          
@@ -1842,7 +1842,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_customer_by_customer_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetCustomerByCustomerId]
+        val outBound = readFromString[OutBoundGetCustomerByCustomerId](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCustomerByCustomerId(outBound.customerId,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetCustomerByCustomerId(          
@@ -1863,7 +1863,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_customer_by_customer_number")) {
-        val outBound = json.parse(message).extract[OutBoundGetCustomerByCustomerNumber]
+        val outBound = readFromString[OutBoundGetCustomerByCustomerNumber](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCustomerByCustomerNumber(outBound.customerNumber,outBound.bankId,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetCustomerByCustomerNumber(          
@@ -1884,7 +1884,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_customer_address")) {
-        val outBound = json.parse(message).extract[OutBoundGetCustomerAddress]
+        val outBound = readFromString[OutBoundGetCustomerAddress](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCustomerAddress(outBound.customerId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCustomerAddress(          
@@ -1905,7 +1905,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_customer_address")) {
-        val outBound = json.parse(message).extract[OutBoundCreateCustomerAddress]
+        val outBound = readFromString[OutBoundCreateCustomerAddress](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createCustomerAddress(outBound.customerId,outBound.line1,outBound.line2,outBound.line3,outBound.city,outBound.county,outBound.state,outBound.postcode,outBound.countryCode,outBound.tags,outBound.status,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateCustomerAddress(          
@@ -1926,7 +1926,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("update_customer_address")) {
-        val outBound = json.parse(message).extract[OutBoundUpdateCustomerAddress]
+        val outBound = readFromString[OutBoundUpdateCustomerAddress](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.updateCustomerAddress(outBound.customerAddressId,outBound.line1,outBound.line2,outBound.line3,outBound.city,outBound.county,outBound.state,outBound.postcode,outBound.countryCode,outBound.tags,outBound.status,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundUpdateCustomerAddress(          
@@ -1947,7 +1947,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("delete_customer_address")) {
-        val outBound = json.parse(message).extract[OutBoundDeleteCustomerAddress]
+        val outBound = readFromString[OutBoundDeleteCustomerAddress](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.deleteCustomerAddress(outBound.customerAddressId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundDeleteCustomerAddress(          
@@ -1968,7 +1968,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_tax_residence")) {
-        val outBound = json.parse(message).extract[OutBoundCreateTaxResidence]
+        val outBound = readFromString[OutBoundCreateTaxResidence](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createTaxResidence(outBound.customerId,outBound.domain,outBound.taxNumber,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateTaxResidence(          
@@ -1989,7 +1989,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_tax_residence")) {
-        val outBound = json.parse(message).extract[OutBoundGetTaxResidence]
+        val outBound = readFromString[OutBoundGetTaxResidence](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getTaxResidence(outBound.customerId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetTaxResidence(          
@@ -2010,7 +2010,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("delete_tax_residence")) {
-        val outBound = json.parse(message).extract[OutBoundDeleteTaxResidence]
+        val outBound = readFromString[OutBoundDeleteTaxResidence](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.deleteTaxResidence(outBound.taxResourceId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundDeleteTaxResidence(          
@@ -2031,7 +2031,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_customers")) {
-        val outBound = json.parse(message).extract[OutBoundGetCustomers]
+        val outBound = readFromString[OutBoundGetCustomers](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCustomers(outBound.bankId,None).map(_.head)
         
         obpMappedResponse.map(response => InBoundGetCustomers(          
@@ -2052,7 +2052,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_customers_by_customer_phone_number")) {
-        val outBound = json.parse(message).extract[OutBoundGetCustomersByCustomerPhoneNumber]
+        val outBound = readFromString[OutBoundGetCustomersByCustomerPhoneNumber](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCustomersByCustomerPhoneNumber(outBound.bankId,outBound.phoneNumber,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCustomersByCustomerPhoneNumber(          
@@ -2073,7 +2073,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_checkbook_orders")) {
-        val outBound = json.parse(message).extract[OutBoundGetCheckbookOrders]
+        val outBound = readFromString[OutBoundGetCheckbookOrders](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCheckbookOrders(outBound.bankId,outBound.accountId,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetCheckbookOrders(          
@@ -2094,7 +2094,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_status_of_credit_card_order")) {
-        val outBound = json.parse(message).extract[OutBoundGetStatusOfCreditCardOrder]
+        val outBound = readFromString[OutBoundGetStatusOfCreditCardOrder](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getStatusOfCreditCardOrder(outBound.bankId,outBound.accountId,None).map(_.map(_._1).head)
         
         obpMappedResponse.map(response => InBoundGetStatusOfCreditCardOrder(          
@@ -2115,7 +2115,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_user_auth_context")) {
-        val outBound = json.parse(message).extract[OutBoundCreateUserAuthContext]
+        val outBound = readFromString[OutBoundCreateUserAuthContext](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createUserAuthContext(outBound.userId,outBound.key,outBound.value,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateUserAuthContext(          
@@ -2136,7 +2136,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_user_auth_context_update")) {
-        val outBound = json.parse(message).extract[OutBoundCreateUserAuthContextUpdate]
+        val outBound = readFromString[OutBoundCreateUserAuthContextUpdate](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createUserAuthContextUpdate(outBound.userId,outBound.key,outBound.value,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateUserAuthContextUpdate(          
@@ -2157,7 +2157,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("delete_user_auth_contexts")) {
-        val outBound = json.parse(message).extract[OutBoundDeleteUserAuthContexts]
+        val outBound = readFromString[OutBoundDeleteUserAuthContexts](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.deleteUserAuthContexts(outBound.userId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundDeleteUserAuthContexts(          
@@ -2178,7 +2178,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("delete_user_auth_context_by_id")) {
-        val outBound = json.parse(message).extract[OutBoundDeleteUserAuthContextById]
+        val outBound = readFromString[OutBoundDeleteUserAuthContextById](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.deleteUserAuthContextById(outBound.userAuthContextId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundDeleteUserAuthContextById(          
@@ -2199,7 +2199,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_user_auth_contexts")) {
-        val outBound = json.parse(message).extract[OutBoundGetUserAuthContexts]
+        val outBound = readFromString[OutBoundGetUserAuthContexts](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getUserAuthContexts(outBound.userId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetUserAuthContexts(          
@@ -2220,7 +2220,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_or_update_product_attribute")) {
-        val outBound = json.parse(message).extract[OutBoundCreateOrUpdateProductAttribute]
+        val outBound = readFromString[OutBoundCreateOrUpdateProductAttribute](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createOrUpdateProductAttribute(outBound.bankId,outBound.productCode,outBound.productAttributeId,outBound.name,outBound.productAttributeType,outBound.value,outBound.isActive,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateOrUpdateProductAttribute(          
@@ -2241,7 +2241,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_attributes_by_bank")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAttributesByBank]
+        val outBound = readFromString[OutBoundGetBankAttributesByBank](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAttributesByBank(outBound.bankId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetBankAttributesByBank(          
@@ -2262,7 +2262,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_product_attribute_by_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetProductAttributeById]
+        val outBound = readFromString[OutBoundGetProductAttributeById](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getProductAttributeById(outBound.productAttributeId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetProductAttributeById(          
@@ -2283,7 +2283,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_product_attributes_by_bank_and_code")) {
-        val outBound = json.parse(message).extract[OutBoundGetProductAttributesByBankAndCode]
+        val outBound = readFromString[OutBoundGetProductAttributesByBankAndCode](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getProductAttributesByBankAndCode(outBound.bank,outBound.productCode,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetProductAttributesByBankAndCode(          
@@ -2304,7 +2304,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("delete_product_attribute")) {
-        val outBound = json.parse(message).extract[OutBoundDeleteProductAttribute]
+        val outBound = readFromString[OutBoundDeleteProductAttribute](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.deleteProductAttribute(outBound.productAttributeId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundDeleteProductAttribute(          
@@ -2325,7 +2325,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_account_attribute_by_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetAccountAttributeById]
+        val outBound = readFromString[OutBoundGetAccountAttributeById](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getAccountAttributeById(outBound.accountAttributeId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetAccountAttributeById(          
@@ -2346,7 +2346,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_transaction_attribute_by_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetTransactionAttributeById]
+        val outBound = readFromString[OutBoundGetTransactionAttributeById](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getTransactionAttributeById(outBound.transactionAttributeId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetTransactionAttributeById(          
@@ -2367,7 +2367,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_or_update_account_attribute")) {
-        val outBound = json.parse(message).extract[OutBoundCreateOrUpdateAccountAttribute]
+        val outBound = readFromString[OutBoundCreateOrUpdateAccountAttribute](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createOrUpdateAccountAttribute(outBound.bankId,outBound.accountId,outBound.productCode,outBound.productAttributeId,outBound.name,outBound.accountAttributeType,outBound.value,outBound.productInstanceCode,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateOrUpdateAccountAttribute(          
@@ -2388,7 +2388,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_or_update_customer_attribute")) {
-        val outBound = json.parse(message).extract[OutBoundCreateOrUpdateCustomerAttribute]
+        val outBound = readFromString[OutBoundCreateOrUpdateCustomerAttribute](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createOrUpdateCustomerAttribute(outBound.bankId,outBound.customerId,outBound.customerAttributeId,outBound.name,outBound.attributeType,outBound.value,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateOrUpdateCustomerAttribute(          
@@ -2409,7 +2409,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_or_update_transaction_attribute")) {
-        val outBound = json.parse(message).extract[OutBoundCreateOrUpdateTransactionAttribute]
+        val outBound = readFromString[OutBoundCreateOrUpdateTransactionAttribute](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createOrUpdateTransactionAttribute(outBound.bankId,outBound.transactionId,outBound.transactionAttributeId,outBound.name,outBound.attributeType,outBound.value,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateOrUpdateTransactionAttribute(          
@@ -2430,7 +2430,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_account_attributes")) {
-        val outBound = json.parse(message).extract[OutBoundCreateAccountAttributes]
+        val outBound = readFromString[OutBoundCreateAccountAttributes](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createAccountAttributes(outBound.bankId,outBound.accountId,outBound.productCode,outBound.accountAttributes,outBound.productInstanceCode,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateAccountAttributes(          
@@ -2451,7 +2451,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_account_attributes_by_account")) {
-        val outBound = json.parse(message).extract[OutBoundGetAccountAttributesByAccount]
+        val outBound = readFromString[OutBoundGetAccountAttributesByAccount](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getAccountAttributesByAccount(outBound.bankId,outBound.accountId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetAccountAttributesByAccount(          
@@ -2472,7 +2472,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_customer_attributes")) {
-        val outBound = json.parse(message).extract[OutBoundGetCustomerAttributes]
+        val outBound = readFromString[OutBoundGetCustomerAttributes](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCustomerAttributes(outBound.bankId,outBound.customerId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCustomerAttributes(          
@@ -2493,7 +2493,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_customer_ids_by_attribute_name_values")) {
-        val outBound = json.parse(message).extract[OutBoundGetCustomerIdsByAttributeNameValues]
+        val outBound = readFromString[OutBoundGetCustomerIdsByAttributeNameValues](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCustomerIdsByAttributeNameValues(outBound.bankId,outBound.nameValues,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCustomerIdsByAttributeNameValues(          
@@ -2514,7 +2514,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_customer_attributes_for_customers")) {
-        val outBound = json.parse(message).extract[OutBoundGetCustomerAttributesForCustomers]
+        val outBound = readFromString[OutBoundGetCustomerAttributesForCustomers](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCustomerAttributesForCustomers(outBound.customers,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCustomerAttributesForCustomers(          
@@ -2535,7 +2535,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_transaction_ids_by_attribute_name_values")) {
-        val outBound = json.parse(message).extract[OutBoundGetTransactionIdsByAttributeNameValues]
+        val outBound = readFromString[OutBoundGetTransactionIdsByAttributeNameValues](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getTransactionIdsByAttributeNameValues(outBound.bankId,outBound.nameValues,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetTransactionIdsByAttributeNameValues(          
@@ -2556,7 +2556,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_transaction_attributes")) {
-        val outBound = json.parse(message).extract[OutBoundGetTransactionAttributes]
+        val outBound = readFromString[OutBoundGetTransactionAttributes](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getTransactionAttributes(outBound.bankId,outBound.transactionId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetTransactionAttributes(          
@@ -2577,7 +2577,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_customer_attribute_by_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetCustomerAttributeById]
+        val outBound = readFromString[OutBoundGetCustomerAttributeById](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCustomerAttributeById(outBound.customerAttributeId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCustomerAttributeById(          
@@ -2598,7 +2598,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_or_update_card_attribute")) {
-        val outBound = json.parse(message).extract[OutBoundCreateOrUpdateCardAttribute]
+        val outBound = readFromString[OutBoundCreateOrUpdateCardAttribute](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createOrUpdateCardAttribute(outBound.bankId,outBound.cardId,outBound.cardAttributeId,outBound.name,outBound.cardAttributeType,outBound.value,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateOrUpdateCardAttribute(          
@@ -2619,7 +2619,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_card_attribute_by_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetCardAttributeById]
+        val outBound = readFromString[OutBoundGetCardAttributeById](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCardAttributeById(outBound.cardAttributeId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCardAttributeById(          
@@ -2640,7 +2640,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_card_attributes_from_provider")) {
-        val outBound = json.parse(message).extract[OutBoundGetCardAttributesFromProvider]
+        val outBound = readFromString[OutBoundGetCardAttributesFromProvider](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getCardAttributesFromProvider(outBound.cardId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetCardAttributesFromProvider(          
@@ -2661,7 +2661,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_account_application")) {
-        val outBound = json.parse(message).extract[OutBoundCreateAccountApplication]
+        val outBound = readFromString[OutBoundCreateAccountApplication](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createAccountApplication(outBound.productCode,outBound.userId,outBound.customerId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateAccountApplication(          
@@ -2682,7 +2682,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_all_account_application")) {
-        val outBound = json.parse(message).extract[OutBoundGetAllAccountApplication]
+        val outBound = readFromString[OutBoundGetAllAccountApplication](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getAllAccountApplication(None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetAllAccountApplication(          
@@ -2703,7 +2703,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_account_application_by_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetAccountApplicationById]
+        val outBound = readFromString[OutBoundGetAccountApplicationById](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getAccountApplicationById(outBound.accountApplicationId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetAccountApplicationById(          
@@ -2724,7 +2724,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("update_account_application_status")) {
-        val outBound = json.parse(message).extract[OutBoundUpdateAccountApplicationStatus]
+        val outBound = readFromString[OutBoundUpdateAccountApplicationStatus](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.updateAccountApplicationStatus(outBound.accountApplicationId,outBound.status,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundUpdateAccountApplicationStatus(          
@@ -2745,7 +2745,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_or_create_product_collection")) {
-        val outBound = json.parse(message).extract[OutBoundGetOrCreateProductCollection]
+        val outBound = readFromString[OutBoundGetOrCreateProductCollection](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getOrCreateProductCollection(outBound.collectionCode,outBound.productCodes,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetOrCreateProductCollection(          
@@ -2766,7 +2766,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_product_collection")) {
-        val outBound = json.parse(message).extract[OutBoundGetProductCollection]
+        val outBound = readFromString[OutBoundGetProductCollection](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getProductCollection(outBound.collectionCode,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetProductCollection(          
@@ -2787,7 +2787,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_or_create_product_collection_item")) {
-        val outBound = json.parse(message).extract[OutBoundGetOrCreateProductCollectionItem]
+        val outBound = readFromString[OutBoundGetOrCreateProductCollectionItem](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getOrCreateProductCollectionItem(outBound.collectionCode,outBound.memberProductCodes,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetOrCreateProductCollectionItem(          
@@ -2808,7 +2808,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_product_collection_item")) {
-        val outBound = json.parse(message).extract[OutBoundGetProductCollectionItem]
+        val outBound = readFromString[OutBoundGetProductCollectionItem](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getProductCollectionItem(outBound.collectionCode,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetProductCollectionItem(          
@@ -2829,7 +2829,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_product_collection_items_tree")) {
-        val outBound = json.parse(message).extract[OutBoundGetProductCollectionItemsTree]
+        val outBound = readFromString[OutBoundGetProductCollectionItemsTree](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getProductCollectionItemsTree(outBound.collectionCode,outBound.bankId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetProductCollectionItemsTree(          
@@ -2850,7 +2850,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_meeting")) {
-        val outBound = json.parse(message).extract[OutBoundCreateMeeting]
+        val outBound = readFromString[OutBoundCreateMeeting](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createMeeting(outBound.bankId,outBound.staffUser,outBound.customerUser,outBound.providerId,outBound.purposeId,outBound.when,outBound.sessionId,outBound.customerToken,outBound.staffToken,outBound.creator,outBound.invitees,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateMeeting(          
@@ -2871,7 +2871,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_meetings")) {
-        val outBound = json.parse(message).extract[OutBoundGetMeetings]
+        val outBound = readFromString[OutBoundGetMeetings](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getMeetings(outBound.bankId,outBound.user,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetMeetings(          
@@ -2892,7 +2892,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_meeting")) {
-        val outBound = json.parse(message).extract[OutBoundGetMeeting]
+        val outBound = readFromString[OutBoundGetMeeting](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getMeeting(outBound.bankId,outBound.user,outBound.meetingId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetMeeting(          
@@ -2913,7 +2913,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_or_update_kyc_check")) {
-        val outBound = json.parse(message).extract[OutBoundCreateOrUpdateKycCheck]
+        val outBound = readFromString[OutBoundCreateOrUpdateKycCheck](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createOrUpdateKycCheck(outBound.bankId,outBound.customerId,outBound.id,outBound.customerNumber,outBound.date,outBound.how,outBound.staffUserId,outBound.mStaffName,outBound.mSatisfied,outBound.comments,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateOrUpdateKycCheck(          
@@ -2934,7 +2934,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_or_update_kyc_document")) {
-        val outBound = json.parse(message).extract[OutBoundCreateOrUpdateKycDocument]
+        val outBound = readFromString[OutBoundCreateOrUpdateKycDocument](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createOrUpdateKycDocument(outBound.bankId,outBound.customerId,outBound.id,outBound.customerNumber,outBound.`type`,outBound.number,outBound.issueDate,outBound.issuePlace,outBound.expiryDate,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateOrUpdateKycDocument(          
@@ -2955,7 +2955,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_or_update_kyc_media")) {
-        val outBound = json.parse(message).extract[OutBoundCreateOrUpdateKycMedia]
+        val outBound = readFromString[OutBoundCreateOrUpdateKycMedia](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createOrUpdateKycMedia(outBound.bankId,outBound.customerId,outBound.id,outBound.customerNumber,outBound.`type`,outBound.url,outBound.date,outBound.relatesToKycDocumentId,outBound.relatesToKycCheckId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateOrUpdateKycMedia(          
@@ -2976,7 +2976,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_or_update_kyc_status")) {
-        val outBound = json.parse(message).extract[OutBoundCreateOrUpdateKycStatus]
+        val outBound = readFromString[OutBoundCreateOrUpdateKycStatus](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createOrUpdateKycStatus(outBound.bankId,outBound.customerId,outBound.customerNumber,outBound.ok,outBound.date,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateOrUpdateKycStatus(          
@@ -2997,7 +2997,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_kyc_checks")) {
-        val outBound = json.parse(message).extract[OutBoundGetKycChecks]
+        val outBound = readFromString[OutBoundGetKycChecks](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getKycChecks(outBound.customerId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetKycChecks(          
@@ -3018,7 +3018,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_kyc_documents")) {
-        val outBound = json.parse(message).extract[OutBoundGetKycDocuments]
+        val outBound = readFromString[OutBoundGetKycDocuments](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getKycDocuments(outBound.customerId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetKycDocuments(          
@@ -3039,7 +3039,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_kyc_medias")) {
-        val outBound = json.parse(message).extract[OutBoundGetKycMedias]
+        val outBound = readFromString[OutBoundGetKycMedias](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getKycMedias(outBound.customerId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetKycMedias(          
@@ -3060,7 +3060,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_kyc_statuses")) {
-        val outBound = json.parse(message).extract[OutBoundGetKycStatuses]
+        val outBound = readFromString[OutBoundGetKycStatuses](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getKycStatuses(outBound.customerId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetKycStatuses(          
@@ -3081,7 +3081,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_message")) {
-        val outBound = json.parse(message).extract[OutBoundCreateMessage]
+        val outBound = readFromString[OutBoundCreateMessage](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createMessage(outBound.user,outBound.bankId,outBound.message,outBound.fromDepartment,outBound.fromPerson,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateMessage(          
@@ -3102,7 +3102,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("make_historical_payment")) {
-        val outBound = json.parse(message).extract[OutBoundMakeHistoricalPayment]
+        val outBound = readFromString[OutBoundMakeHistoricalPayment](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.makeHistoricalPayment(outBound.fromAccount,outBound.toAccount,outBound.posted,outBound.completed,outBound.amount,outBound.currency,outBound.description,outBound.transactionRequestType,outBound.chargePolicy,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundMakeHistoricalPayment(          
@@ -3123,7 +3123,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_direct_debit")) {
-        val outBound = json.parse(message).extract[OutBoundCreateDirectDebit]
+        val outBound = readFromString[OutBoundCreateDirectDebit](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createDirectDebit(outBound.bankId,outBound.accountId,outBound.customerId,outBound.userId,outBound.counterpartyId,outBound.dateSigned,outBound.dateStarts,outBound.dateExpires,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateDirectDebit(          
@@ -3144,7 +3144,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("delete_customer_attribute")) {
-        val outBound = json.parse(message).extract[OutBoundDeleteCustomerAttribute]
+        val outBound = readFromString[OutBoundDeleteCustomerAttribute](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.deleteCustomerAttribute(outBound.customerAttributeId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundDeleteCustomerAttribute(          
@@ -3165,7 +3165,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_regulated_entities")) {
-        val outBound = json.parse(message).extract[OutBoundGetRegulatedEntities]
+        val outBound = readFromString[OutBoundGetRegulatedEntities](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getRegulatedEntities(None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetRegulatedEntities(          
@@ -3186,7 +3186,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_regulated_entity_by_entity_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetRegulatedEntityByEntityId]
+        val outBound = readFromString[OutBoundGetRegulatedEntityByEntityId](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getRegulatedEntityByEntityId(outBound.regulatedEntityId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetRegulatedEntityByEntityId(          
@@ -3207,7 +3207,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_account_balances_by_account_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAccountBalancesByAccountId]
+        val outBound = readFromString[OutBoundGetBankAccountBalancesByAccountId](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAccountBalancesByAccountId(outBound.accountId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetBankAccountBalancesByAccountId(          
@@ -3228,7 +3228,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_accounts_balances_by_account_ids")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAccountsBalancesByAccountIds]
+        val outBound = readFromString[OutBoundGetBankAccountsBalancesByAccountIds](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAccountsBalancesByAccountIds(outBound.accountIds,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetBankAccountsBalancesByAccountIds(          
@@ -3249,7 +3249,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("get_bank_account_balance_by_id")) {
-        val outBound = json.parse(message).extract[OutBoundGetBankAccountBalanceById]
+        val outBound = readFromString[OutBoundGetBankAccountBalanceById](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getBankAccountBalanceById(outBound.balanceId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundGetBankAccountBalanceById(          
@@ -3270,7 +3270,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("create_or_update_bank_account_balance")) {
-        val outBound = json.parse(message).extract[OutBoundCreateOrUpdateBankAccountBalance]
+        val outBound = readFromString[OutBoundCreateOrUpdateBankAccountBalance](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.createOrUpdateBankAccountBalance(outBound.bankId,outBound.accountId,outBound.balanceId,outBound.balanceType,outBound.balanceAmount,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundCreateOrUpdateBankAccountBalance(          
@@ -3291,7 +3291,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("delete_bank_account_balance")) {
-        val outBound = json.parse(message).extract[OutBoundDeleteBankAccountBalance]
+        val outBound = readFromString[OutBoundDeleteBankAccountBalance](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.deleteBankAccountBalance(outBound.balanceId,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundDeleteBankAccountBalance(          
@@ -3312,7 +3312,7 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
           ))
         }
       } else if (obpMessageId.contains("dynamic_entity_process")) {
-        val outBound = json.parse(message).extract[OutBoundDynamicEntityProcess]
+        val outBound = readFromString[OutBoundDynamicEntityProcess](message)
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.dynamicEntityProcess(outBound.operation,outBound.entityName,outBound.requestBody,outBound.entityId,None,None,None,false,None).map(_._1.head)
         
         obpMappedResponse.map(response => InBoundDynamicEntityProcess(          

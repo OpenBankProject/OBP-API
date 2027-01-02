@@ -27,8 +27,9 @@ TESOBE (http://www.tesobe.com/)
 
 package code.utilitypayment
 
+import code.util.Inject
+
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 /**
  * Per-request callback registry for UTILITY transaction-requests. When a caller
@@ -40,7 +41,7 @@ import net.liftweb.util.SimpleInjector
  * standing, account-scoped subscriptions; this is a one-shot callback bound to
  * a single transaction request.
  */
-object UtilityPaymentCallbacks extends SimpleInjector {
+object UtilityPaymentCallbacks {
   val utilityPaymentCallback = new Inject(() => buildOne) {}
 
   def buildOne: UtilityPaymentCallbackProvider = DoobieUtilityPaymentCallbackProvider

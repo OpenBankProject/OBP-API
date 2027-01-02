@@ -27,13 +27,14 @@ TESOBE (http://www.tesobe.com/)
 
 package code.transactionRequestAttribute
 
+import code.util.Inject
+
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.TransactionRequestAttributeTrait
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 
-object TransactionRequestAttributeX extends SimpleInjector {
+object TransactionRequestAttributeX {
 
   val transactionRequestAttributeProvider = new Inject(() => buildOne) {}
 

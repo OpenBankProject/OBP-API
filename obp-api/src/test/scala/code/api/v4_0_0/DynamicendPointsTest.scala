@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
@@ -1557,7 +1558,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
         val duplicatedRequest = makePostRequest(request, postDynamicEndpointSwagger)
         Then("We should get a 400")
         duplicatedRequest.code should equal(400)
-        duplicatedRequest.body.extract[ErrorMessage].message contains (DynamicEndpointExists) should be (true)
+        duplicatedRequest.body.extractAs[ErrorMessage].message contains (DynamicEndpointExists) should be (true)
       }
 
     }
@@ -1584,7 +1585,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val duplicatedRequest = makePostRequest(request, postDynamicEndpointSwagger)
       Then("We should get a 400")
       duplicatedRequest.code should equal(400)
-      duplicatedRequest.body.extract[ErrorMessage].message.toString contains (DynamicEndpointExists) should be (true)
+      duplicatedRequest.body.extractAs[ErrorMessage].message.toString contains (DynamicEndpointExists) should be (true)
     }
     
   }
@@ -1599,7 +1600,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response400 = makePostRequest(request400, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -1612,7 +1613,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
 
@@ -1626,7 +1627,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateDynamicEndpoint.toString)
@@ -1646,7 +1647,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -1657,7 +1658,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 400")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
 
@@ -1671,7 +1672,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetDynamicEndpoints.toString)
@@ -1690,7 +1691,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val duplicatedRequest = makePostRequest(request, write(newSwagger))
       Then("We should get a 400")
       duplicatedRequest.code should equal(400)
-      duplicatedRequest.body.extract[ErrorMessage].message.toString contains (DynamicEndpointExists) should be (true)
+      duplicatedRequest.body.extractAs[ErrorMessage].message.toString contains (DynamicEndpointExists) should be (true)
 
 
       val request400 = (v4_0_0_Request / "management" / "dynamic-endpoints").GET<@ (user1)
@@ -1706,7 +1707,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -1717,7 +1718,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 400")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
 
@@ -1731,7 +1732,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetDynamicEndpoint.toString)
@@ -1749,7 +1750,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val duplicatedRequest = makePostRequest(request, write(newSwagger))
       Then("We should get a 400")
       duplicatedRequest.code should equal(400)
-      duplicatedRequest.body.extract[ErrorMessage].message.toString contains (DynamicEndpointExists) should be (true)
+      duplicatedRequest.body.extractAs[ErrorMessage].message.toString contains (DynamicEndpointExists) should be (true)
 
 
       val id = responseWithRole.body.\\("dynamic_endpoint_id").values.toString
@@ -1770,7 +1771,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response400 = makeDeleteRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -1781,7 +1782,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makeDeleteRequest(request)
       Then("We should get a 400")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
     }
   }
 
@@ -1795,7 +1796,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetDynamicEndpoint.toString)
@@ -1873,7 +1874,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
         val responseDelete = makeDeleteRequest(requestDelete)
         Then("We should get a 400")
         responseDelete.code should equal(400)
-        responseDelete.body.extract[ErrorMessage].message should startWith (InvalidMyDynamicEndpointUser)
+        responseDelete.body.extractAs[ErrorMessage].message should startWith (InvalidMyDynamicEndpointUser)
       }
       val requestDelete = (v4_0_0_Request / "my" / "dynamic-endpoints" /id).DELETE<@ (user1)
       val responseDelete = makeDeleteRequest(requestDelete)
@@ -1894,7 +1895,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateDynamicEndpoint.toString)
@@ -1913,7 +1914,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val responsePut = makePutRequest(requestPut, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 401")
       responsePut.code should equal(401)
-      responsePut.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      responsePut.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -1928,7 +1929,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateDynamicEndpoint.toString)
@@ -1947,8 +1948,8 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val responsePut = makePutRequest(requestPut, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 403")
       responsePut.code should equal(403)
-      responsePut.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
-      responsePut.body.extract[ErrorMessage].message.toString contains (CanUpdateDynamicEndpoint.toString()) should be (true)
+      responsePut.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      responsePut.body.extractAs[ErrorMessage].message.toString contains (CanUpdateDynamicEndpoint.toString()) should be (true)
     }
   }
 
@@ -1962,7 +1963,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(request, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateDynamicEndpoint.toString)
@@ -1981,7 +1982,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val responsePut = makePutRequest(requestPut, write(postDynamicEndpointRequestBodyExample))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
+      response.body.extractAs[ErrorMessage].message.toString contains (UserHasMissingRoles) should be (true)
 
       Then("We grant the role to the user1")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateDynamicEndpoint.toString)
@@ -2606,7 +2607,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(request, swaggerWith("169.254.169.254", "host-check-create"))
       Then("We should get a 400")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
+      response.body.extractAs[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
     }
 
     Scenario(s"Updating the host of a bank level dynamic endpoint refuses a host in this instance's own network", ApiEndpoint9, VersionOfApi) {
@@ -2621,7 +2622,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val responsePut = makePutRequest(requestPut, """{"host": "https://127.0.0.1:8080"}""")
       Then("We should get a 400")
       responsePut.code should equal(400)
-      responsePut.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
+      responsePut.body.extractAs[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
     }
 
     Scenario(s"$ApiEndpoint8 does not forward a bank level endpoint's call to a host in this instance's own network", ApiEndpoint8, VersionOfApi) {
@@ -2638,7 +2639,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(requestCall, postDynamicEndpointSwagger)
       Then("We should get a 400")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
+      response.body.extractAs[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
     }
 
     Scenario(s"$ApiEndpoint8 does not forward a call whose endpoint path contains obp_mock to a host in this instance's own network", ApiEndpoint8, VersionOfApi) {
@@ -2655,7 +2656,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       val response = makePostRequest(requestCall, postDynamicEndpointSwagger)
       Then("We should get a 400")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
+      response.body.extractAs[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
     }
   }
 

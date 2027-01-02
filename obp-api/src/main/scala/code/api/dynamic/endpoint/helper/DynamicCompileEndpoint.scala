@@ -96,7 +96,7 @@ object DynamicCompileEndpoint {
    * comes from `CallContext.httpCode` (set by `NewStyle.HttpCode.xxx`), defaulting to 200; the
    * value is rendered as JSON via Lift-json, matching the previous response shape.
    */
-  implicit def obpReturnTypeToIOResponse[T](scf: OBPReturnType[T])(implicit m: Manifest[T]): IO[Response[IO]] =
+  implicit def obpReturnTypeToIOResponse[T](scf: OBPReturnType[T]): IO[Response[IO]] =
     IO.fromFuture(IO(scf)).map { case (value, ccOpt) =>
       val code = ccOpt.flatMap(_.httpCode).getOrElse(200)
       val jsonString = prettyRender(Extraction.decompose(value)(CustomJsonFormats.formats))

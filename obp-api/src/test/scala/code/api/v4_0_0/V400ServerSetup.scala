@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -80,12 +81,12 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     Then("calling without authentication returns 401")
     val resp401 = makePostRequest(callUrl.POST, body)
     resp401.code should equal(401)
-    resp401.body.extract[ErrorMessage].message should include(AuthenticatedUserIsRequired)
+    resp401.body.extractAs[ErrorMessage].message should include(AuthenticatedUserIsRequired)
 
     Then("calling authenticated but without the role returns 403")
     val resp403 = makePostRequest(callUrl.POST <@ (user1), body)
     resp403.code should equal(403)
-    resp403.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+    resp403.body.extractAs[ErrorMessage].message should include(UserHasMissingRoles)
 
     Then("granting the role makes the call succeed (200)")
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, dynamicRole)
@@ -100,7 +101,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       val request = v5_1_0_Request / "banks"
       makeGetRequest(request)
     }
-    val banksJson = getBanksInfo.body.extract[BanksJson400]
+    val banksJson = getBanksInfo.body.extractAs[BanksJson400]
     val randomPosition = nextInt(banksJson.banks.size)
     val bank = banksJson.banks(randomPosition)
     bank.id
@@ -111,13 +112,13 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
   }
 
   def randomPrivateAccountIdViaEndpoint(bankId : String) : String = {
-    val accountsJson = getPrivateAccountsViaEndpoint(bankId, user1).body.extract[BasicAccountsJSON].accounts
+    val accountsJson = getPrivateAccountsViaEndpoint(bankId, user1).body.extractAs[BasicAccountsJSON].accounts
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition).id
   }
 
   def randomPrivateAccountViaEndpoint(bankId : String): AccountJSON = {
-    val accountsJson = getPrivateAccountsViaEndpoint(bankId, user1).body.extract[AccountsJSON].accounts
+    val accountsJson = getPrivateAccountsViaEndpoint(bankId, user1).body.extractAs[AccountsJSON].accounts
     val randomPosition = nextInt(accountsJson.size)
     accountsJson(randomPosition)
   }
@@ -128,8 +129,8 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val request = v5_1_0_Request / "banks" / bankId / "accounts" / account.id / "views" <@(consumer, token1)
     val reply = makeGetRequest(request)
     val possibleViewsPermalinks = (reply.body \ "views").children
-      .filterNot(v => (v \ "is_public").extractOpt[Boolean].contains(true))
-      .flatMap(v => (v \ "id").extractOpt[String])
+      .filterNot(v => (v \ "is_public").extractOptAs[Boolean].contains(true))
+      .flatMap(v => (v \ "id").extractOptAs[String])
       .filter(_ == SYSTEM_OWNER_VIEW_ID)
     val randomPosition = nextInt(possibleViewsPermalinks.size)
     possibleViewsPermalinks(randomPosition)
@@ -141,7 +142,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
   }
 
   def randomTransactionViaEndpoint(bankId : String, accountId : String, viewId: String) : TransactionJsonV300 = {
-    val transactionsJson = getTransactionsViaEndpoint(bankId, accountId, viewId, user1).body.extract[TransactionsJsonV300].transactions
+    val transactionsJson = getTransactionsViaEndpoint(bankId, accountId, viewId, user1).body.extractAs[TransactionsJsonV300].transactions
     val randomPosition = nextInt(transactionsJson.size)
     transactionsJson(randomPosition)
   }
@@ -151,7 +152,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val request310 = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / viewId / transactionRequestsPath).GET <@(consumerAndToken)
     val response310 = makeGetRequest(request310)
     response310.code should equal(200)
-    val transactionRequests = response310.body.extract[code.api.v5_1_0.TransactionRequestsJsonV510].transaction_requests
+    val transactionRequests = response310.body.extractAs[code.api.v5_1_0.TransactionRequestsJsonV510].transaction_requests
     val randomPosition = nextInt(transactionRequests.size)
     transactionRequests(randomPosition)
   }
@@ -192,7 +193,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       makePutRequest(request, write(view))
     }
     val reply = putView(bankId, accountId, viewId, updateViewJson, consumerAndToken)
-    reply.body.extract[ViewJsonV300]
+    reply.body.extractAs[ViewJsonV300]
   }
   
   def createViewViaEndpoint(bankId: String, accountId: String, createViewJson: CreateViewJson, consumerAndToken: Option[(Consumer, Token)]): ViewJsonV300 = {
@@ -201,7 +202,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       makePostRequest(request, write(view))
     }
     val reply = postView(bankId, accountId, createViewJson, consumerAndToken)
-    reply.body.extract[ViewJsonV300]
+    reply.body.extractAs[ViewJsonV300]
   }
 
   def createProductViaEndpoint(bankId: String, code: String, json: PutProductJsonV400): ProductJsonV400 = {
@@ -210,7 +211,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val request400 = (v5_1_0_Request / "banks" / bankId / "products" / code).PUT <@ (user1)
     val response400 = makePutRequest(request400, write(json))
     response400.code should equal(201)
-    val product = response400.body.extract[ProductJsonV400]
+    val product = response400.body.extractAs[ProductJsonV400]
     product.product_code shouldBe code
     product.parent_product_code shouldBe json.parent_product_code
     product.bank_id shouldBe bankId
@@ -249,7 +250,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     Then("We should get a 201")
     responseCreate310.code should equal(201)
     Entitlement.entitlement.vend.deleteEntitlement(entitlement)
-    responseCreate310.body.extract[AccountAttributeResponseJson]
+    responseCreate310.body.extractAs[AccountAttributeResponseJson]
   }
   
   private def createCustomer(bankId:String, userId: String) = {
@@ -261,7 +262,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val response310 = makePostRequest(request310, write(postCustomerJson))
     Then("We should get a 201")
     response310.code should equal(201)
-    response310.body.extract[CustomerJsonV310]
+    response310.body.extractAs[CustomerJsonV310]
   }
   
   // This will call create customer ,then return the customerId
@@ -279,7 +280,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
       .copy(user_id = userId, customer_id = customerId)
     Entitlement.entitlement.vend.addEntitlement(bankId, userId, CanCreateUserCustomerLink.toString())
     val createRequest = (v4_0_0_Request / "banks" / bankId / "user_customer_links" ).POST <@(user1)
-    val response = makePostRequest(createRequest, write(postJson)).body.extract[UserCustomerLinkJson]
+    val response = makePostRequest(createRequest, write(postJson)).body.extractAs[UserCustomerLinkJson]
     response
   }
   
@@ -288,7 +289,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val request400 = (v4_0_0_Request / "banks" / bankId / "customers" / customerId / "attribute").POST <@ (user1)
     Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateCustomerAttributeAtOneBank.toString)
     val responseWithRole = makePostRequest(request400, write(postCustomerAttributeJsonV400))
-    responseWithRole.body.extract[CustomerAttributeResponseJsonV300].customer_attribute_id
+    responseWithRole.body.extractAs[CustomerAttributeResponseJsonV300].customer_attribute_id
   }
 
   def createTransactionAttributeEndpoint(bankId:String, accountId:String, transactionId:String, consumerAndToken: Option[(Consumer, Token)]) = {
@@ -297,7 +298,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateTransactionAttributeAtOneBank.toString)
     val responseWithRole = makePostRequest(request400, write(postTransactionAttributeJsonV400))
     responseWithRole.code should equal(201)
-    responseWithRole.body.extract[TransactionAttributeResponseJson].transaction_attribute_id
+    responseWithRole.body.extractAs[TransactionAttributeResponseJson].transaction_attribute_id
   }
 
   def createTransactionRequestAttributeEndpoint(bankId:String, accountId:String, transactionRequestId:String, consumerAndToken: Option[(Consumer, Token)]) = {
@@ -306,7 +307,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateTransactionRequestAttributeAtOneBank.toString())
     val responseWithRole = makePostRequest(request400, write(postTransactionRequestAttributeJsonV400))
     responseWithRole.code should equal(201)
-    responseWithRole.body.extract[TransactionRequestAttributeResponseJson].transaction_request_attribute_id
+    responseWithRole.body.extractAs[TransactionRequestAttributeResponseJson].transaction_request_attribute_id
   }
 
   def grantUserAccessToViewViaEndpoint(bankId: String,
@@ -320,7 +321,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val response = makePostRequest(request, write(postJson))
     Then("We should get a 201 and check the response body")
     response.code should equal(201)
-    response.body.extract[ViewJsonV300]
+    response.body.extractAs[ViewJsonV300]
   }
   
   def createWebhookViaEndpoint(bankId: String,
@@ -335,7 +336,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     Then("We should get a 201")
     response310.code should equal(201)
     Entitlement.entitlement.vend.deleteEntitlement(entitlement)
-    response310.body.extract[AccountWebhookJson]
+    response310.body.extractAs[AccountWebhookJson]
   }
 
   def postCommentForOneTransactionViaEndpoint(bankId : String, accountId : String, viewId : String, transactionId : String, comment: PostTransactionCommentJSON, consumerAndToken: Option[(Consumer, Token)]) : APIResponse = {
@@ -351,7 +352,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     
     Then("We should get a 201")
     response400.code should equal(201)
-    val account = response400.body.extract[CreateAccountResponseJsonV310]
+    val account = response400.body.extractAs[CreateAccountResponseJsonV310]
     account.account_id should not be empty
     Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     account
@@ -372,7 +373,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val createTransReqRequest = (v4_0_0_Request / "banks" / fromBankId / "accounts" / fromAccountId /
       fromViewId / "transaction-request-types" / "SANDBOX_TAN" / transactionRequestsPath).POST <@ (consumerAndToken)
 
-    makePostRequest(createTransReqRequest, write(transactionRequestBody)).body.extract[TransactionRequestWithChargeJSON400]
+    makePostRequest(createTransReqRequest, write(transactionRequestBody)).body.extractAs[TransactionRequestWithChargeJSON400]
   }
   def getTransactionAttributesViaEndpoint(bankId: String,
                                           accountId: String,
@@ -385,7 +386,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     val response400 = makeGetRequest(request400)
     // We should get a 200
     response400.code should equal(200)
-    response400.body.extract[TransactionAttributesResponseJson]
+    response400.body.extractAs[TransactionAttributesResponseJson]
   }
 
   def checkAllTransactionRelatedData(bankId: String,
@@ -560,7 +561,7 @@ trait V400ServerSetup extends ServerSetupWithTestData with DefaultUsers {
     )
     val saveHistoricalTransactionRequest = (v4_0_0_Request / "management" / "historical" / "transactions").POST <@ (consumerAndToken)
 
-    makePostRequest(saveHistoricalTransactionRequest, write(historicalTransactionJson)).body.extract[PostHistoricalTransactionResponseJson]
+    makePostRequest(saveHistoricalTransactionRequest, write(historicalTransactionJson)).body.extractAs[PostHistoricalTransactionResponseJson]
   }
   
 }

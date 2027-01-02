@@ -28,7 +28,6 @@ TESOBE (http://www.tesobe.com/)
 package code.routingscheme
 
 import net.liftweb.common.{Empty, Failure, Full}
-import net.liftweb.util.SimpleInjector
 import code.api.util.APIUtil
 import net.liftweb.util.Helpers.tryo
 import org.slf4j.LoggerFactory

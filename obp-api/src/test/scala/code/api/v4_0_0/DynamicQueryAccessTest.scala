@@ -1,5 +1,6 @@
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.DynamicData.{DynamicDataAccessProvider, DynamicDataProvider}
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.dynamic.entity.helper.DynamicEntitySpace
@@ -114,7 +115,7 @@ class DynamicQueryAccessTest extends V400ServerSetup {
 
   private def needs(entity: String) = s"$entity (needs CanGetDynamicEntityRecord_$entity at bank SYS)"
   private def notReadable(entities: String*) = s"$DynamicQueryEntityNotReadable${entities.map(needs).mkString(", ")}."
-  private def messageOf(response: code.setup.APIResponse): String = response.body.extract[ErrorMessage].message
+  private def messageOf(response: code.setup.APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   /** The rows of an answer, by activity name. */
   private def rows(response: code.setup.APIResponse): Map[String, JValue] =

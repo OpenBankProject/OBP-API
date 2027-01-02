@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -119,10 +120,10 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
       val json = PostRegulatedEntityCertificateJsonV600(newCertificatePem(), None, None)
       val anonymous = makePostRequest(certificates(entityId).POST, write(json))
       anonymous.code should equal(401)
-      anonymous.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      anonymous.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
       val noRole = postCertificate(entityId, json)
       noRole.code should equal(403)
-      noRole.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + canCreateRegulatedEntityCertificate)
+      noRole.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + canCreateRegulatedEntityCertificate)
     }
 
     Scenario("an unknown entity is 404, a bad certificate or bad dates are 400, and the same certificate twice is 409",
@@ -133,27 +134,27 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
 
       val unknown = postCertificate("no-such-entity-" + randomString(6), PostRegulatedEntityCertificateJsonV600(pem, None, None))
       unknown.code should equal(404)
-      unknown.body.extract[ErrorMessage].message should equal(RegulatedEntityNotFound)
+      unknown.body.extractAs[ErrorMessage].message should equal(RegulatedEntityNotFound)
 
       val notACertificate = postCertificate(entityId, PostRegulatedEntityCertificateJsonV600("not a certificate", None, None))
       notACertificate.code should equal(400)
-      notACertificate.body.extract[ErrorMessage].message should startWith(InvalidRegulatedEntityCertificate)
+      notACertificate.body.extractAs[ErrorMessage].message should startWith(InvalidRegulatedEntityCertificate)
 
       val beyondItsOwnValidity = postCertificate(entityId,
         PostRegulatedEntityCertificateJsonV600(pem, None, Some("2999-01-01T00:00:00Z")))
       beyondItsOwnValidity.code should equal(400)
-      beyondItsOwnValidity.body.extract[ErrorMessage].message should equal(InvalidRegulatedEntityCertificateDates)
+      beyondItsOwnValidity.body.extractAs[ErrorMessage].message should equal(InvalidRegulatedEntityCertificateDates)
 
       val created = postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(pem, None, None))
       created.code should equal(201)
-      val certificate = created.body.extract[RegulatedEntityCertificateJsonV600]
+      val certificate = created.body.extractAs[RegulatedEntityCertificateJsonV600]
       certificate.regulated_entity_id should equal(entityId)
       certificate.is_current should equal(true)
       certificate.fingerprint_sha256 should have length 64
 
       val again = postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(pem, None, None))
       again.code should equal(409)
-      again.body.extract[ErrorMessage].message should equal(RegulatedEntityCertificateAlreadyExists)
+      again.body.extractAs[ErrorMessage].message should equal(RegulatedEntityCertificateAlreadyExists)
       MappedRegulatedEntityProvider.deleteRegulatedEntity(entityId)
     }
   }
@@ -164,10 +165,10 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
       val entityId = createEntity()
       val get = makeGetRequest(certificates(entityId).GET <@ (user1))
       get.code should equal(403)
-      get.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + canGetRegulatedEntityCertificates)
+      get.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + canGetRegulatedEntityCertificates)
       val delete = makeDeleteRequest((certificates(entityId) / "some-certificate-id").DELETE <@ (user1))
       delete.code should equal(403)
-      delete.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + canDeleteRegulatedEntityCertificate)
+      delete.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + canDeleteRegulatedEntityCertificate)
     }
 
     Scenario("an entity's certificates are listed, another entity's certificate is 404, and a deleted one is gone",
@@ -177,22 +178,22 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
       val entityId = createEntity()
       val otherEntityId = createEntity()
       val oldOne = postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(newCertificatePem(), None, None))
-        .body.extract[RegulatedEntityCertificateJsonV600]
+        .body.extractAs[RegulatedEntityCertificateJsonV600]
       val newOne = postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(newCertificatePem(), None, None))
-        .body.extract[RegulatedEntityCertificateJsonV600]
+        .body.extractAs[RegulatedEntityCertificateJsonV600]
 
       val listed = makeGetRequest(certificates(entityId).GET <@ (user1))
       listed.code should equal(200)
-      listed.body.extract[RegulatedEntityCertificatesJsonV600].certificates.map(_.regulated_entity_certificate_id) should
+      listed.body.extractAs[RegulatedEntityCertificatesJsonV600].certificates.map(_.regulated_entity_certificate_id) should
         contain theSameElementsAs List(oldOne.regulated_entity_certificate_id, newOne.regulated_entity_certificate_id)
 
       val ofAnotherEntity = makeDeleteRequest((certificates(otherEntityId) / oldOne.regulated_entity_certificate_id).DELETE <@ (user1))
       ofAnotherEntity.code should equal(404)
-      ofAnotherEntity.body.extract[ErrorMessage].message should equal(RegulatedEntityCertificateNotFound)
+      ofAnotherEntity.body.extractAs[ErrorMessage].message should equal(RegulatedEntityCertificateNotFound)
 
       val deleted = makeDeleteRequest((certificates(entityId) / oldOne.regulated_entity_certificate_id).DELETE <@ (user1))
       deleted.code should equal(204)
-      makeGetRequest(certificates(entityId).GET <@ (user1)).body.extract[RegulatedEntityCertificatesJsonV600]
+      makeGetRequest(certificates(entityId).GET <@ (user1)).body.extractAs[RegulatedEntityCertificatesJsonV600]
         .certificates.map(_.regulated_entity_certificate_id) should equal(List(newOne.regulated_entity_certificate_id))
       MappedRegulatedEntityProvider.deleteRegulatedEntity(entityId)
       MappedRegulatedEntityProvider.deleteRegulatedEntity(otherEntityId)
@@ -207,7 +208,7 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
       val entityId = createEntity()
       val current = List(newCertificatePem(), newCertificatePem()).map(pem =>
         postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(pem, None, None))
-          .body.extract[RegulatedEntityCertificateJsonV600])
+          .body.extractAs[RegulatedEntityCertificateJsonV600])
       postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(expiredCertificatePem, None, None)).code should equal(201)
 
       val response = makeGetRequest(jwks(entityId).GET)
@@ -215,10 +216,10 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
       val keys = (response.body \ "keys").children
       keys should have size 2
       keys.foreach { key =>
-        (key \ "kty").extract[String] should equal("RSA")
-        (key \ "n").extract[String] should not be empty
-        (key \ "e").extract[String] should not be empty
-        (key \ "kid").extract[String] should equal((key \ "x5t#S256").extract[String])
+        (key \ "kty").extractAs[String] should equal("RSA")
+        (key \ "n").extractAs[String] should not be empty
+        (key \ "e").extractAs[String] should not be empty
+        (key \ "kid").extractAs[String] should equal((key \ "x5t#S256").extractAs[String])
         (key \ "d") should equal(org.json4s.JNothing)
       }
       // Each key carries its own certificate, so it can be matched to the certificate that was added
@@ -243,7 +244,7 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
     Scenario("an unknown entity is 404", JwksEndpoint, VersionOfApi) {
       val response = makeGetRequest(jwks("no-such-entity-" + randomString(6)).GET)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(RegulatedEntityNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(RegulatedEntityNotFound)
     }
   }
 
@@ -269,7 +270,7 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
       val entityId = createEntity()
       val created = postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(expiredCertificatePem, None, None))
       created.code should equal(201)
-      created.body.extract[RegulatedEntityCertificateJsonV600].is_current should equal(false)
+      created.body.extractAs[RegulatedEntityCertificateJsonV600].is_current should equal(false)
       val refused = certificateCheck(expiredCertificatePem)
       refused.isFailure should equal(true)
       refused.failed.get.getMessage should include(RegulatedEntityCertificateIsNotCurrent)
@@ -324,7 +325,7 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
       val entityId = createEntity()
       val pem = newCertificatePem()
       val created = postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(pem, None, None))
-        .body.extract[RegulatedEntityCertificateJsonV600]
+        .body.extractAs[RegulatedEntityCertificateJsonV600]
       certificateCheck(pem).get should equal(true)
       makeDeleteRequest((certificates(entityId) / created.regulated_entity_certificate_id).DELETE <@ (user1)).code should equal(204)
       val refused = certificateCheck(pem)

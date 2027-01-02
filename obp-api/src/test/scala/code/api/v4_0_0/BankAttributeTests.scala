@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
 import code.api.util.APIUtil.OAuth._
@@ -76,7 +77,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       responseGet.code should equal(401)
-      responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      responseGet.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint1 without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
       When("We make the request")
@@ -85,7 +86,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanCreateBankAttribute entitlement required")
       responseGet.code should equal(403)
-      responseGet.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanCreateBankAttribute)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanCreateBankAttribute)
     }
   }
 
@@ -98,7 +99,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       responseGet.code should equal(401)
-      responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      responseGet.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint2 without proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
       When("We make the request")
@@ -107,7 +108,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanUpdateBankAttribute entitlement required")
       responseGet.code should equal(403)
-      responseGet.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanUpdateBankAttribute)
+      responseGet.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanUpdateBankAttribute)
     }
     Scenario(s"We try to update an attribute of another bank through $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
       Given("An attribute at one bank, and the update Role at another bank")
@@ -116,7 +117,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       val requestPost = (v4_0_0_Request / "banks" / bankId / "attribute").POST <@ (user1)
       val responsePost = makePostRequest(requestPost, write(bankAttributeJsonV400))
       responsePost.code should equal(201)
-      val attributeId = responsePost.body.extract[BankAttributeResponseJsonV400].bank_attribute_id
+      val attributeId = responsePost.body.extractAs[BankAttributeResponseJsonV400].bank_attribute_id
       Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanUpdateBankAttribute.toString)
 
       When("We update it through the other bank's path")
@@ -125,12 +126,12 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
 
       Then("We should get a 404 and the attribute should stay with its bank, unchanged")
       responsePut.code should equal(404)
-      responsePut.body.extract[ErrorMessage].message should equal(ErrorMessages.BankAttributeNotFound)
+      responsePut.body.extractAs[ErrorMessage].message should equal(ErrorMessages.BankAttributeNotFound)
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetBankAttribute.toString)
       val requestGet = (v4_0_0_Request / "banks" / bankId / "attributes" / attributeId).GET <@ (user1)
       val responseGet = makeGetRequest(requestGet)
       responseGet.code should equal(200)
-      val attribute = responseGet.body.extract[BankAttributeResponseJsonV400]
+      val attribute = responseGet.body.extractAs[BankAttributeResponseJsonV400]
       attribute.bank_id should equal(bankId)
       attribute.value should equal(bankAttributeJsonV400.value)
     }
@@ -146,7 +147,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint3 without proper role - Authorized access", ApiEndpoint3, VersionOfApi) {
       When("We make the request")
@@ -155,7 +156,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanDeleteBankAttribute entitlement required")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanDeleteBankAttribute)
+      response.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanDeleteBankAttribute)
     }
     Scenario(s"We try to delete an attribute of another bank through $ApiEndpoint3", ApiEndpoint3, VersionOfApi) {
       Given("An attribute at one bank, and the delete Role at another bank")
@@ -164,7 +165,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       val requestPost = (v4_0_0_Request / "banks" / bankId / "attribute").POST <@ (user1)
       val responsePost = makePostRequest(requestPost, write(bankAttributeJsonV400))
       responsePost.code should equal(201)
-      val attributeId = responsePost.body.extract[BankAttributeResponseJsonV400].bank_attribute_id
+      val attributeId = responsePost.body.extractAs[BankAttributeResponseJsonV400].bank_attribute_id
       Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanDeleteBankAttribute.toString)
 
       When("We delete it through the other bank's path")
@@ -173,7 +174,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
 
       Then("We should get a 404 and the attribute should still exist at its bank")
       responseDelete.code should equal(404)
-      responseDelete.body.extract[ErrorMessage].message should equal(ErrorMessages.BankAttributeNotFound)
+      responseDelete.body.extractAs[ErrorMessage].message should equal(ErrorMessages.BankAttributeNotFound)
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetBankAttribute.toString)
       val requestGet = (v4_0_0_Request / "banks" / bankId / "attributes" / attributeId).GET <@ (user1)
       makeGetRequest(requestGet).code should equal(200)
@@ -189,7 +190,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint4 without proper role - Authorized access", ApiEndpoint4, VersionOfApi) {
       When("We make the request")
@@ -198,7 +199,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanGetBankAttribute entitlement required")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetBankAttribute)
+      response.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetBankAttribute)
     }
   }
   
@@ -210,7 +211,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Then("We should get a 401")
       And("We should get a message: " + ErrorMessages.AuthenticatedUserIsRequired)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
     Scenario(s"We try to consume endpoint $ApiEndpoint5 without proper role - Authorized access", ApiEndpoint5, VersionOfApi) {
       When("We make the request")
@@ -219,7 +220,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Then("We should get a 403")
       And("We should get a message: " + s"$CanGetBankAttribute entitlement required")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetBankAttribute)
+      response.body.extractAs[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetBankAttribute)
     }
     Scenario(s"We try to read an attribute of another bank through $ApiEndpoint5", ApiEndpoint5, VersionOfApi) {
       Given("An attribute at one bank, and the read Role at another bank")
@@ -228,7 +229,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       val requestPost = (v4_0_0_Request / "banks" / bankId / "attribute").POST <@ (user1)
       val responsePost = makePostRequest(requestPost, write(bankAttributeJsonV400))
       responsePost.code should equal(201)
-      val attributeId = responsePost.body.extract[BankAttributeResponseJsonV400].bank_attribute_id
+      val attributeId = responsePost.body.extractAs[BankAttributeResponseJsonV400].bank_attribute_id
       Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanGetBankAttribute.toString)
 
       When("We read it through the other bank's path")
@@ -237,7 +238,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
 
       Then("We should get a 404")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.BankAttributeNotFound)
+      response.body.extractAs[ErrorMessage].message should equal(ErrorMessages.BankAttributeNotFound)
     }
   }
 
@@ -250,7 +251,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       val responsePost = makePostRequest(requestPost, write(bankAttributeJsonV400))
       Then("We should get a 201")
       responsePost.code should equal(201)
-      val jsonPost = responsePost.body.extract[BankAttributeResponseJsonV400]
+      val jsonPost = responsePost.body.extractAs[BankAttributeResponseJsonV400]
       jsonPost.name should equal(bankAttributeJsonV400.name)
       jsonPost.is_active should equal(Some(true))
 
@@ -258,7 +259,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateBankAttribute.toString)
       val requestPut = (v4_0_0_Request / "banks" / bankId / "attributes" / jsonPost.bank_attribute_id).PUT <@ (user1)
       val responsePut = makePutRequest(requestPut, write(bankAttributeJsonV400.copy(is_active = Some(false))))
-      val jsonPut = responsePut.body.extract[BankAttributeResponseJsonV400]
+      val jsonPut = responsePut.body.extractAs[BankAttributeResponseJsonV400]
       jsonPut.is_active should equal(Some(false))
 
       // Get
@@ -276,7 +277,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       val requestGet2 = (v4_0_0_Request / "banks" / bankId / "attributes" / jsonPost.bank_attribute_id).GET <@ (user1)
       val responseGet2 = makeGetRequest(requestGet2)
       responseGet2.code should equal(404)
-      responseGet2.body.extract[ErrorMessage].message should startWith(BankAttributeNotFound)
+      responseGet2.body.extractAs[ErrorMessage].message should startWith(BankAttributeNotFound)
     }
   }
 

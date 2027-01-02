@@ -31,6 +31,7 @@ import code.actorsystem.ObpActorSystem
 import code.api.util.{APIUtil, CommonsEmailWrapper}
 import code.model.dataAccess.AuthUser
 import code.users.Users
+import net.liftweb.common.Full
 import code.util.Helper.MdcLoggable
 
 import java.util.Date
@@ -69,10 +70,10 @@ object ChatEmailDigestScheduler extends MdcLoggable {
 
   def start(tickSeconds: Long): Unit = {
     implicit val executor = ObpActorSystem.localActorSystem.dispatcher
-    ObpActorSystem.localActorSystem.scheduler.schedule(
+    ObpActorSystem.localActorSystem.scheduler.scheduleAtFixedRate(
       initialDelay = scala.concurrent.duration.Duration(tickSeconds, TimeUnit.SECONDS),
-      interval = scala.concurrent.duration.Duration(tickSeconds, TimeUnit.SECONDS),
-      runnable = new Runnable {
+      interval = scala.concurrent.duration.Duration(tickSeconds, TimeUnit.SECONDS)
+    )(new Runnable {
         def run(): Unit =
           try digestOnePass()
           catch { case e: Throwable => logger.error("chat email digest pass failed", e) }
@@ -116,55 +117,57 @@ object ChatEmailDigestScheduler extends MdcLoggable {
     // Unread rooms exist but nothing is new since the last digest → stay silent.
     if (rooms.isEmpty || rooms.forall(_.newSinceLastDigest <= 0)) return
 
-    Users.users.vend.getUserByUserId(userId).foreach { user =>
-      val toAddress = user.emailAddress
-      if (toAddress == null || toAddress.trim.isEmpty) return
+    val user = Users.users.vend.getUserByUserId(userId) match {
+      case Full(found) => found
+      case _ => return // no such user: nothing to send
+    }
+    val toAddress = user.emailAddress
+    if (toAddress == null || toAddress.trim.isEmpty) return
 
-      // Only email addresses their owner has confirmed. Local accounts record
-      // this on AuthUser.validated. Accounts from an external identity
-      // provider (Google, Keycloak, ...) are assumed validated — the provider
-      // verified the email before ever issuing tokens for it.
-      val isLocalUser = user.provider == code.api.Constant.localIdentityProvider
-      val emailValidated = !isLocalUser || AuthUser
-        .findByResourceUserPrimaryKey(user.userPrimaryKey.value)
-        .map(_.validated)
-        .getOrElse(false)
-      if (!emailValidated) {
-        logger.debug(s"chat digest skipped for user $userId: email not validated")
-        return
-      }
+    // Only email addresses their owner has confirmed. Local accounts record
+    // this on AuthUser.validated. Accounts from an external identity
+    // provider (Google, Keycloak, ...) are assumed validated — the provider
+    // verified the email before ever issuing tokens for it.
+    val isLocalUser = user.provider == code.api.Constant.localIdentityProvider
+    val emailValidated = !isLocalUser || AuthUser
+      .findByResourceUserPrimaryKey(user.userPrimaryKey.value)
+      .map(_.validated)
+      .getOrElse(false)
+    if (!emailValidated) {
+      logger.debug(s"chat digest skipped for user $userId: email not validated")
+      return
+    }
 
-      val totalCount = rooms.map(_.totalUnread).sum
-      val roomLines = rooms
-        .sortBy(-_.totalUnread)
-        .map(r => s"  - ${r.name}: ${r.totalUnread} unread")
-        .mkString("\n")
-      val portalLink = APIUtil.getPortalUrl.map(url => s"\nRead them at $url/user/chat\n").openOr("")
-      val body =
-        s"""You have $totalCount unread chat message(s):
-           |
-           |$roomLines
-           |$portalLink
-           |You receive at most one of these emails per ${minIntervalMillis / 60000} minutes,
-           |and none while you are actively using the chat.
-           |""".stripMargin
+    val totalCount = rooms.map(_.totalUnread).sum
+    val roomLines = rooms
+      .sortBy(-_.totalUnread)
+      .map(r => s"  - ${r.name}: ${r.totalUnread} unread")
+      .mkString("\n")
+    val portalLink = APIUtil.getPortalUrl.map(url => s"\nRead them at $url/user/chat\n").openOr("")
+    val body =
+      s"""You have $totalCount unread chat message(s):
+         |
+         |$roomLines
+         |$portalLink
+         |You receive at most one of these emails per ${minIntervalMillis / 60000} minutes,
+         |and none while you are actively using the chat.
+         |""".stripMargin
 
-      val fromAddress = APIUtil.getPropsValue("mail.users.userinfo.sender.address", "noreply@example.com")
-      CommonsEmailWrapper.sendTextEmailEither(
-        CommonsEmailWrapper.EmailContent(
-          from = fromAddress,
-          to = List(toAddress),
-          subject = s"You have $totalCount unread chat message(s)",
-          textContent = Some(body)
-        )
-      ) match {
-        case Right(_) =>
-          ChatEmailDigestState.recordNotified(userId, now)
-          logger.debug(s"chat digest sent to user $userId ($totalCount unread in ${rooms.size} rooms)")
-        case Left(e) =>
-          // last_notified_at is NOT stamped — the next pass retries.
-          logger.error(s"chat digest email to user $userId failed: ${e.getMessage}")
-      }
+    val fromAddress = APIUtil.getPropsValue("mail.users.userinfo.sender.address", "noreply@example.com")
+    CommonsEmailWrapper.sendTextEmailEither(
+      CommonsEmailWrapper.EmailContent(
+        from = fromAddress,
+        to = List(toAddress),
+        subject = s"You have $totalCount unread chat message(s)",
+        textContent = Some(body)
+      )
+    ) match {
+      case Right(_) =>
+        ChatEmailDigestState.recordNotified(userId, now)
+        logger.debug(s"chat digest sent to user $userId ($totalCount unread in ${rooms.size} rooms)")
+      case Left(e) =>
+        // last_notified_at is NOT stamped — the next pass retries.
+        logger.error(s"chat digest email to user $userId failed: ${e.getMessage}")
     }
   }
 }

@@ -27,10 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.consent
 
+import code.util.Inject
+
 import code.api.util.OBPQueryParam
 import com.openbankproject.commons.model.User
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 import java.util.Date
 
 import code.consent.ConsentStatus.ConsentStatus
@@ -38,7 +39,7 @@ import code.model.Consumer
 
 import scala.collection.immutable.List
 
-object Consents extends SimpleInjector {
+object Consents {
   val consentProvider = new Inject(() => buildOne) {}
   def buildOne: ConsentProvider = MappedConsentProvider
 }

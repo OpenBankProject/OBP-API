@@ -27,16 +27,18 @@ TESOBE (http://www.tesobe.com/)
 
 package code.token
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.APIUtil
 import code.model.{MappedTokenProvider, Token, TokenType}
 import net.liftweb.common.Box
-import net.liftweb.util.{Props, SimpleInjector}
+import net.liftweb.util.Props
 
 import scala.concurrent.Future
 
-object Tokens extends SimpleInjector {
+object Tokens {
 
   val tokens = new Inject(() => buildOne) {}
 

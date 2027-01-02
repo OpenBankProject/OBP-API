@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.accountAttributeJson
@@ -85,7 +86,7 @@ class AccountAttributeTest extends V310ServerSetup {
       val responseCreate310 = makePostRequest(requestCreate310, write(postAccountAttributeJson))
       Then("We should get a 201")
       responseCreate310.code should equal(201)
-      val createdAccountAttribute = responseCreate310.body.extract[AccountAttributeResponseJson]
+      val createdAccountAttribute = responseCreate310.body.extractAs[AccountAttributeResponseJson]
       
 
       Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanUpdateAccountAttribute.toString)
@@ -95,7 +96,7 @@ class AccountAttributeTest extends V310ServerSetup {
       val responsePut310 = makePutRequest(requestPut310, write(putAccountAttributeJson))
       Then("We should get a 201")
       responsePut310.code should equal(201)
-      val updatedProduct = responsePut310.body.extract[AccountAttributeResponseJson]
+      val updatedProduct = responsePut310.body.extractAs[AccountAttributeResponseJson]
       
 
       Then("We call create endpoint with another `type`")
@@ -122,7 +123,7 @@ class AccountAttributeTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will call the Create endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $VersionOfApi")
@@ -132,7 +133,7 @@ class AccountAttributeTest extends V310ServerSetup {
       response310.code should equal(403)
       val errorMessageText = UserHasMissingRoles + canCreateAccountAttributeAtOneBank
       And("error should be " + errorMessageText)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canCreateAccountAttributeAtOneBank.toString()) should be (true)
       
@@ -145,7 +146,7 @@ class AccountAttributeTest extends V310ServerSetup {
       Then("We should get a 400")
       response310.code should equal(400)
       And(s"error should be $InvalidJsonFormat" )
-      response310.body.extract[ErrorMessage].message contains( s"$InvalidJsonFormat The `Type` filed can only accept the following field:")
+      response310.body.extractAs[ErrorMessage].message contains( s"$InvalidJsonFormat The `Type` filed can only accept the following field:")
     }
   }
   
@@ -157,7 +158,7 @@ class AccountAttributeTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will call the Update endpoint without a proper role", ApiEndpoint2, VersionOfApi) {
       When(s"We make a request $VersionOfApi")
@@ -167,7 +168,7 @@ class AccountAttributeTest extends V310ServerSetup {
       response310.code should equal(403)
       val errorMessageText = UserHasMissingRoles + canUpdateAccountAttribute
       And("error should be " + errorMessageText)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canUpdateAccountAttribute.toString()) should be (true)
     }
@@ -181,7 +182,7 @@ class AccountAttributeTest extends V310ServerSetup {
         "products" / productCode / "attribute").POST <@(user1)
       val responseCreate310 = makePostRequest(requestCreate310, write(postAccountAttributeJson))
       responseCreate310.code should equal(201)
-      val otherBanksAttribute = responseCreate310.body.extract[AccountAttributeResponseJson]
+      val otherBanksAttribute = responseCreate310.body.extractAs[AccountAttributeResponseJson]
 
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanUpdateAccountAttribute.toString)
       When(s"We make a request $VersionOfApi at bank 1 with the attribute of bank 2")
@@ -191,7 +192,7 @@ class AccountAttributeTest extends V310ServerSetup {
       Then("We should get a 404")
       responsePut310.code should equal(404)
       And("error should be " + AccountAttributeNotFound)
-      responsePut310.body.extract[ErrorMessage].message should equal (AccountAttributeNotFound)
+      responsePut310.body.extractAs[ErrorMessage].message should equal (AccountAttributeNotFound)
     }
   }
 

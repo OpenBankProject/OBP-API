@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.transactionrequests
 
+import code.util.Inject
+
 
 import code.api.util.{APIUtil, CallContext}
 import com.openbankproject.commons.model.{TransactionRequest, TransactionRequestChallenge, TransactionRequestCharge, _}
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
-object TransactionRequests extends SimpleInjector {
+object TransactionRequests {
 
   def updatestatus(newStatus: String) = {}
 

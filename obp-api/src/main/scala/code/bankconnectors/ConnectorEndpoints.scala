@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.APIFailureNewStyle
 import code.api.util.APIUtil._
@@ -261,7 +262,7 @@ object ConnectorEndpoints {
 
   /** Reads the body as the OutBound message of the method, the way the endpoint does. */
   def extractOutBound(outBoundType: Class[_], json: JValue): TopicTrait =
-    json.extract[TopicTrait](CustomJsonFormats.nullTolerateFormats, ManifestFactory.classType[TopicTrait](outBoundType))
+    json.extractAs[TopicTrait](CustomJsonFormats.nullTolerateFormats, ManifestFactory.classType[TopicTrait](outBoundType))
 
   @tailrec
   def toStandardFuture(obj: Any): Future[(Box[_], Option[CallContext])] = {

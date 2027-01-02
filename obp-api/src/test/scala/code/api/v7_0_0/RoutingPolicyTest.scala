@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID
@@ -63,7 +64,7 @@ class RoutingPolicyTest extends V600ServerSetup {
     v7 / "banks" / bankId / "accounts" / accountId / "owner" / "transaction-request-types" / "OPEN_CORRIDOR_PROMISE" / "transaction-requests"
   private def evidenceUrl(bankId: String, accountId: String, transactionRequestId: String) =
     v7 / "banks" / bankId / "accounts" / accountId / "transaction-requests" / transactionRequestId / "open-corridor" / "promise"
-  private def message(response: code.setup.APIResponse) = response.body.extract[ErrorMessage].message
+  private def message(response: code.setup.APIResponse) = response.body.extractAs[ErrorMessage].message
 
   // A BIC unique to this test run, so routes from other runs never match it.
   private def uniqueBic(): String = "T" + APIUtil.generateUUID().replace("-", "").take(7).toUpperCase
@@ -155,15 +156,15 @@ class RoutingPolicyTest extends V600ServerSetup {
 
       val update = makePutRequest(policyUrl(bankA).PUT <@ user1, policyBody(List(bankB), excludedCountries = List("kp")))
       update.code should equal(200)
-      val stored = update.body.extract[RoutingPolicyJsonV700]
+      val stored = update.body.extractAs[RoutingPolicyJsonV700]
       stored.approved_hubs.map(_.bank_id) should equal(List(bankB))
       stored.excluded_countries should equal(List("KP"))
       stored.updated_by_user_id should equal(resourceUser1.userId)
 
-      makeGetRequest(policyUrl(bankA).GET <@ user1).body.extract[RoutingPolicyJsonV700].approved_hubs.map(_.bank_id) should equal(List(bankB))
+      makeGetRequest(policyUrl(bankA).GET <@ user1).body.extractAs[RoutingPolicyJsonV700].approved_hubs.map(_.bank_id) should equal(List(bankB))
 
       makePutRequest(policyUrl(bankA).PUT <@ user1, policyBody(Nil)).code should equal(200)
-      makeGetRequest(policyUrl(bankA).GET <@ user1).body.extract[RoutingPolicyJsonV700].approved_hubs should equal(Nil)
+      makeGetRequest(policyUrl(bankA).GET <@ user1).body.extractAs[RoutingPolicyJsonV700].approved_hubs should equal(Nil)
     }
 
     Scenario("An approved hub that is not a member, or is the bank itself, is refused", UpdatePolicyEndpoint, VersionOfApi) {
@@ -203,7 +204,7 @@ class RoutingPolicyTest extends V600ServerSetup {
       (route \ "rate") should equal(JString("11.20"))
 
       When("Bank A's node attaches the promise evidence")
-      val transactionRequestId = (created.body \ "id").extract[String]
+      val transactionRequestId = (created.body \ "id").extractAs[String]
       grant(bankA, canAttachOpenCorridorPromise.toString)
       publishWallet(bankA)
       val evidence =

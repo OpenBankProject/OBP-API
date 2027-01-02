@@ -306,9 +306,6 @@ import net.liftweb.util.Helpers._
         case Empty =>
           logger.warn(s"valUniqueExternally: checkExternalUserExists returned Empty for username: $uniqueUsername")
           List(ErrorMessages.ExternalUserCheckFailed)
-        case _ => // Any other case we provide error message
-          logger.warn(s"valUniqueExternally: checkExternalUserExists returned unexpected result for username: $uniqueUsername")
-          List(ErrorMessages.ExternalUserCheckFailed)
       }
     } else {
       Nil // All good. Allow username creation
@@ -991,9 +988,6 @@ import net.liftweb.util.Helpers._
         Empty
       case Empty =>
         logger.warn(s"checkExternalUserViaConnector: checkExternalUserCredentials returned Empty for username: $username")
-        Empty
-      case _ =>
-        logger.warn(s"checkExternalUserViaConnector: checkExternalUserCredentials returned unexpected result for username: $username")
         Empty
     }
   }

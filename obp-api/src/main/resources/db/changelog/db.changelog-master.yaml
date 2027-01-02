@@ -165,7 +165,7 @@ databaseChangeLog:
       dbms: mssql
   - property:
       name: column.catalog
-      value: '(SELECT table_name, column_name, char_length AS character_maximum_length FROM user_tab_columns)'
+      value: '(SELECT table_name, column_name, char_length AS character_maximum_length, data_type FROM user_tab_columns)'
       dbms: oracle
   # transactionrequestattribute.value is compared with = in the attribute queries, and Oracle cannot compare a CLOB,
   # so there it is VARCHAR2(4000). Everywhere else it is the unbounded text the other unbounded columns are.
@@ -259,3 +259,5 @@ databaseChangeLog:
       file: db/changelog/db.changelog-app-views.yaml
   - include:
       file: db/changelog/db.changelog-user-sign-ins.yaml
+  - include:
+      file: db/changelog/db.changelog-consent-valid-until.yaml

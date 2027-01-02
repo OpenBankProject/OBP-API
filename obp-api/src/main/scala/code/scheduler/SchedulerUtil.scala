@@ -52,11 +52,10 @@ object SchedulerUtil extends MdcLoggable {
 
   // Generic method to schedule a task
   def startTask(interval: Long, task: () => Unit, initialDelay: Long = 0): Unit = {
-    scheduler.schedule(
+    scheduler.scheduleAtFixedRate(
       initialDelay = Duration(initialDelay, TimeUnit.SECONDS),
-      interval = Duration(interval, TimeUnit.SECONDS),
-      runnable = tick("A scheduled task")(task())
-    )
+      interval = Duration(interval, TimeUnit.SECONDS)
+    )(tick("A scheduled task")(task()))
   }
 
   // Calculate the timestamp 5 minutes ago

@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.{Constant, RequestHeader}
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -107,8 +108,8 @@ class ConsentOwnershipTests extends V510ServerSetup with PropsReset {
     val request = (v5_1_0_Request / "my" / "consents" / "IMPLICIT").POST <@ (user1)
     val response = makePostRequest(request, write(postConsentImplicitJsonV310), validHeaderConsumerKey)
     response.code should equal(201)
-    val consentId = response.body.extract[ConsentJsonV310].consent_id
-    val jwt = response.body.extract[ConsentJsonV310].jwt
+    val consentId = response.body.extractAs[ConsentJsonV310].consent_id
+    val jwt = response.body.extractAs[ConsentJsonV310].jwt
 
     val challengeRequest = (v5_1_0_Request / "banks" / bankId / "consents" / consentId / "challenge").POST <@ (user1)
     val challengeResponse = makePostRequest(
@@ -131,7 +132,7 @@ class ConsentOwnershipTests extends V510ServerSetup with PropsReset {
 
       Then("The read resolves the human behind the consent and succeeds -- this used to be a 404")
       response.code should equal(200)
-      (response.body \ "consent_id").extract[String] should equal(consentId)
+      (response.body \ "consent_id").extractAs[String] should equal(consentId)
 
       setPropsValues("consumer_validation_method_for_consent" -> "CONSUMER_CERTIFICATE")
     }
@@ -145,7 +146,7 @@ class ConsentOwnershipTests extends V510ServerSetup with PropsReset {
 
       Then("It is refused as not found, so the id is not confirmed to a stranger")
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should include(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should include(ConsentNotFound)
 
       setPropsValues("consumer_validation_method_for_consent" -> "CONSUMER_CERTIFICATE")
     }

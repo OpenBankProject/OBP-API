@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.entitlement.Entitlement
@@ -142,7 +143,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("1.1: /my/ endpoint works without role", VersionOfApi) {
       val (code, body) = createSystemEntity(entityDefault)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We POST to /my/test_default as user1")
@@ -164,7 +165,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("1.2: /community/ and /public/ return 404 when flags are false", VersionOfApi) {
       val (code, body) = createSystemEntity(entityDefault)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We GET /public/test_default (no auth)")
@@ -186,7 +187,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("1.3: /my/ PUT and PATCH docs list no role, as the endpoints need none", VersionOfApi) {
       val (code, body) = createSystemEntity(entityDefault)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         import _root_.code.api.dynamic.entity.helper.DynamicEntityHelper
@@ -205,7 +206,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
         val createRequest = (dynamicEntity_Request / "my" / "test_default").POST <@(user1)
         val createResponse = makePostRequest(createRequest, write(testDataRecord))
         createResponse.code should equal(201)
-        val recordId = (createResponse.body \ "test_default" \ "test_default_id").extract[String]
+        val recordId = (createResponse.body \ "test_default" \ "test_default_id").extractAs[String]
         val putRequest = (dynamicEntity_Request / "my" / "test_default" / recordId).PUT <@(user1)
         val putResponse = makePutRequest(putRequest, write(testDataRecordUpdated))
         Then("We should get a 200")
@@ -223,7 +224,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("2.1: /my/ POST requires CanCreate role", VersionOfApi) {
       val (code, body) = createSystemEntity(entityPersonalWithRole)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We POST to /my/test_personal_role as user2 without role")
@@ -247,7 +248,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("2.2: /my/ GET requires CanGet role", VersionOfApi) {
       val (code, body) = createSystemEntity(entityPersonalWithRole)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We add CanCreate role to user2 and create a record")
@@ -277,7 +278,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("2.3: /my/ PUT requires CanUpdate role", VersionOfApi) {
       val (code, body) = createSystemEntity(entityPersonalWithRole)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We add CanCreate role to user2 and create a record")
@@ -286,7 +287,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
         val createResponse = makePostRequest(createRequest, write(testDataRecord))
         createResponse.code should equal(201)
 
-        val recordId = (createResponse.body \ "test_personal_role" \ "test_personal_role_id").extract[String]
+        val recordId = (createResponse.body \ "test_personal_role" \ "test_personal_role_id").extractAs[String]
 
         When("We PUT /my/test_personal_role/<id> as user2 without CanUpdate role")
         val putRequest = (dynamicEntity_Request / "my" / "test_personal_role" / recordId).PUT <@(user2)
@@ -309,7 +310,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("2.4: /my/ DELETE requires CanDelete role", VersionOfApi) {
       val (code, body) = createSystemEntity(entityPersonalWithRole)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We add CanCreate role to user2 and create a record")
@@ -318,7 +319,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
         val createResponse = makePostRequest(createRequest, write(testDataRecord))
         createResponse.code should equal(201)
 
-        val recordId = (createResponse.body \ "test_personal_role" \ "test_personal_role_id").extract[String]
+        val recordId = (createResponse.body \ "test_personal_role" \ "test_personal_role_id").extractAs[String]
 
         When("We DELETE /my/test_personal_role/<id> as user2 without CanDelete role")
         val deleteRequest = (dynamicEntity_Request / "my" / "test_personal_role" / recordId).DELETE <@(user2)
@@ -346,7 +347,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("3.1: /public/ GET list works without authentication", VersionOfApi) {
       val (code, body) = createSystemEntity(entityPublicAccess)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We create a non-personal record via system endpoint")
@@ -368,7 +369,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("3.2: /public/ GET single record works without authentication", VersionOfApi) {
       val (code, body) = createSystemEntity(entityPublicAccess)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We create a non-personal record via system endpoint")
@@ -377,7 +378,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
         val createResponse = makePostRequest(createRequest, write(testDataRecord))
         createResponse.code should equal(201)
 
-        val recordId = (createResponse.body \ "test_public" \ "test_public_id").extract[String]
+        val recordId = (createResponse.body \ "test_public" \ "test_public_id").extractAs[String]
 
         When("We GET /public/test_public/<id> without authentication")
         val publicGetRequest = (dynamicEntity_Request / "public" / "test_public" / recordId).GET
@@ -392,7 +393,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("3.3: /public/ POST is not available (read-only)", VersionOfApi) {
       val (code, body) = createSystemEntity(entityPublicAccess)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We POST to /public/test_public")
@@ -413,7 +414,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("4.1: /community/ GET requires authentication", VersionOfApi) {
       val (code, body) = createSystemEntity(entityCommunityAccess)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We GET /community/test_community without authentication")
@@ -429,7 +430,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("4.2: /community/ GET requires CanGet role", VersionOfApi) {
       val (code, body) = createSystemEntity(entityCommunityAccess)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We GET /community/test_community as user2 without CanGet role")
@@ -453,7 +454,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("4.3: /community/ returns ALL records from all users", VersionOfApi) {
       val (code, body) = createSystemEntity(entityCommunityAccess)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("User1 creates a personal record via /my/test_community")
@@ -491,7 +492,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("4.4: /community/ POST is not available (read-only)", VersionOfApi) {
       val (code, body) = createSystemEntity(entityCommunityAccess)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We POST to /community/test_community as user1")
@@ -512,7 +513,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("5.1: /my/ endpoints return 404 when has_personal_entity=false", VersionOfApi) {
       val (code, body) = createSystemEntity(entityNoPersonal)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We POST to /my/test_no_personal as user1")
@@ -534,7 +535,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("5.2: System-level non-personal CRUD still works", VersionOfApi) {
       val (code, body) = createSystemEntity(entityNoPersonal)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We add CanCreate role and POST to /test_no_personal as user1")
@@ -563,7 +564,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("6.1: /my/ returns 404 even with personal_requires_role=true when has_personal_entity=false", VersionOfApi) {
       val (code, body) = createSystemEntity(entityNoPersonalWithRole)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("We POST to /my/test_no_personal_role as user1")
@@ -597,7 +598,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
     Scenario("7.1: All endpoint paths work simultaneously", VersionOfApi) {
       val (code, body) = createSystemEntity(entityAllFlags)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
 
       try {
         When("User1 creates a personal record (with CanCreate role, since personal_requires_role=true)")

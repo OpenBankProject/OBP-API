@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant.{CAN_CREATE_CUSTOM_VIEW, SYSTEM_AUDITOR_VIEW_ID, SYSTEM_MANAGE_CUSTOM_VIEWS_VIEW_ID, SYSTEM_OWNER_VIEW_ID, SYSTEM_STAGE_ONE_VIEW_ID}
 import code.api.util.APIUtil.OAuth._
@@ -87,7 +88,7 @@ class CustomViewTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postCustomViewJson))
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
       {
 
@@ -95,7 +96,7 @@ class CustomViewTest extends V510ServerSetup {
         val response510 = makePutRequest(request510, write(putCustomViewJson))
         Then("We should get a 401")
         response510.code should equal(401)
-        response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
       }
       {
@@ -103,7 +104,7 @@ class CustomViewTest extends V510ServerSetup {
         val response510 = makeGetRequest(request510)
         Then("We should get a 401")
         response510.code should equal(401)
-        response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
       }
       {
@@ -111,7 +112,7 @@ class CustomViewTest extends V510ServerSetup {
         val response510 = makeDeleteRequest(request510)
         Then("We should get a 401")
         response510.code should equal(401)
-        response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
       }
     }
@@ -123,14 +124,14 @@ class CustomViewTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postCustomViewJsonWithFullPermissinos))
       Then("We should get a 400")
       response510.code should equal(400)
-      response510.body.extract[ErrorMessage].message contains(SourceViewHasLessPermission) shouldBe(true)
+      response510.body.extractAs[ErrorMessage].message contains(SourceViewHasLessPermission) shouldBe(true)
 
       {
         val request510 = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId /"views" / ownerView /"target-views" / targetViewId ).PUT <@ (user1)
         val response510 = makePutRequest(request510, write(putCustomViewJsonWithFullPermissinos))
         Then("We should get a 400")
         response510.code should equal(400)
-        response510.body.extract[ErrorMessage].message contains(SourceViewHasLessPermission) shouldBe(true)
+        response510.body.extractAs[ErrorMessage].message contains(SourceViewHasLessPermission) shouldBe(true)
       }
     }
     
@@ -141,8 +142,8 @@ class CustomViewTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postCustomViewJson))
       Then("We should get a 400")
       response510.code should equal(400)
-      response510.body.extract[ErrorMessage].message contains (ViewDoesNotPermitAccess) shouldBe (true)
-      response510.body.extract[ErrorMessage].message contains ("can_create_custom_view") shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains (ViewDoesNotPermitAccess) shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains ("can_create_custom_view") shouldBe (true)
       
       {
 
@@ -150,8 +151,8 @@ class CustomViewTest extends V510ServerSetup {
         val response510 = makePutRequest(request510, write(putCustomViewJson))
         Then("We should get a 400")
         response510.code should equal(400)
-        response510.body.extract[ErrorMessage].message contains (ViewDoesNotPermitAccess) shouldBe (true)
-        response510.body.extract[ErrorMessage].message contains ("can_update_custom_view") shouldBe (true)
+        response510.body.extractAs[ErrorMessage].message contains (ViewDoesNotPermitAccess) shouldBe (true)
+        response510.body.extractAs[ErrorMessage].message contains ("can_update_custom_view") shouldBe (true)
       }
       
       {
@@ -167,8 +168,8 @@ class CustomViewTest extends V510ServerSetup {
         val response510 = makeGetRequest(request510)
         Then("We should get a 400")
         response510.code should equal(400)
-        response510.body.extract[ErrorMessage].message contains (ViewDoesNotPermitAccess) shouldBe (true)
-        response510.body.extract[ErrorMessage].message contains ("can_get_custom_view") shouldBe (true)
+        response510.body.extractAs[ErrorMessage].message contains (ViewDoesNotPermitAccess) shouldBe (true)
+        response510.body.extractAs[ErrorMessage].message contains ("can_get_custom_view") shouldBe (true)
 
       }
       {
@@ -176,8 +177,8 @@ class CustomViewTest extends V510ServerSetup {
         val response510 = makeDeleteRequest(request510)
         Then("We should get a 400")
         response510.code should equal(400)
-        response510.body.extract[ErrorMessage].message contains (ViewDoesNotPermitAccess) shouldBe (true)
-        response510.body.extract[ErrorMessage].message contains ("can_delete_custom_view") shouldBe (true)
+        response510.body.extractAs[ErrorMessage].message contains (ViewDoesNotPermitAccess) shouldBe (true)
+        response510.body.extractAs[ErrorMessage].message contains ("can_delete_custom_view") shouldBe (true)
 
       }
     }
@@ -205,8 +206,8 @@ class CustomViewTest extends V510ServerSetup {
       val response510 = makePutRequest(request510, write(putCustomViewJson))
       Then("We should get a 400 naming can_update_custom_view")
       response510.code should equal(400)
-      response510.body.extract[ErrorMessage].message contains (ViewDoesNotPermitAccess) shouldBe (true)
-      response510.body.extract[ErrorMessage].message contains ("can_update_custom_view") shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains (ViewDoesNotPermitAccess) shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains ("can_update_custom_view") shouldBe (true)
     }
 
     Scenario("We will call the endpoint with user credentials", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
@@ -216,26 +217,26 @@ class CustomViewTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postCustomViewJson))
       Then("We should get a 201")
       response510.code should equal(201)
-      response510.body.extract[CustomViewJsonV510].name should equal(postCustomViewJson.name)
-      response510.body.extract[CustomViewJsonV510].description should equal(postCustomViewJson.description)
-      response510.body.extract[CustomViewJsonV510].metadata_view should equal(postCustomViewJson.metadata_view)
-      response510.body.extract[CustomViewJsonV510].is_public should equal(postCustomViewJson.is_public)
-      response510.body.extract[CustomViewJsonV510].alias should equal(postCustomViewJson.which_alias_to_use)
-      response510.body.extract[CustomViewJsonV510].hide_metadata_if_alias_used should equal(postCustomViewJson.hide_metadata_if_alias_used)
-      response510.body.extract[CustomViewJsonV510].allowed_permissions.sorted should equal(postCustomViewJson.allowed_permissions.sorted)
+      response510.body.extractAs[CustomViewJsonV510].name should equal(postCustomViewJson.name)
+      response510.body.extractAs[CustomViewJsonV510].description should equal(postCustomViewJson.description)
+      response510.body.extractAs[CustomViewJsonV510].metadata_view should equal(postCustomViewJson.metadata_view)
+      response510.body.extractAs[CustomViewJsonV510].is_public should equal(postCustomViewJson.is_public)
+      response510.body.extractAs[CustomViewJsonV510].alias should equal(postCustomViewJson.which_alias_to_use)
+      response510.body.extractAs[CustomViewJsonV510].hide_metadata_if_alias_used should equal(postCustomViewJson.hide_metadata_if_alias_used)
+      response510.body.extractAs[CustomViewJsonV510].allowed_permissions.sorted should equal(postCustomViewJson.allowed_permissions.sorted)
 
       {
         val request510 = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "views" / manageCustomView / "target-views" / targetViewId).GET <@ (user1)
         val response510 = makeGetRequest(request510)
         Then("We should get a 200")
         response510.code should equal(200)
-        response510.body.extract[CustomViewJsonV510].name should equal(postCustomViewJson.name)
-        response510.body.extract[CustomViewJsonV510].description should equal(postCustomViewJson.description)
-        response510.body.extract[CustomViewJsonV510].metadata_view should equal(postCustomViewJson.metadata_view)
-        response510.body.extract[CustomViewJsonV510].is_public should equal(postCustomViewJson.is_public)
-        response510.body.extract[CustomViewJsonV510].alias should equal(postCustomViewJson.which_alias_to_use)
-        response510.body.extract[CustomViewJsonV510].hide_metadata_if_alias_used should equal(postCustomViewJson.hide_metadata_if_alias_used)
-        response510.body.extract[CustomViewJsonV510].allowed_permissions.sorted should equal(postCustomViewJson.allowed_permissions.sorted)
+        response510.body.extractAs[CustomViewJsonV510].name should equal(postCustomViewJson.name)
+        response510.body.extractAs[CustomViewJsonV510].description should equal(postCustomViewJson.description)
+        response510.body.extractAs[CustomViewJsonV510].metadata_view should equal(postCustomViewJson.metadata_view)
+        response510.body.extractAs[CustomViewJsonV510].is_public should equal(postCustomViewJson.is_public)
+        response510.body.extractAs[CustomViewJsonV510].alias should equal(postCustomViewJson.which_alias_to_use)
+        response510.body.extractAs[CustomViewJsonV510].hide_metadata_if_alias_used should equal(postCustomViewJson.hide_metadata_if_alias_used)
+        response510.body.extractAs[CustomViewJsonV510].allowed_permissions.sorted should equal(postCustomViewJson.allowed_permissions.sorted)
 
       }
       
@@ -245,12 +246,12 @@ class CustomViewTest extends V510ServerSetup {
         val response510 = makePutRequest(request510, write(putCustomViewJson))
         Then("We should get a 200")
         response510.code should equal(200)
-        response510.body.extract[CustomViewJsonV510].description should equal(putCustomViewJson.description)
-        response510.body.extract[CustomViewJsonV510].metadata_view should equal(putCustomViewJson.metadata_view)
-        response510.body.extract[CustomViewJsonV510].is_public should equal(putCustomViewJson.is_public)
-        response510.body.extract[CustomViewJsonV510].alias should equal(putCustomViewJson.which_alias_to_use)
-        response510.body.extract[CustomViewJsonV510].hide_metadata_if_alias_used should equal(putCustomViewJson.hide_metadata_if_alias_used)
-        response510.body.extract[CustomViewJsonV510].allowed_permissions.sorted should equal(putCustomViewJson.allowed_permissions.sorted)
+        response510.body.extractAs[CustomViewJsonV510].description should equal(putCustomViewJson.description)
+        response510.body.extractAs[CustomViewJsonV510].metadata_view should equal(putCustomViewJson.metadata_view)
+        response510.body.extractAs[CustomViewJsonV510].is_public should equal(putCustomViewJson.is_public)
+        response510.body.extractAs[CustomViewJsonV510].alias should equal(putCustomViewJson.which_alias_to_use)
+        response510.body.extractAs[CustomViewJsonV510].hide_metadata_if_alias_used should equal(putCustomViewJson.hide_metadata_if_alias_used)
+        response510.body.extractAs[CustomViewJsonV510].allowed_permissions.sorted should equal(putCustomViewJson.allowed_permissions.sorted)
 
       }
       {
@@ -258,12 +259,12 @@ class CustomViewTest extends V510ServerSetup {
         val response510 = makeGetRequest(request510)
         Then("We should get a 200")
         response510.code should equal(200)
-        response510.body.extract[CustomViewJsonV510].description should equal(putCustomViewJson.description)
-        response510.body.extract[CustomViewJsonV510].metadata_view should equal(putCustomViewJson.metadata_view)
-        response510.body.extract[CustomViewJsonV510].is_public should equal(putCustomViewJson.is_public)
-        response510.body.extract[CustomViewJsonV510].alias should equal(putCustomViewJson.which_alias_to_use)
-        response510.body.extract[CustomViewJsonV510].hide_metadata_if_alias_used should equal(putCustomViewJson.hide_metadata_if_alias_used)
-        response510.body.extract[CustomViewJsonV510].allowed_permissions.sorted should equal(putCustomViewJson.allowed_permissions.sorted)
+        response510.body.extractAs[CustomViewJsonV510].description should equal(putCustomViewJson.description)
+        response510.body.extractAs[CustomViewJsonV510].metadata_view should equal(putCustomViewJson.metadata_view)
+        response510.body.extractAs[CustomViewJsonV510].is_public should equal(putCustomViewJson.is_public)
+        response510.body.extractAs[CustomViewJsonV510].alias should equal(putCustomViewJson.which_alias_to_use)
+        response510.body.extractAs[CustomViewJsonV510].hide_metadata_if_alias_used should equal(putCustomViewJson.hide_metadata_if_alias_used)
+        response510.body.extractAs[CustomViewJsonV510].allowed_permissions.sorted should equal(putCustomViewJson.allowed_permissions.sorted)
 
       }
       {
@@ -277,7 +278,7 @@ class CustomViewTest extends V510ServerSetup {
         val response510 = makeGetRequest(request510)
         Then("We should get a 400")
         response510.code should equal(400)
-        response510.body.extract[ErrorMessage].message contains (ViewNotFound) shouldBe(true)
+        response510.body.extractAs[ErrorMessage].message contains (ViewNotFound) shouldBe(true)
 
       }
     }

@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.signingbaskets
 
+import code.util.Inject
+
 
 import com.openbankproject.commons.model.{SigningBasketContent, SigningBasketTrait}
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
-object SigningBasketX extends SimpleInjector {
-  val signingBasketProvider: SigningBasketX.Inject[SigningBasketProvider] = new Inject(() => buildOne) {}
+object SigningBasketX {
+  val signingBasketProvider: Inject[SigningBasketProvider] = new Inject(() => buildOne) {}
   private def buildOne: SigningBasketProvider = MappedSigningBasketProvider
 }
 

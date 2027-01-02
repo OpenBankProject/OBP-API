@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.Constant.SYSTEM_OWNER_VIEW_ID
 import code.api.util.APIUtil.OAuth._
@@ -79,7 +80,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
       "A payment that may later be refunded")
     val response = makePostRequest(transactionRequestsUrl(bankId, callerAccountId, "ACCOUNT").POST <@ user1, write(body))
     response.code should equal(201)
-    val created = response.body.extract[TransactionRequestWithChargeJSON400]
+    val created = response.body.extractAs[TransactionRequestWithChargeJSON400]
     created.transaction_ids.headOption.getOrElse(fail(s"The payment did not complete: ${created.status}"))
   }
 
@@ -158,7 +159,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
       code.api.v2_1_0.CounterpartyIdJson(counterpartyId), AmountOfMoneyJsonV121("EUR", "1"), "A payment to another bank", "SHARED")
     val response = makePostRequest(transactionRequestsUrl(bankId, callerAccountId, "COUNTERPARTY").POST <@ user1, write(body))
     response.code should equal(201)
-    val created = response.body.extract[TransactionRequestWithChargeJSON400]
+    val created = response.body.extractAs[TransactionRequestWithChargeJSON400]
     (counterpartyId, created.transaction_ids.headOption.getOrElse(fail(s"The payment did not complete: ${created.status}")))
   }
 
@@ -173,7 +174,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
       counterpartyOnCallerAccountPointingAtOtherParty()
       val refundResponse = askForMoneyBack(transactionId, bankId, otherPartyAccountId)
       refundResponse.code should equal(201)
-      val refund = refundResponse.body.extract[TransactionRequestWithChargeJSON400]
+      val refund = refundResponse.body.extractAs[TransactionRequestWithChargeJSON400]
       val challenge = refund.challenges.find(_.user_id == resourceUser1.userId).getOrElse(fail("No challenge for the caller"))
       val otherPartyBalanceBefore = balanceOf(otherPartyAccountId)
 
@@ -184,7 +185,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
 
       Then("The payment is refused and the other party's account is not debited")
       answerResponse.code should equal(400)
-      answerResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.InsufficientAuthorisationToCreateTransactionRequest)
+      answerResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.InsufficientAuthorisationToCreateTransactionRequest)
       balanceOf(otherPartyAccountId) should equal(otherPartyBalanceBefore)
     }
 
@@ -195,7 +196,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
         transactionRequestsUrl(bankId, callerAccountId, "REFUND").POST <@ user1,
         write(refundBody(transactionId, Some(TransactionRequestRefundTo(None, None, Some(counterpartyId))), None)))
       refundResponse.code should equal(201)
-      val refund = refundResponse.body.extract[TransactionRequestWithChargeJSON400]
+      val refund = refundResponse.body.extractAs[TransactionRequestWithChargeJSON400]
       val challenge = refund.challenges.find(_.user_id == resourceUser1.userId).getOrElse(fail("No challenge for the caller"))
       val callerBalanceBefore = balanceOf(callerAccountId)
 
@@ -206,14 +207,14 @@ class RefundTransactionRequestTest extends V400ServerSetup {
 
       Then("The payment is refused and the caller's account is not credited")
       answerResponse.code should equal(400)
-      answerResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.InvalidTransactionRequestType)
+      answerResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.InvalidTransactionRequestType)
       balanceOf(callerAccountId) should equal(callerBalanceBefore)
     }
 
     Scenario("A challenge can't be answered through an account the transaction request does not involve", VersionOfApi) {
       Given("A refund request between the caller's account and the other party")
       val transactionId = payTheOtherParty()
-      val refund = askForMoneyBack(transactionId, bankId, otherPartyAccountId).body.extract[TransactionRequestWithChargeJSON400]
+      val refund = askForMoneyBack(transactionId, bankId, otherPartyAccountId).body.extractAs[TransactionRequestWithChargeJSON400]
       val challenge = refund.challenges.find(_.user_id == resourceUser1.userId).getOrElse(fail("No challenge for the caller"))
 
       When("The challenge is answered through an unrelated account")
@@ -223,7 +224,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
 
       Then("The transaction request is not found for that account")
       answerResponse.code should equal(400)
-      answerResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.InvalidTransactionRequestId)
+      answerResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.InvalidTransactionRequestId)
     }
   }
 
@@ -233,7 +234,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
       val transactionId = payTheOtherParty()
       val response = askForMoneyBack(transactionId, unrelatedBankId, unrelatedAccountId)
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.RefundTransactionNotWithThisParty)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.RefundTransactionNotWithThisParty)
     }
 
     Scenario("A `from` refund of a payment the account made, not received, is refused", VersionOfApi) {
@@ -248,7 +249,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
 
       Then("The refund is refused")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.RefundTransactionNotWithThisParty)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.RefundTransactionNotWithThisParty)
     }
 
     Scenario("A payment can be refunded only once", VersionOfApi) {
@@ -257,7 +258,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
 
       val secondResponse = askForMoneyBack(transactionId, bankId, otherPartyAccountId)
       secondResponse.code should equal(400)
-      secondResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.RefundedTransaction)
+      secondResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.RefundedTransaction)
     }
   }
 }

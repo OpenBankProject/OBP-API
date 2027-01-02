@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 import code.api.util.APIUtil.OAuth._
@@ -108,7 +109,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response.code should equal(401)
       And("The error message should say the user is not logged in")
-      response.body.extract[ErrorMessage].message should include("OBP-20001")
+      response.body.extractAs[ErrorMessage].message should include("OBP-20001")
     }
 
     Scenario("Authenticated user without role should fail with 403", ApiEndpoint, VersionOfApi) {
@@ -124,7 +125,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403")
       response.code should equal(403)
       And("The error message should indicate missing role")
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanVerifyUserCredentials)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanVerifyUserCredentials)
     }
 
     Scenario("Successfully verify valid credentials with consumer scope, the Consumer acting as itself (no user entitlement)", ApiEndpoint, VersionOfApi) {
@@ -153,7 +154,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
 
       And("The response should contain user details")
       val json = response.body
-      (json \ "username").extract[String] should equal(testUsername)
+      (json \ "username").extractAs[String] should equal(testUsername)
     }
 
     Scenario("Successfully verify valid credentials", ApiEndpoint, VersionOfApi) {
@@ -179,10 +180,10 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
 
       And("The response should contain user details")
       val json = response.body
-      (json \ "username").extract[String] should equal(testUsername)
-      (json \ "email").extract[String] should equal(testEmail)
-      (json \ "provider").extract[String] should equal(Constant.localIdentityProvider)
-      (json \ "user_id").extract[String] should not be empty
+      (json \ "username").extractAs[String] should equal(testUsername)
+      (json \ "email").extractAs[String] should equal(testEmail)
+      (json \ "provider").extractAs[String] should equal(Constant.localIdentityProvider)
+      (json \ "user_id").extractAs[String] should not be empty
     }
 
     Scenario("Fail to verify with wrong password", ApiEndpoint, VersionOfApi) {
@@ -208,7 +209,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response.code should equal(401)
       And("The error message should indicate invalid credentials")
-      response.body.extract[ErrorMessage].message should include("OBP-20004")
+      response.body.extractAs[ErrorMessage].message should include("OBP-20004")
     }
 
     Scenario("Fail to verify with non-existent username", ApiEndpoint, VersionOfApi) {
@@ -232,7 +233,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response.code should equal(401)
       And("The error message should indicate invalid credentials")
-      response.body.extract[ErrorMessage].message should include("OBP-20004")
+      response.body.extractAs[ErrorMessage].message should include("OBP-20004")
     }
 
     Scenario("The per-account login rate limit refuses verification with 429", ApiEndpoint, VersionOfApi) {
@@ -260,7 +261,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
 
       Then("the second attempt is refused with 429 and the rate-limit message")
       responses.last.code should equal(429)
-      responses.last.body.extract[ErrorMessage].message should equal(ErrorMessages.TooManyRequestsAuth)
+      responses.last.body.extractAs[ErrorMessage].message should equal(ErrorMessages.TooManyRequestsAuth)
     }
 
     Scenario("Fail to verify with mismatched provider", ApiEndpoint, VersionOfApi) {
@@ -284,7 +285,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response.code should equal(401)
       And("The error message should indicate invalid credentials")
-      response.body.extract[ErrorMessage].message should include("OBP-20004")
+      response.body.extractAs[ErrorMessage].message should include("OBP-20004")
     }
 
     Scenario("Wrong password for external provider should not increment local user bad login attempts", ApiEndpoint, VersionOfApi) {
@@ -385,7 +386,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       response.code should equal(200)
 
       And("The response should contain user details")
-      (response.body \ "username").extract[String] should equal(testUsername)
+      (response.body \ "username").extractAs[String] should equal(testUsername)
     }
 
     Scenario("Same username across multiple realistic providers should be fully isolated", ApiEndpoint, VersionOfApi) {
@@ -485,8 +486,8 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
         val localRequest = (v6_0_0_Request / "users" / "verify-credentials").POST <@ (user1)
         val localResponse = makePostRequest(localRequest, write(localPostJson))
         localResponse.code should equal(200)
-        (localResponse.body \ "username").extract[String] should equal(sharedUsername)
-        (localResponse.body \ "provider").extract[String] should equal(Constant.localIdentityProvider)
+        (localResponse.body \ "username").extractAs[String] should equal(sharedUsername)
+        (localResponse.body \ "provider").extractAs[String] should equal(Constant.localIdentityProvider)
 
       } finally {
         val allProviders = List(Constant.localIdentityProvider, googleProvider, githubProvider, erroneousProvider)
@@ -629,7 +630,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
 
         Then("We should get a 401")
         response.code should equal(401)
-        response.body.extract[ErrorMessage].message should include("OBP-20004")
+        response.body.extractAs[ErrorMessage].message should include("OBP-20004")
       } finally {
         Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)
       }
@@ -651,7 +652,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 400")
       response.code should equal(400)
       And("The error message should indicate invalid JSON format")
-      response.body.extract[ErrorMessage].message should include("OBP-10001")
+      response.body.extractAs[ErrorMessage].message should include("OBP-10001")
     }
 
     Scenario("Successfully verify credentials with URL-encoded local provider", ApiEndpoint, VersionOfApi) {
@@ -687,8 +688,8 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
         response.code should equal(200)
 
         And("The response should contain user details with local provider")
-        (response.body \ "username").extract[String] should equal(username)
-        (response.body \ "provider").extract[String] should equal(Constant.localIdentityProvider)
+        (response.body \ "username").extractAs[String] should equal(username)
+        (response.body \ "provider").extractAs[String] should equal(Constant.localIdentityProvider)
       } finally {
         testUser.delete_!
         Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)
@@ -727,8 +728,8 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
         response.code should equal(200)
 
         And("The response should contain user details")
-        (response.body \ "username").extract[String] should equal(username)
-        (response.body \ "provider").extract[String] should equal(Constant.localIdentityProvider)
+        (response.body \ "username").extractAs[String] should equal(username)
+        (response.body \ "provider").extractAs[String] should equal(Constant.localIdentityProvider)
       } finally {
         testUser.delete_!
         Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)
@@ -766,8 +767,8 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
         response.code should equal(200)
 
         And("The response should contain user details")
-        (response.body \ "username").extract[String] should equal(username)
-        (response.body \ "provider").extract[String] should equal(Constant.localIdentityProvider)
+        (response.body \ "username").extractAs[String] should equal(username)
+        (response.body \ "provider").extractAs[String] should equal(Constant.localIdentityProvider)
       } finally {
         testUser.delete_!
         Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)
@@ -806,7 +807,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
 
         Then("We should get a 401 because this is treated as external provider auth (no connector)")
         response.code should equal(401)
-        response.body.extract[ErrorMessage].message should include("OBP-20004")
+        response.body.extractAs[ErrorMessage].message should include("OBP-20004")
       } finally {
         testUser.delete_!
         Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v2_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import java.util.Date
 import org.json4s._
 import com.openbankproject.commons.model.{BankId, CustomerFaceImage, ErrorMessage}
@@ -165,7 +166,7 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       Then("We should get a 404")
       response.code should equal(404)
       And("We should get a message: " + ErrorMessages.CustomerNotFoundByCustomerId)
-      response.body.extract[ErrorMessage].message should startWith (ErrorMessages.CustomerNotFoundByCustomerId)
+      response.body.extractAs[ErrorMessage].message should startWith (ErrorMessages.CustomerNotFoundByCustomerId)
       And("No handle is stored for that customer")
       SocialMediaHandle.socialMediaHandleProvider.vend.getSocialMedias(testBankId1.value, otherBankCustomer.number) should equal(Nil)
       SocialMediaHandle.socialMediaHandleProvider.vend.getSocialMedias(testBankId2.value, otherBankCustomer.number) should equal(Nil)
@@ -187,7 +188,7 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       Then("We should get a 404")
       response.code should equal(404)
       And("We should get a message: " + ErrorMessages.CustomerNotFoundByCustomerId)
-      response.body.extract[ErrorMessage].message should startWith (ErrorMessages.CustomerNotFoundByCustomerId)
+      response.body.extractAs[ErrorMessage].message should startWith (ErrorMessages.CustomerNotFoundByCustomerId)
     }
 
     Scenario("A customer at the first bank has the same number as another bank's customer with a handle - v2.0.0") {
@@ -223,7 +224,7 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       Then("We should get a 404")
       response.code should equal(404)
       And("We should get a message: " + ErrorMessages.CustomerNotFoundByCustomerId)
-      response.body.extract[ErrorMessage].message should startWith (ErrorMessages.CustomerNotFoundByCustomerId)
+      response.body.extractAs[ErrorMessage].message should startWith (ErrorMessages.CustomerNotFoundByCustomerId)
       otherBankCustomer
     }
 
@@ -264,7 +265,7 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       Then("We should get a 400")
       response.code should equal(400)
       And("We should get a message: " + ErrorMessages.KycDocumentIdAlreadyUsed)
-      response.body.extract[ErrorMessage].message should include (ErrorMessages.KycDocumentIdAlreadyUsed)
+      response.body.extractAs[ErrorMessage].message should include (ErrorMessages.KycDocumentIdAlreadyUsed)
       And("The document still belongs to the other bank's customer, unchanged")
       val documents = KycDocuments.kycDocumentProvider.vend.getKycDocuments(otherBankCustomer.customerId)
       documents.map(d => (d.bankId, d.number)) should equal(List((testBankId2.value, "ORIGINAL")))
@@ -284,7 +285,7 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       Then("We should get a 400")
       response.code should equal(400)
       And("We should get a message: " + ErrorMessages.KycMediaIdAlreadyUsed)
-      response.body.extract[ErrorMessage].message should include (ErrorMessages.KycMediaIdAlreadyUsed)
+      response.body.extractAs[ErrorMessage].message should include (ErrorMessages.KycMediaIdAlreadyUsed)
       And("The media still belongs to the other bank's customer, unchanged")
       val medias = KycMedias.kycMediaProvider.vend.getKycMedias(otherBankCustomer.customerId)
       medias.map(m => (m.bankId, m.url)) should equal(List((testBankId2.value, "https://example.com/original.jpg")))

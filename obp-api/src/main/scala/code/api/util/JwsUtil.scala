@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.{CertificateConstants, Constant}
 import code.util.Helper.MdcLoggable
@@ -70,7 +71,7 @@ object JwsUtil extends MdcLoggable {
    * More info: JSON Web Signature (JWS) Unencoded Payload Option (RFC 7797)
    */
   def rebuildDetachedPayload(s: String, requestHeaders: List[HTTPParam], verb: String, url: String): String = {
-    json.parse(s).extractOpt[JwsProtectedHeader] match {
+    json.parse(s).extractOptAs[JwsProtectedHeader] match {
       case Some(header) =>
         val headers = header.sigD.pars.flatMap( i =>
           RequestHeadersUtil.find(requestHeaders, i).map(i => s"${i.name.toLowerCase()}: ${i.values.mkString}")
@@ -81,7 +82,7 @@ object JwsUtil extends MdcLoggable {
     }
   }
   def verifySigningTime(jwsProtectedHeader: String): Boolean = {
-    json.parse(jwsProtectedHeader).extractOpt[JwsProtectedHeader] match {
+    json.parse(jwsProtectedHeader).extractOptAs[JwsProtectedHeader] match {
       case Some(header) =>
         val signingTime = ZonedDateTime.parse(header.sigT, DateTimeFormatter.ISO_ZONED_DATE_TIME)
         val verifyingTime = ZonedDateTime.now(ZoneOffset.UTC)
@@ -217,7 +218,7 @@ object JwsUtil extends MdcLoggable {
   def getPem(requestHeaders: List[HTTPParam]): String = {
     val xJwsSignature = getJwsHeaderValue(requestHeaders)
     val jwsProtectedHeaderAsString = JWSObject.parse(xJwsSignature).getHeader().toString()
-    val x5c = json.parse(jwsProtectedHeaderAsString).extractOpt[JwsProtectedHeader] match {
+    val x5c = json.parse(jwsProtectedHeaderAsString).extractOptAs[JwsProtectedHeader] match {
       case Some(header) =>
         header.x5c.map(_.headOption.getOrElse("None")).getOrElse("None")
       case None => "None"

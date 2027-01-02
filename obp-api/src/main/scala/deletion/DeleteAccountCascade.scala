@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package deletion
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import cats.data.NonEmptyList
 import code.accountattribute.DoobieAccountAttributeProvider
 import code.api.APIFailureNewStyle
@@ -220,7 +221,7 @@ object DeleteAccountCascade {
       .flatMap(Consents.consentProvider.vend.getConsentByConsentId(_).toList)
       .filter { consent =>
         JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken)
-          .flatMap(payload => tryo(JsonAliases.parse(payload).extract[ConsentJWT]))
+          .flatMap(payload => tryo(JsonAliases.parse(payload).extractAs[ConsentJWT]))
           .exists(_.views.exists(view => view.bank_id == bankId.value && view.account_id == accountId.value))
       }
       .map(_.consentId)

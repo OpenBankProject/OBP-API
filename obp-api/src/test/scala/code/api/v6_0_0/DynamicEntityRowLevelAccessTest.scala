@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.entitlement.Entitlement
@@ -81,7 +82,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
   def createRecord(name: String): String = {
     val resp = makePostRequest((dynamicEntity_Request / "test_rl").POST <@ (user1), write(("name" -> name): JValue))
     resp.code should equal(201)
-    (resp.body \ "test_rl" \ "test_rl_id").extract[String]
+    (resp.body \ "test_rl" \ "test_rl_id").extractAs[String]
   }
 
   // ==================== Feature 1: owner bootstrap & read isolation ====================
@@ -90,7 +91,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     Scenario("1.1: creator reads own record; another user gets 404; list is ACL-filtered", VersionOfApi) {
       val (code, body) = createSystemEntity(entityRowLevel)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         val id = createRecord("owned by user1")
 
@@ -121,7 +122,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     Scenario("2.1: owner grants read → grantee reads; update needs a separate grant", VersionOfApi) {
       val (code, body) = createSystemEntity(entityRowLevel)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         val id = createRecord("shared record")
 
@@ -158,7 +159,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     Scenario("3.1: revoke a grantee → they lose read", VersionOfApi) {
       val (code, body) = createSystemEntity(entityRowLevel)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         val id = createRecord("revoke me")
         makePutRequest(
@@ -169,7 +170,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
         When("user1 revokes user2")
         val revoke = makeDeleteRequest((dynamicEntity_Request / "test_rl" / id / "access" / resourceUser2.userId).DELETE <@ (user1))
         revoke.code should equal(200)
-        (revoke.body \ "revoked_count").extract[Int] should be >= 1
+        (revoke.body \ "revoked_count").extractAs[Int] should be >= 1
 
         Then("user2 can no longer read the record")
         makeGetRequest((dynamicEntity_Request / "test_rl" / id).GET <@ (user2)).code should equal(404)
@@ -183,7 +184,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     Scenario("4.1: a role holder may list/grant access on a row they cannot read", VersionOfApi) {
       val (code, body) = createSystemEntity(entityRowLevel)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         val id = createRecord("admin-managed")
 
@@ -214,12 +215,12 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
         ("entity_name" -> "test_normal_rl") ~ ("has_personal_entity" -> false) ~ ("schema" -> simpleSchema)
       val (code, body) = createSystemEntity(normalEntity)
       code should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, "CanCreateDynamicEntityRecord_test_normal_rl")
         val createResp = makePostRequest((dynamicEntity_Request / "test_normal_rl").POST <@ (user1), write(("name" -> "x"): JValue))
         createResp.code should equal(201)
-        val id = (createResp.body \ "test_normal_rl" \ "test_normal_rl_id").extract[String]
+        val id = (createResp.body \ "test_normal_rl" \ "test_normal_rl_id").extractAs[String]
 
         When("we hit the row-access endpoint on an entity without use_row_level_access")
         Then("it is 400")
@@ -248,11 +249,11 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       val (createStatus, body) = createSystemEntity(rowLevelWithCommunity)
       Then("the entity is created")
       createStatus should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         val createResponse = makePostRequest((dynamicEntity_Request / "test_rl_community").POST <@ (user1), write(("name" -> "private to user1"): JValue))
         createResponse.code should equal(201)
-        val recordId = (createResponse.body \ "test_rl_community" \ "test_rl_community_id").extract[String]
+        val recordId = (createResponse.body \ "test_rl_community" \ "test_rl_community_id").extractAs[String]
 
         When("user2, with no grant and no role, reads the record and the community list")
         Then("the record is hidden and the community list is refused")
@@ -285,7 +286,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     def createRecordOf(name: String): String = {
       val resp = makePostRequest((dynamicEntity_Request / entityName).POST <@ (user1), write(("name" -> name): JValue))
       resp.code should equal(201)
-      (resp.body \ entityName \ s"${entityName}_id").extract[String]
+      (resp.body \ entityName \ s"${entityName}_id").extractAs[String]
     }
 
     def idOf(body: JValue): JValue = body \ entityName \ s"${entityName}_id"
@@ -298,7 +299,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     Scenario("6.1: PUT and PATCH keep the record id in the stored record, and cascade delete succeeds", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(rowLevelWithoutPersonal)
       createStatus should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       val id = createRecordOf("before")
 
       When("the record is replaced with PUT, whose body carries no id")
@@ -308,7 +309,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       val afterPut = makeGetRequest((dynamicEntity_Request / entityName / id).GET <@ (user1))
       afterPut.code should equal(200)
       idOf(afterPut.body) should equal(JString(id))
-      (afterPut.body \ entityName \ "name").extract[String] should equal("after put")
+      (afterPut.body \ entityName \ "name").extractAs[String] should equal("after put")
 
       When("the record is changed with PATCH")
       makePatchRequest((dynamicEntity_Request / entityName / id).PATCH <@ (user1), write(("name" -> "after patch"): JValue)).code should equal(200)
@@ -316,7 +317,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       Then("a GET still returns the record with its id")
       val afterPatch = makeGetRequest((dynamicEntity_Request / entityName / id).GET <@ (user1))
       idOf(afterPatch.body) should equal(JString(id))
-      (afterPatch.body \ entityName \ "name").extract[String] should equal("after patch")
+      (afterPatch.body \ entityName \ "name").extractAs[String] should equal("after patch")
 
       And("the entity can be deleted with its records")
       cascadeDelete(dynamicEntityId) should equal(200)
@@ -325,7 +326,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     Scenario("6.2: a record whose stored JSON already lost its id is still cascade-deleted", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(rowLevelWithoutPersonal)
       createStatus should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       val id = createRecordOf("damaged")
 
       Given("a record written by an earlier version, whose stored JSON has no id")
@@ -367,7 +368,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     Scenario("7.1: members read and update; outsiders, former members and suspended Organisations do not", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(entityRowLevel)
       createStatus should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       val organisationId = createOrganisationWithMember(resourceUser2.userId)
       try {
         val recordId = createRecord("team answer")
@@ -377,8 +378,8 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
         grantResponse.code should equal(200)
         Then("the access list shows the grant under organisation_access, with can_grant false by default")
         val organisationGrant = (grantResponse.body \ "organisation_access").asInstanceOf[JArray].arr.head
-        (organisationGrant \ "organisation_id").extract[String] should equal(organisationId)
-        (organisationGrant \ "can_grant").extract[Boolean] should equal(false)
+        (organisationGrant \ "organisation_id").extractAs[String] should equal(organisationId)
+        (organisationGrant \ "can_grant").extractAs[Boolean] should equal(false)
 
         Then("user2, a member, reads, lists and updates the record")
         makeGetRequest((dynamicEntity_Request / "test_rl" / recordId).GET <@ (user2)).code should equal(200)
@@ -416,7 +417,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
         val revokeResponse = makeDeleteRequest(
           (dynamicEntity_Request / "test_rl" / recordId / "access" / "organisations" / organisationId).DELETE <@ (user1))
         revokeResponse.code should equal(200)
-        (revokeResponse.body \ "revoked_count").extract[Int] should equal(1)
+        (revokeResponse.body \ "revoked_count").extractAs[Int] should equal(1)
         Then("its members lose access, and the creator keeps theirs")
         makeGetRequest((dynamicEntity_Request / "test_rl" / recordId).GET <@ (user3)).code should equal(404)
         makeGetRequest((dynamicEntity_Request / "test_rl" / recordId).GET <@ (user1)).code should equal(200)
@@ -429,7 +430,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     Scenario("7.2: an entry must name a User or an Organisation that exists", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(entityRowLevel)
       createStatus should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       val organisationId = createOrganisationWithMember(resourceUser2.userId)
       try {
         val recordId = createRecord("checked entries")
@@ -467,7 +468,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     Scenario("8.1: a read-only sharee cannot give itself update, change or revoke the creator, or give update", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(entityRowLevel)
       createStatus should equal(201)
-      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      val dynamicEntityId = (body \ "dynamic_entity_id").extractAs[String]
       try {
         val recordId = createRecord("guarded record")
         val accessRequest = (dynamicEntity_Request / "test_rl" / recordId / "access").PUT <@ (user2)

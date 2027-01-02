@@ -131,8 +131,6 @@ object WebhookHttpClient extends MdcLoggable {
         implicit val formats = CustomJsonFormats.formats
         val json = com.openbankproject.commons.util.JsonAliases.compactRender(Extraction.decompose(request.toEventPayload))
         Some(json)
-      case _ =>
-        None
     }
   }
 
@@ -155,7 +153,7 @@ object WebhookHttpClient extends MdcLoggable {
    */
   def composeRequest(uri: String, method: String, httpProtocol: String, json: Option[String]): Request = {
     val jsonType = MediaType.parse("application/json; charset=utf-8");
-    val body = RequestBody.create(jsonType, json.getOrElse(""))
+    val body = RequestBody.create(json.getOrElse(""), jsonType)
     method match {
       case m: String if m.toUpperCase == "GET" =>
         new Request.Builder().url(uri).build

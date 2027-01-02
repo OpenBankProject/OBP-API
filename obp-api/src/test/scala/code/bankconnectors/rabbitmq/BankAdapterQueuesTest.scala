@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors.rabbitmq
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.amqpbroker.AmqpBankBroker
 import code.api.util.ErrorMessages.{AmqpBankBrokerUnavailable, BankAdapterQueueNotFound, ServiceIsTooBusy}
 import code.api.util.{APIUtil, NewStyle}
@@ -109,7 +110,7 @@ class BankAdapterQueuesTest extends ServerSetupWithTestData with DefaultUsers {
         val ids = for {
           JArray(accounts) <- List(parse(new String(body, "UTF-8")) \ "bankIdAccountIds")
           asked <- accounts
-        } yield BankIdAccountId(BankId((asked \ "bankId" \ "value").extract[String]), AccountId((asked \ "accountId" \ "value").extract[String]))
+        } yield BankIdAccountId(BankId((asked \ "bankId" \ "value").extractAs[String]), AccountId((asked \ "accountId" \ "value").extractAs[String]))
         received.add(ids.map(_.bankId.value))
         expirations.add(String.valueOf(properties.getExpiration))
         val answer = InBoundGetBankAccounts(InboundAdapterCallContext(), Status("", Nil), ids.map(bankAccount))

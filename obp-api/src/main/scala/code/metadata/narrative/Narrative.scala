@@ -27,10 +27,12 @@ TESOBE (http://www.tesobe.com/)
 
 package code.metadata.narrative
 
-import com.openbankproject.commons.model.{AccountId, BankId, TransactionId}
-import net.liftweb.util.{Props, SimpleInjector}
+import code.util.Inject
 
-object Narrative extends SimpleInjector {
+import com.openbankproject.commons.model.{AccountId, BankId, TransactionId}
+import net.liftweb.util.Props
+
+object Narrative {
 
   val narrative = new Inject(() => buildOne) {}
 

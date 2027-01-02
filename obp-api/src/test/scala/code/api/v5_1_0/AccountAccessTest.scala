@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant.{SYSTEM_AUDITOR_VIEW_ID, SYSTEM_MANAGE_CUSTOM_VIEWS_VIEW_ID, SYSTEM_OWNER_VIEW_ID}
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -77,7 +78,7 @@ class AccountAccessTest extends V510ServerSetup {
     Then("We should get a 201")
     
     response510.code should equal(201)
-    response510.body.extract[CreateAccountResponseJsonV310]
+    response510.body.extractAs[CreateAccountResponseJsonV310]
   }
   
   def createViewForAnAccount(bankId: String, accountId: String): ViewJsonV300 = {
@@ -94,12 +95,12 @@ class AccountAccessTest extends V510ServerSetup {
       // Anonymous call fails
       val anonymousResponseGet = makeGetRequest(requestGet)
       anonymousResponseGet.code should equal(401)
-      anonymousResponseGet.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      anonymousResponseGet.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
       // Call endpoint without the entitlement
       val badResponseGet = makeGetRequest(requestGet <@ user1)
       badResponseGet.code should equal(403)
-      val errorMessage = badResponseGet.body.extract[ErrorMessage].message
+      val errorMessage = badResponseGet.body.extractAs[ErrorMessage].message
       errorMessage contains UserHasMissingRoles should be (true)
       errorMessage contains CanSeeAccountAccessForAnyUser.toString() should be (true)
 
@@ -107,7 +108,7 @@ class AccountAccessTest extends V510ServerSetup {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanSeeAccountAccessForAnyUser.toString())
       val goodResponseGet = makeGetRequest(requestGet <@ user1)
       goodResponseGet.code should equal(200)
-      goodResponseGet.body.extract[AccountsMinimalJson400]
+      goodResponseGet.body.extractAs[AccountsMinimalJson400]
 
     }
   }
@@ -120,7 +121,7 @@ class AccountAccessTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postAccountAccessJson))
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     
     Scenario("We will call the endpoint with user credentials and system view, but try to grant custom view access", VersionOfApi, ApiEndpoint1) {
@@ -172,7 +173,7 @@ class AccountAccessTest extends V510ServerSetup {
       val response = makePostRequest(request, write(postJson))
       Then("We should get a 201 and check the response body")
       response.code should equal(201)
-      response.body.extract[ViewJsonV300]
+      response.body.extractAs[ViewJsonV300]
     }
     
     Scenario("We will call the endpoint with user credentials and custom view permission", VersionOfApi, ApiEndpoint1) {
@@ -190,7 +191,7 @@ class AccountAccessTest extends V510ServerSetup {
       val response = makePostRequest(request, write(postJson))
       Then("We should get a 201 and check the response body")
       response.code should equal(201)
-      response.body.extract[ViewJsonV300]
+      response.body.extractAs[ViewJsonV300]
     }
   }
 
@@ -202,7 +203,7 @@ class AccountAccessTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postAccountAccessJson))
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     
     Scenario("We will call the endpoint with user credentials and system view, but try to grant custom view access", VersionOfApi, ApiEndpoint1) {
@@ -255,14 +256,14 @@ class AccountAccessTest extends V510ServerSetup {
       val responseGrant = makePostRequest(request, write(postJson))
       Then("We should get a 201 and check the response body")
       responseGrant.code should equal(201)
-      responseGrant.body.extract[ViewJsonV300]
+      responseGrant.body.extractAs[ViewJsonV300]
       
       When("We send the Revoke request")
       val requestRevoke = (v5_1_0_Request / "banks" / bankId / "accounts" / account.account_id /"views"/ ownerView / "account-access" / "revoke").POST <@ (user1)
       val response = makePostRequest(requestRevoke, write(postJson))
       Then("We should get a 201 and check the response body")
       response.code should equal(201)
-      response.body.extract[RevokedJsonV400].revoked should be (true)
+      response.body.extractAs[RevokedJsonV400].revoked should be (true)
     }
     
     Scenario("A user cannot revoke their own access", VersionOfApi, ApiEndpoint2) {
@@ -279,7 +280,7 @@ class AccountAccessTest extends V510ServerSetup {
       val response = makePostRequest(requestRevoke, write(postJson))
       Then("We should get a 403")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should include(CannotRevokeOwnAccountAccess)
+      response.body.extractAs[ErrorMessage].message should include(CannotRevokeOwnAccountAccess)
     }
 
     Scenario("We will call the endpoint with user credentials and custom view permission", VersionOfApi, ApiEndpoint1) {
@@ -298,14 +299,14 @@ class AccountAccessTest extends V510ServerSetup {
       val responseGrant = makePostRequest(requestGrant, write(postJson))
       Then("We should get a 201 and check the response body")
       responseGrant.code should equal(201)
-      responseGrant.body.extract[ViewJsonV300]
+      responseGrant.body.extractAs[ViewJsonV300]
       
       When("We send the Revoke request")
       val requestRevoke = (v5_1_0_Request / "banks" / bankId / "accounts" / account.account_id /"views"/ managerCustomView / "account-access" / "revoke").POST <@ (user1)
       val response = makePostRequest(requestRevoke, write(postJson))
       Then("We should get a 201 and check the response body")
       response.code should equal(201)
-      response.body.extract[RevokedJsonV400].revoked should be (true)
+      response.body.extractAs[RevokedJsonV400].revoked should be (true)
     }
   }
 
@@ -317,7 +318,7 @@ class AccountAccessTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postAccountAccessJson))
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
     
     Scenario("We will call the endpoint with user credentials and system view, but try to grant custom view access", VersionOfApi, ApiEndpoint1) {
@@ -370,7 +371,7 @@ class AccountAccessTest extends V510ServerSetup {
       val response = makePostRequest(request, write(postJson))
       Then("We should get a 201 and check the response body")
       response.code should equal(201)
-      response.body.extract[ViewJsonV300]
+      response.body.extractAs[ViewJsonV300]
     }
     
     Scenario("We will call the endpoint with user credentials and custom view permission", VersionOfApi, ApiEndpoint1) {
@@ -388,7 +389,7 @@ class AccountAccessTest extends V510ServerSetup {
       val response = makePostRequest(request, write(postJson))
       Then("We should get a 201 and check the response body")
       response.code should equal(201)
-      response.body.extract[ViewJsonV300]
+      response.body.extractAs[ViewJsonV300]
     }
   }
 

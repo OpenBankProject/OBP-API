@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.{CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT, SYSTEM_MANAGE_CUSTOM_VIEWS_VIEW_ID, SYSTEM_OWNER_VIEW_ID}
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
@@ -64,7 +65,7 @@ class ConsumerAccountAccessTest extends V600ServerSetup {
   private def promise(viewId: String) =
     v7 / "banks" / bankId.value / "accounts" / accountId.value / viewId / "transaction-request-types" /
       "OPEN_CORRIDOR_PROMISE" / "transaction-requests"
-  private def message(r: code.setup.APIResponse) = r.body.extract[ErrorMessage].message
+  private def message(r: code.setup.APIResponse) = r.body.extractAs[ErrorMessage].message
 
   private def accountCurrency: String =
     code.bankconnectors.Connector.connector.vend.getBankAccountLegacy(bankId, accountId, None)
@@ -139,10 +140,10 @@ class ConsumerAccountAccessTest extends V600ServerSetup {
       When("the account holder gives the Consumer access to the view")
       val granted = makePostRequest(access(Manage).POST <@ (user1), grantBody(consumerId, viewId))
       granted.code should equal(201)
-      (granted.body \ "consumer_id").extract[String] should equal(consumerId)
-      (granted.body \ "view_id").extract[String] should equal(viewId)
-      (granted.body \ "granted_by_user_id").extract[String] should equal(resourceUser1.userId)
-      val grantId = (granted.body \ "consumer_account_access_id").extract[String]
+      (granted.body \ "consumer_id").extractAs[String] should equal(consumerId)
+      (granted.body \ "view_id").extractAs[String] should equal(viewId)
+      (granted.body \ "granted_by_user_id").extractAs[String] should equal(resourceUser1.userId)
+      val grantId = (granted.body \ "consumer_account_access_id").extractAs[String]
 
       And("giving it again is refused")
       val again = makePostRequest(access(Manage).POST <@ (user1), grantBody(consumerId, viewId))
@@ -153,15 +154,15 @@ class ConsumerAccountAccessTest extends V600ServerSetup {
       val created = makePostRequest(promise(viewId).POST <@ (application1), promiseBody)
       Then("it is created, held at PENDING, and records the Consumer")
       created.code should equal(201)
-      (created.body \ "status").extract[String] should equal("PENDING")
-      val trId = (created.body \ "id").extract[String]
+      (created.body \ "status").extractAs[String] should equal("PENDING")
+      val trId = (created.body \ "id").extractAs[String]
       MappedTransactionRequest.findByTransactionRequestId(trId)
         .map(_.consumerId).openOr("") should equal(consumerId)
 
       And("the account holder sees the grant")
       val listed = makeGetRequest(access(SYSTEM_OWNER_VIEW_ID).GET <@ (user1))
       listed.code should equal(200)
-      (listed.body \ "consumer_account_access").children.map(a => (a \ "consumer_account_access_id").extract[String]) should contain(grantId)
+      (listed.body \ "consumer_account_access").children.map(a => (a \ "consumer_account_access_id").extractAs[String]) should contain(grantId)
 
       When("the account holder revokes it")
       makeDeleteRequest(access(Manage) / grantId <@ (user1)).code should equal(204)

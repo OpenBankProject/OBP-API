@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 
 package code.api.v5_1_0
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import java.util.UUID
 import code.api.Constant.{CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT, CAN_ADD_TRANSACTION_REQUEST_TO_BENEFICIARY, CAN_GET_COUNTERPARTY, CAN_MANAGE_COUNTERPARTY_LIMITS, CAN_SEE_TRANSACTION_REQUESTS, SYSTEM_OWNER_VIEW_ID, VRP_VIEW_ID_PREFIX}
@@ -114,7 +115,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postCounterpartyLimitTestMonthly))
       Then("We should get a 401")
       response510.code should equal(401)
-      response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
       {
 
@@ -122,7 +123,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
         val response510 = makePutRequest(request510, write(postCounterpartyLimitTestMonthly))
         Then("We should get a 401")
         response510.code should equal(401)
-        response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
       }
       {
@@ -130,7 +131,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
         val response510 = makeGetRequest(request510)
         Then("We should get a 401")
         response510.code should equal(401)
-        response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
       }
       {
@@ -138,7 +139,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
         val response510 = makeDeleteRequest(request510)
         Then("We should get a 401")
         response510.code should equal(401)
-        response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+        response510.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
 
       }
     }
@@ -151,22 +152,22 @@ class CounterpartyLimitTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postCounterpartyLimitTestMonthly))
       Then("We should get a 201")
       response510.code should equal(201)
-      response510.body.extract[CounterpartyLimitV510].max_monthly_amount should equal(postCounterpartyLimitTestMonthly.max_monthly_amount)
-      response510.body.extract[CounterpartyLimitV510].max_number_of_monthly_transactions should equal(postCounterpartyLimitTestMonthly.max_number_of_monthly_transactions)
-      response510.body.extract[CounterpartyLimitV510].max_number_of_yearly_transactions should equal(postCounterpartyLimitTestMonthly.max_number_of_yearly_transactions)
-      response510.body.extract[CounterpartyLimitV510].max_single_amount should equal(postCounterpartyLimitTestMonthly.max_single_amount)
-      response510.body.extract[CounterpartyLimitV510].max_yearly_amount should equal(postCounterpartyLimitTestMonthly.max_yearly_amount)
+      response510.body.extractAs[CounterpartyLimitV510].max_monthly_amount should equal(postCounterpartyLimitTestMonthly.max_monthly_amount)
+      response510.body.extractAs[CounterpartyLimitV510].max_number_of_monthly_transactions should equal(postCounterpartyLimitTestMonthly.max_number_of_monthly_transactions)
+      response510.body.extractAs[CounterpartyLimitV510].max_number_of_yearly_transactions should equal(postCounterpartyLimitTestMonthly.max_number_of_yearly_transactions)
+      response510.body.extractAs[CounterpartyLimitV510].max_single_amount should equal(postCounterpartyLimitTestMonthly.max_single_amount)
+      response510.body.extractAs[CounterpartyLimitV510].max_yearly_amount should equal(postCounterpartyLimitTestMonthly.max_yearly_amount)
 
       {
         val request510 = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId /"views" / ownerView /"counterparties" / counterparty.counterpartyId /"limits").GET<@ (user1)
         val response510 = makeGetRequest(request510)
         Then("We should get a 200")
         response510.code should equal(200)
-        response510.body.extract[CounterpartyLimitV510].max_monthly_amount should equal(postCounterpartyLimitTestMonthly.max_monthly_amount)
-        response510.body.extract[CounterpartyLimitV510].max_number_of_monthly_transactions should equal(postCounterpartyLimitTestMonthly.max_number_of_monthly_transactions)
-        response510.body.extract[CounterpartyLimitV510].max_number_of_yearly_transactions should equal(postCounterpartyLimitTestMonthly.max_number_of_yearly_transactions)
-        response510.body.extract[CounterpartyLimitV510].max_single_amount should equal(postCounterpartyLimitTestMonthly.max_single_amount)
-        response510.body.extract[CounterpartyLimitV510].max_yearly_amount should equal(postCounterpartyLimitTestMonthly.max_yearly_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_monthly_amount should equal(postCounterpartyLimitTestMonthly.max_monthly_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_number_of_monthly_transactions should equal(postCounterpartyLimitTestMonthly.max_number_of_monthly_transactions)
+        response510.body.extractAs[CounterpartyLimitV510].max_number_of_yearly_transactions should equal(postCounterpartyLimitTestMonthly.max_number_of_yearly_transactions)
+        response510.body.extractAs[CounterpartyLimitV510].max_single_amount should equal(postCounterpartyLimitTestMonthly.max_single_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_yearly_amount should equal(postCounterpartyLimitTestMonthly.max_yearly_amount)
         
       }
       
@@ -176,13 +177,13 @@ class CounterpartyLimitTest extends V510ServerSetup {
         val response510 = makePutRequest(request510, write(putCounterpartyLimitV510))
         Then("We should get a 200")
         response510.code should equal(200)
-        response510.body.extract[CounterpartyLimitV510].max_monthly_amount should equal(putCounterpartyLimitV510.max_monthly_amount)
-        response510.body.extract[CounterpartyLimitV510].max_number_of_monthly_transactions should equal(putCounterpartyLimitV510.max_number_of_monthly_transactions)
-        response510.body.extract[CounterpartyLimitV510].max_number_of_yearly_transactions should equal(putCounterpartyLimitV510.max_number_of_yearly_transactions)
-        response510.body.extract[CounterpartyLimitV510].max_single_amount should equal(putCounterpartyLimitV510.max_single_amount)
-        response510.body.extract[CounterpartyLimitV510].max_yearly_amount should equal(putCounterpartyLimitV510.max_yearly_amount)
-        response510.body.extract[CounterpartyLimitV510].max_total_amount should equal(putCounterpartyLimitV510.max_total_amount)
-        response510.body.extract[CounterpartyLimitV510].max_number_of_transactions should equal(putCounterpartyLimitV510.max_number_of_transactions)
+        response510.body.extractAs[CounterpartyLimitV510].max_monthly_amount should equal(putCounterpartyLimitV510.max_monthly_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_number_of_monthly_transactions should equal(putCounterpartyLimitV510.max_number_of_monthly_transactions)
+        response510.body.extractAs[CounterpartyLimitV510].max_number_of_yearly_transactions should equal(putCounterpartyLimitV510.max_number_of_yearly_transactions)
+        response510.body.extractAs[CounterpartyLimitV510].max_single_amount should equal(putCounterpartyLimitV510.max_single_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_yearly_amount should equal(putCounterpartyLimitV510.max_yearly_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_total_amount should equal(putCounterpartyLimitV510.max_total_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_number_of_transactions should equal(putCounterpartyLimitV510.max_number_of_transactions)
       }
       
       {
@@ -190,13 +191,13 @@ class CounterpartyLimitTest extends V510ServerSetup {
         val response510 = makeGetRequest(request510)
         Then("We should get a 200")
         response510.code should equal(200)
-        response510.body.extract[CounterpartyLimitV510].max_monthly_amount should equal(putCounterpartyLimitV510.max_monthly_amount)
-        response510.body.extract[CounterpartyLimitV510].max_number_of_monthly_transactions should equal(putCounterpartyLimitV510.max_number_of_monthly_transactions)
-        response510.body.extract[CounterpartyLimitV510].max_number_of_yearly_transactions should equal(putCounterpartyLimitV510.max_number_of_yearly_transactions)
-        response510.body.extract[CounterpartyLimitV510].max_single_amount should equal(putCounterpartyLimitV510.max_single_amount)
-        response510.body.extract[CounterpartyLimitV510].max_yearly_amount should equal(putCounterpartyLimitV510.max_yearly_amount)
-        response510.body.extract[CounterpartyLimitV510].max_total_amount should equal(putCounterpartyLimitV510.max_total_amount)
-        response510.body.extract[CounterpartyLimitV510].max_number_of_transactions should equal(putCounterpartyLimitV510.max_number_of_transactions)
+        response510.body.extractAs[CounterpartyLimitV510].max_monthly_amount should equal(putCounterpartyLimitV510.max_monthly_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_number_of_monthly_transactions should equal(putCounterpartyLimitV510.max_number_of_monthly_transactions)
+        response510.body.extractAs[CounterpartyLimitV510].max_number_of_yearly_transactions should equal(putCounterpartyLimitV510.max_number_of_yearly_transactions)
+        response510.body.extractAs[CounterpartyLimitV510].max_single_amount should equal(putCounterpartyLimitV510.max_single_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_yearly_amount should equal(putCounterpartyLimitV510.max_yearly_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_total_amount should equal(putCounterpartyLimitV510.max_total_amount)
+        response510.body.extractAs[CounterpartyLimitV510].max_number_of_transactions should equal(putCounterpartyLimitV510.max_number_of_transactions)
       }
       
       {
@@ -215,14 +216,14 @@ class CounterpartyLimitTest extends V510ServerSetup {
       val response510 = makePostRequest(request510, write(postCounterpartyLimitTestMonthly))
       Then("We should get a 404")
       response510.code should equal(404)
-      response510.body.extract[ErrorMessage].message contains(BankNotFound) shouldBe (true)
+      response510.body.extractAs[ErrorMessage].message contains(BankNotFound) shouldBe (true)
 
       {
         val request510 = (v5_1_0_Request / "banks" / "wrongId" / "accounts" / accountId /"views" / ownerView /"counterparties" / counterparty.counterpartyId /"limits").GET<@ (user1)
         val response510 = makeGetRequest(request510)
         Then("We should get a 404")
         response510.code should equal(404)
-        response510.body.extract[ErrorMessage].message contains(BankNotFound) shouldBe (true)
+        response510.body.extractAs[ErrorMessage].message contains(BankNotFound) shouldBe (true)
         
       }
       
@@ -232,7 +233,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
         val response510 = makePutRequest(request510, write(putCounterpartyLimitV510))
         Then("We should get a 404")
         response510.code should equal(404)
-        response510.body.extract[ErrorMessage].message contains(BankNotFound) shouldBe (true)
+        response510.body.extractAs[ErrorMessage].message contains(BankNotFound) shouldBe (true)
       }
       
       {
@@ -240,7 +241,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
         val response510 = makeGetRequest(request510)
         Then("We should get a 404")
         response510.code should equal(404)
-        response510.body.extract[ErrorMessage].message contains(BankNotFound) shouldBe (true)
+        response510.body.extractAs[ErrorMessage].message contains(BankNotFound) shouldBe (true)
       }
       
       {
@@ -248,7 +249,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
         val response510 = makeDeleteRequest(request510)
         Then("We should get a 404")
         response510.code should equal(404)
-        response510.body.extract[ErrorMessage].message contains(BankNotFound) shouldBe (true)
+        response510.body.extractAs[ErrorMessage].message contains(BankNotFound) shouldBe (true)
       }
     }
 
@@ -283,7 +284,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
       Then("Each call is refused with 403")
       responses.foreach { response =>
         response.code should equal(403)
-        response.body.extract[ErrorMessage].message should startWith(NoViewPermission)
+        response.body.extractAs[ErrorMessage].message should startWith(NoViewPermission)
       }
     }
 
@@ -314,7 +315,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
       val createResponse = makePostRequest(limitsRequest.POST <@ (user2), write(postCounterpartyLimitTestMonthly))
       Then("the call is refused with 403")
       createResponse.code should equal(403)
-      createResponse.body.extract[ErrorMessage].message should startWith(refusal)
+      createResponse.body.extractAs[ErrorMessage].message should startWith(refusal)
 
       When("user1, who holds the owner view as well, sets a limit on the custom view")
       makePostRequest(limitsRequest.POST <@ (user1), write(postCounterpartyLimitTestMonthly)).code should equal(201)
@@ -326,12 +327,12 @@ class CounterpartyLimitTest extends V510ServerSetup {
       )
       responses.foreach { response =>
         response.code should equal(403)
-        response.body.extract[ErrorMessage].message should startWith(refusal)
+        response.body.extractAs[ErrorMessage].message should startWith(refusal)
       }
       And("the limit is unchanged")
       val getResponse = makeGetRequest(limitsRequest.GET <@ (user1))
       getResponse.code should equal(200)
-      getResponse.body.extract[CounterpartyLimitV510].max_single_amount should equal(postCounterpartyLimitTestMonthly.max_single_amount)
+      getResponse.body.extractAs[CounterpartyLimitV510].max_single_amount should equal(postCounterpartyLimitTestMonthly.max_single_amount)
     }
 
     Scenario("We will create consent properly, and test the counterparty limit - monthly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
@@ -361,8 +362,8 @@ class CounterpartyLimitTest extends V510ServerSetup {
       val response = makePostRequest(createTransReqRequest, write(transactionRequestBodyCounterparty))
       
       response.code shouldBe(400)
-      response.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response.body.extract[ErrorMessage].message contains("max_single_amount") shouldBe(true)
+      response.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response.body.extractAs[ErrorMessage].message contains("max_single_amount") shouldBe(true)
 
       //("we try the max_monthly_amount limit (11 euros) . now we transfer 9 euro first. then 9 euros, we will get the error")
       val response1 = makePostRequest(
@@ -375,8 +376,8 @@ class CounterpartyLimitTest extends V510ServerSetup {
         write(transactionRequestBodyCounterparty.copy(value=AmountOfMoneyJsonV121("EUR","9")))
       )
 
-      response2.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response2.body.extract[ErrorMessage].message contains("max_monthly_amount") shouldBe(true)
+      response2.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response2.body.extractAs[ErrorMessage].message contains("max_monthly_amount") shouldBe(true)
 
       //("we try the max_number_of_monthly_transactions limit (2 times), we try the 3rd request, we will get the error. response2 failed, so does not count in database.")
       val response3 = makePostRequest(
@@ -391,8 +392,8 @@ class CounterpartyLimitTest extends V510ServerSetup {
       )
       response4.code shouldBe(400)
 
-      response4.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response4.body.extract[ErrorMessage].message contains("max_number_of_monthly_transactions") shouldBe(true)
+      response4.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response4.body.extractAs[ErrorMessage].message contains("max_number_of_monthly_transactions") shouldBe(true)
 
     }
 
@@ -429,8 +430,8 @@ class CounterpartyLimitTest extends V510ServerSetup {
         createTransReqRequest,
         write(transactionRequestBodyCounterparty.copy(value=AmountOfMoneyJsonV121("EUR","9")))
       )
-      response2.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response2.body.extract[ErrorMessage].message contains("max_yearly_amount") shouldBe(true)
+      response2.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response2.body.extractAs[ErrorMessage].message contains("max_yearly_amount") shouldBe(true)
 
       //("we try the max_number_of_monthly_transactions limit (2 times), we try the 3rd request, we will get the error. response2 failed, so does not count in database.")
       val response3 = makePostRequest(
@@ -445,8 +446,8 @@ class CounterpartyLimitTest extends V510ServerSetup {
       )
       response4.code shouldBe(400)
 
-      response4.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response4.body.extract[ErrorMessage].message contains("max_number_of_yearly_transactions") shouldBe(true)
+      response4.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response4.body.extractAs[ErrorMessage].message contains("max_number_of_yearly_transactions") shouldBe(true)
 
     }
 
@@ -485,8 +486,8 @@ class CounterpartyLimitTest extends V510ServerSetup {
         write(transactionRequestBodyCounterparty.copy(value=AmountOfMoneyJsonV121("EUR","9")))
       )
 
-      response2.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response2.body.extract[ErrorMessage].message contains("max_total_amount") shouldBe(true)
+      response2.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response2.body.extractAs[ErrorMessage].message contains("max_total_amount") shouldBe(true)
 
       //("we try the max_number_of_monthly_transactions limit (2 times), we try the 3rd request, we will get the error. response2 failed, so does not count in database.")
       val response3 = makePostRequest(
@@ -501,16 +502,16 @@ class CounterpartyLimitTest extends V510ServerSetup {
       )
       response4.code shouldBe(400)
 
-      response4.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
-      response4.body.extract[ErrorMessage].message contains("max_number_of_transactions") shouldBe(true)
+      response4.body.extractAs[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
+      response4.body.extractAs[ErrorMessage].message contains("max_number_of_transactions") shouldBe(true)
 
       val requestLimitStatus = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "views" / ownerView /"counterparties" / counterparty.counterpartyId /"limit-status").GET <@ (user1)
       val responseLimitStatus = makeGetRequest(requestLimitStatus)
       responseLimitStatus.code shouldBe (200)
-      responseLimitStatus.body.extract[CounterpartyLimitStatusV510].status.currency_status shouldBe("EUR")
-      responseLimitStatus.body.extract[CounterpartyLimitStatusV510].status.max_number_of_monthly_transactions_status shouldBe(2)
-      responseLimitStatus.body.extract[CounterpartyLimitStatusV510].status.max_number_of_yearly_transactions_status shouldBe(2)
-      responseLimitStatus.body.extract[CounterpartyLimitStatusV510].status.max_number_of_transactions_status shouldBe(2)
+      responseLimitStatus.body.extractAs[CounterpartyLimitStatusV510].status.currency_status shouldBe("EUR")
+      responseLimitStatus.body.extractAs[CounterpartyLimitStatusV510].status.max_number_of_monthly_transactions_status shouldBe(2)
+      responseLimitStatus.body.extractAs[CounterpartyLimitStatusV510].status.max_number_of_yearly_transactions_status shouldBe(2)
+      responseLimitStatus.body.extractAs[CounterpartyLimitStatusV510].status.max_number_of_transactions_status shouldBe(2)
 
     }
 

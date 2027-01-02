@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.scope
 
+import code.util.Inject
+
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object Scope extends SimpleInjector {
+object Scope {
 
   val scope = new Inject(() => buildOne) {}
 

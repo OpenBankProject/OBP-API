@@ -23,6 +23,7 @@ Osloer Strasse 16/17
 Berlin 13359, Germany
 */
 
+import scala.reflect.ClassTag
 import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions
 import code.api.util.APIUtil.{AdapterImplementation, MessageDoc, OBPReturnType, _}
 import code.api.util.ErrorMessages._
@@ -1534,7 +1535,7 @@ trait GrpcConnector_vFeb2026 extends Connector with CommonConnectorMessageDocs w
     result
   }
 
-  private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
+  private[this] def sendRequest[T <: InBoundTrait[_]: ClassTag](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)
     // The answer comes in on a thread of the client's own. keepThreadLocals brings the request's values back for the

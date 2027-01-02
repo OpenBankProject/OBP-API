@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.StartConsentAuthorisationJson
 import code.api.util.APIUtil.OAuth._
 import code.consent.{ConsentStatus, Consents}
@@ -56,7 +57,7 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
     val started = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1),
       EmptyScaAuthenticationData)
     started.code should equal(201)
-    val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+    val authorisationId = started.body.extractAs[StartConsentAuthorisationJson].authorisationId
     makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1),
       """{"scaAuthenticationData":"123"}""").code should equal(200)
   }
@@ -76,7 +77,7 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
       val started = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1),
         EmptyScaAuthenticationData)
       if (started.code == 201) {
-        val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+        val authorisationId = started.body.extractAs[StartConsentAuthorisationJson].authorisationId
         makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1),
           """{"scaAuthenticationData":"123"}""")
       }
@@ -90,7 +91,7 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       val started = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), EmptyScaAuthenticationData)
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartConsentAuthorisationJson].authorisationId
 
       val termination = code.api.util.APIUtil.vendor.HikariDatasource.ds.getConnection()
       import scala.concurrent.ExecutionContext.Implicits.global

@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.atms
 
+import code.util.Inject
+
 /* For atms */
 
 // Need to import these one by one because in same package!
@@ -34,12 +36,11 @@ package code.atms
 import code.api.util.OBPQueryParam
 import com.openbankproject.commons.model._
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
 import scala.collection.immutable.List
 
-object Atms extends SimpleInjector {
+object Atms {
 
   case class Atm (
     atmId : AtmId,

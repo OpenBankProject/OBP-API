@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant
 
@@ -167,7 +168,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
       val request = (v5_1_0_Request / "banks" / bankId.value / "agents").POST  <@ (user1)
       val response = makePostRequest(request, write(postAgentJsonV510.copy(currency=fromAccount.currency)))
-      val agentCashWithdrawalAgent = response.body.extract[AgentJsonV510]
+      val agentCashWithdrawalAgent = response.body.extractAs[AgentJsonV510]
 
     {
       val putAgentJsonV510  = PutAgentJsonV510(
@@ -178,8 +179,8 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / bankId.value / "agents"/ agentCashWithdrawalAgent.agent_id).PUT <@ user1
       val response = makePutRequest(request, write(putAgentJsonV510))
       response.code should equal(200)
-      response.body.extract[AgentJsonV510].is_pending_agent should equal(putAgentJsonV510.is_pending_agent)
-      response.body.extract[AgentJsonV510].is_confirmed_agent should equal(putAgentJsonV510.is_confirmed_agent)
+      response.body.extractAs[AgentJsonV510].is_pending_agent should equal(putAgentJsonV510.is_pending_agent)
+      response.body.extractAs[AgentJsonV510].is_confirmed_agent should equal(putAgentJsonV510.is_confirmed_agent)
     }
     
       var transactionRequestBodySEPA = TransactionRequestBodySEPAJSON(bodyValue, IbanJson(counterpartySEPA.otherAccountSecondaryRoutingAddress), description, sharedChargePolicy)
@@ -203,7 +204,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       )
       Entitlement.entitlement.vend.addEntitlement(bankId.value, resourceUser1.userId, CanCreateCardsForBank.toString)
       val responseProper = makePostRequest(requestWithAuthUser, write(properCardJson))
-      val cardJsonV500 = responseProper.body.extract[PhysicalCardJsonV500]
+      val cardJsonV500 = responseProper.body.extractAs[PhysicalCardJsonV500]
       
       var transactionRequestBodyCard = TransactionRequestBodyCardJsonV400(
         card  = CardJsonV400(
@@ -429,7 +430,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         response.code should equal(401)
 
         Then("We should have the error message")
-        response.body.extract[ErrorMessage].message should startWith(ErrorMessages.AuthenticatedUserIsRequired)
+        response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.AuthenticatedUserIsRequired)
 
       }
     }
@@ -495,7 +496,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         Then("we should get a 400 created code")
         response.code should equal(400)
 
-        response.body.extract[ErrorMessage].message should startWith(ErrorMessages.InvalidTransactionRequestType)
+        response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.InvalidTransactionRequestType)
 
       }
     }
@@ -741,7 +742,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         Then("the transaction request waits for the answers of the two who were sent a challenge")
         val response = helper.makeCreateTransReqRequestCounterparty
         response.code should equal(201)
-        val created = response.body.extract[TransactionRequestWithChargeJSON400]
+        val created = response.body.extractAs[TransactionRequestWithChargeJSON400]
         created.status should equal(TransactionRequestStatus.INITIATED.toString)
         created.challenges.map(_.user_id).toSet should equal(Set(resourceUser1.userId, resourceUser2.userId))
       }
@@ -753,7 +754,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         Then("creating the transaction request answers 400 and the request is FAILED")
         val response = helper.makeCreateTransReqRequestCounterparty
         response.code should equal(400)
-        response.body.extract[ErrorMessage].message should include(extractErrorMessageCode(ChallengeRecipientNotFound))
+        response.body.extractAs[ErrorMessage].message should include(extractErrorMessageCode(ChallengeRecipientNotFound))
         (helper.makeGetTransReqRequest.body \ "transaction_requests" \ "status").extract[List[String]] should equal(
           List(TransactionRequestStatus.FAILED.toString))
       }
@@ -771,7 +772,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         Then("the answer says there are too few users who may answer, not that an address is missing")
         val response = helper.makeCreateTransReqRequestCounterparty
         response.code should equal(400)
-        response.body.extract[ErrorMessage].message should include("OBP-35060")
+        response.body.extractAs[ErrorMessage].message should include("OBP-35060")
         (helper.makeGetTransReqRequest.body \ "transaction_requests" \ "status").extract[List[String]] should equal(
           List(TransactionRequestStatus.FAILED.toString))
       }
@@ -1140,7 +1141,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         Then("the answer is refused with MakerCheckerSameUser and the request is not paid")
         response.code should equal(400)
-        (response.body \ "message").extract[String] should include(MakerCheckerSameUser)
+        (response.body \ "message").extractAs[String] should include(MakerCheckerSameUser)
         helper.checkBankAccountBalance(false)
       }
     }
@@ -1478,7 +1479,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         Then("we call the 'V400 Create Transaction Request' endpoint")
         val createTransactionRequestResponse = helper.makeCreateTransReqRequestCounterparty
-        val createTransactionRequestJsonResponse = createTransactionRequestResponse.body.extract[TransactionRequestWithChargeJSON400]
+        val createTransactionRequestJsonResponse = createTransactionRequestResponse.body.extractAs[TransactionRequestWithChargeJSON400]
         createTransactionRequestJsonResponse.status should equal(TransactionRequestStatus.INITIATED.toString)
 
         val challengeOfUser1: Option[ChallengeJsonV400] = createTransactionRequestJsonResponse.challenges.find(_.user_id == resourceUser1.userId)
@@ -1506,7 +1507,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         helper.setAnswerTransactionRequest(challengeId = challengeOfUser1.map(_.id).getOrElse(""))
         And("we call the endpoint")
         val ansReqResponseUser1 = helper.makeAnswerRequest
-        ansReqResponseUser1.body.extract[ErrorMessage].message contains extractErrorMessageCode(NextChallengePending) should be (true)
+        ansReqResponseUser1.body.extractAs[ErrorMessage].message contains extractErrorMessageCode(NextChallengePending) should be (true)
 
         Then("We call 'Answer Transaction Request Challenge - V400' to finish the request")
         And("we prepare the parameters for it")
@@ -1516,7 +1517,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         )
         And("we call the endpoint")
         val ansReqResponseUser2 = helper.makeAnswerRequest
-        ansReqResponseUser2.body.extract[TransactionRequestWithChargeJSON400].status should equal(TransactionRequestStatus.COMPLETED.toString)
+        ansReqResponseUser2.body.extractAs[TransactionRequestWithChargeJSON400].status should equal(TransactionRequestStatus.COMPLETED.toString)
       }
     }
 
@@ -1745,7 +1746,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         Then("we call the 'V400 Create Transaction Request' endpoint")
         val createTransactionRequestResponse = helper.makeCreateTransReqRequestAgentCashWithdrawal
-        val createTransactionRequestJsonResponse = createTransactionRequestResponse.body.extract[TransactionRequestWithChargeJSON400]
+        val createTransactionRequestJsonResponse = createTransactionRequestResponse.body.extractAs[TransactionRequestWithChargeJSON400]
         createTransactionRequestJsonResponse.status should equal(TransactionRequestStatus.INITIATED.toString)
 
         val challengeOfUser1: Option[ChallengeJsonV400] = createTransactionRequestJsonResponse.challenges.find(_.user_id == resourceUser1.userId)
@@ -1773,7 +1774,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         helper.setAnswerTransactionRequest(challengeId = challengeOfUser1.map(_.id).getOrElse(""))
         And("we call the endpoint")
         val ansReqResponseUser1 = helper.makeAnswerRequest
-        ansReqResponseUser1.body.extract[ErrorMessage].message contains extractErrorMessageCode(NextChallengePending) should be (true)
+        ansReqResponseUser1.body.extractAs[ErrorMessage].message contains extractErrorMessageCode(NextChallengePending) should be (true)
 
         Then("We call 'Answer Transaction Request Challenge - V400' to finish the request")
         And("we prepare the parameters for it")
@@ -1783,7 +1784,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         )
         And("we call the endpoint")
         val ansReqResponseUser2 = helper.makeAnswerRequest
-        ansReqResponseUser2.body.extract[TransactionRequestWithChargeJSON400].status should equal(TransactionRequestStatus.COMPLETED.toString)
+        ansReqResponseUser2.body.extractAs[TransactionRequestWithChargeJSON400].status should equal(TransactionRequestStatus.COMPLETED.toString)
       }
     }
 
@@ -1810,7 +1811,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         Then("it is refused as not found and no money moves")
         response.code should equal(400)
-        (response.body \ "message").extract[String] should include(CounterpartyNotFoundByCounterpartyId)
+        (response.body \ "message").extractAs[String] should include(CounterpartyNotFoundByCounterpartyId)
         helper.checkBankAccountBalance(false)
       }
     }
@@ -1829,7 +1830,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         Then("it is refused and no money moves")
         response.code should equal(403)
-        (response.body \ "message").extract[String] should include(InsufficientAuthorisationToCreateTransactionRequest)
+        (response.body \ "message").extractAs[String] should include(InsufficientAuthorisationToCreateTransactionRequest)
         helper.checkBankAccountBalance(false)
       }
     }
@@ -1849,7 +1850,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         Then("it is refused for the missing access, not for the cvv, and no money moves")
         response.code should equal(403)
-        (response.body \ "message").extract[String] should include(InsufficientAuthorisationToCreateTransactionRequest)
+        (response.body \ "message").extractAs[String] should include(InsufficientAuthorisationToCreateTransactionRequest)
         helper.checkBankAccountBalance(false)
       }
     }
@@ -1868,7 +1869,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         Then("it is refused with the same error as a card of another User, and no money moves")
         response.code should equal(403)
-        (response.body \ "message").extract[String] should include(InsufficientAuthorisationToCreateTransactionRequest)
+        (response.body \ "message").extractAs[String] should include(InsufficientAuthorisationToCreateTransactionRequest)
         helper.checkBankAccountBalance(false)
       }
     }
@@ -1918,7 +1919,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         Then("it is refused and no money moves")
         response.code should equal(400)
-        (response.body \ "message").extract[String] should include(CardNotUsable)
+        (response.body \ "message").extractAs[String] should include(CardNotUsable)
         helper.checkBankAccountBalance(false)
       }
     }
@@ -2139,7 +2140,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         Then("we call the 'V400 Create Transaction Request' endpoint")
         val createTransactionRequestResponse = helper.makeCreateTransReqRequestCard
-        val createTransactionRequestJsonResponse = createTransactionRequestResponse.body.extract[TransactionRequestWithChargeJSON400]
+        val createTransactionRequestJsonResponse = createTransactionRequestResponse.body.extractAs[TransactionRequestWithChargeJSON400]
         createTransactionRequestJsonResponse.status should equal(TransactionRequestStatus.INITIATED.toString)
 
         val challengeOfUser1: Option[ChallengeJsonV400] = createTransactionRequestJsonResponse.challenges.find(_.user_id == resourceUser1.userId)
@@ -2167,7 +2168,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         helper.setAnswerTransactionRequest(challengeId = challengeOfUser1.map(_.id).getOrElse(""))
         And("we call the endpoint")
         val ansReqResponseUser1 = helper.makeAnswerRequest
-        ansReqResponseUser1.body.extract[ErrorMessage].message contains extractErrorMessageCode(NextChallengePending) should be (true)
+        ansReqResponseUser1.body.extractAs[ErrorMessage].message contains extractErrorMessageCode(NextChallengePending) should be (true)
 
         Then("We call 'Answer Transaction Request Challenge - V400' to finish the request")
         And("we prepare the parameters for it")
@@ -2177,7 +2178,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         )
         And("we call the endpoint")
         val ansReqResponseUser2 = helper.makeAnswerRequest
-        ansReqResponseUser2.body.extract[TransactionRequestWithChargeJSON400].status should equal(TransactionRequestStatus.COMPLETED.toString)
+        ansReqResponseUser2.body.extractAs[TransactionRequestWithChargeJSON400].status should equal(TransactionRequestStatus.COMPLETED.toString)
       }
     }
 
@@ -2198,7 +2199,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       val response400 = makeGetRequest(request400)
       Then("We should get a 401")
       response400.code should equal(401)
-      response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     Scenario("We will call the endpoint WITH user credentials", ApiEndpoint1, VersionOfApi) {
@@ -2210,7 +2211,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       val response400 = makeGetRequest(request400)
       Then("We should get a 200")
       response400.code should equal(200)
-      response400.body.extract[TransactionRequestWithChargeJSON210].id should equal(transactionRequestId)
+      response400.body.extractAs[TransactionRequestWithChargeJSON210].id should equal(transactionRequestId)
     }
 
     Scenario("We will call the endpoint with the owner view of another account", ApiEndpoint3, VersionOfApi) {
@@ -2222,7 +2223,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       val response400 = makeGetRequest(request400)
       Then("We should get a 404")
       response400.code should equal(404)
-      response400.body.extract[ErrorMessage].message should startWith(InvalidTransactionRequestId)
+      response400.body.extractAs[ErrorMessage].message should startWith(InvalidTransactionRequestId)
     }
 
     Scenario("We will call the endpoint with a view that may not show transaction requests", ApiEndpoint3, VersionOfApi) {
@@ -2239,7 +2240,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       val response400 = makeGetRequest(request400)
       Then("We should get a 403")
       response400.code should equal(403)
-      response400.body.extract[ErrorMessage].message should startWith(ViewDoesNotPermitAccess)
+      response400.body.extractAs[ErrorMessage].message should startWith(ViewDoesNotPermitAccess)
     }
 
   }
@@ -2269,7 +2270,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
             answerChallenge(helper, created.id, challengeId, consumerAndToken)
           }(scala.concurrent.ExecutionContext.global)
           val first = scala.concurrent.Await.result(answer(challengeOfUser1, user1), scala.concurrent.duration.Duration(60, "seconds"))
-          first.body.extract[ErrorMessage].message should include(extractErrorMessageCode(NextChallengePending))
+          first.body.extractAs[ErrorMessage].message should include(extractErrorMessageCode(NextChallengePending))
           val both = List(answer(challengeOfUser2, user2), answer(challengeOfUser3, user3))
           both.map(scala.concurrent.Await.result(_, scala.concurrent.duration.Duration(60, "seconds")))
         }
@@ -2292,7 +2293,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
 
         val (completing, later) = withBookingOutsideObp(TransactionRequestId(created.id), bookings, succeeds = false) {
-          answerChallenge(helper, created.id, challengeOfUser1, user1).body.extract[ErrorMessage].message should
+          answerChallenge(helper, created.id, challengeOfUser1, user1).body.extractAs[ErrorMessage].message should
             include(extractErrorMessageCode(NextChallengePending))
           (answerChallenge(helper, created.id, challengeOfUser2, user2), answerChallenge(helper, created.id, challengeOfUser3, user3))
         }
@@ -2319,7 +2320,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
 
         val (completing, later) = withBookingOutsideObp(TransactionRequestId(created.id), bookings, succeeds = true) {
-          answerChallenge(helper, created.id, challengeOfUser1, user1).body.extract[ErrorMessage].message should
+          answerChallenge(helper, created.id, challengeOfUser1, user1).body.extractAs[ErrorMessage].message should
             include(extractErrorMessageCode(NextChallengePending))
           (answerChallenge(helper, created.id, challengeOfUser2, user2), answerChallenge(helper, created.id, challengeOfUser3, user3))
         }
@@ -2353,7 +2354,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       grantUserAccessToViewViaEndpoint(helper.bankId.value, helper.accountId1.value, user.userId, user1,
         PostViewJsonV400(view_id = Constant.SYSTEM_OWNER_VIEW_ID, is_system = true))
     }
-    val created = helper.makeCreateTransReqRequestCounterparty.body.extract[TransactionRequestWithChargeJSON400]
+    val created = helper.makeCreateTransReqRequestCounterparty.body.extractAs[TransactionRequestWithChargeJSON400]
     created.status should equal(TransactionRequestStatus.INITIATED.toString)
     def challengeOf(user: User) = created.challenges.find(_.user_id == user.userId).map(_.id)
       .getOrElse(fail(s"no challenge for ${user.name}"))

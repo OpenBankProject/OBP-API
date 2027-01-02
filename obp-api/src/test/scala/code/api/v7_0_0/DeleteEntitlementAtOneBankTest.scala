@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
@@ -48,7 +49,7 @@ class DeleteEntitlementAtOneBankTest extends ServerSetupWithTestData {
 
   def v7 = baseRequest / "obp" / "v7.0.0"
 
-  def errorOf(response: code.setup.APIResponse): String = response.body.extract[ErrorMessage].message
+  def errorOf(response: code.setup.APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   /** A Role held by user2 at the bank, for user1 to delete. */
   def grantToUser2(bankId: String): String =

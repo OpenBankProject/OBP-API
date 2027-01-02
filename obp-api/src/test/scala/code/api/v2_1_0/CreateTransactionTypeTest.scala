@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v2_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanCreateTransactionType
@@ -81,7 +82,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
       Then("We should get a 400")
       responsePut.code should equal(400)
       And("We should get a message: " + ErrorMessages.InsufficientAuthorisationToCreateTransactionType)
-      responsePut.body.extract[ErrorMessage].message should equal (ErrorMessages.InsufficientAuthorisationToCreateTransactionType)
+      responsePut.body.extractAs[ErrorMessage].message should equal (ErrorMessages.InsufficientAuthorisationToCreateTransactionType)
     }
 
     Scenario("We try to get all roles with Authentication - Create Transaction Type...", VersionOfApi, ApiEndpoint1, VersionOfApi210, ApiEndpoint2) {
@@ -101,7 +102,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
 
       And("We should get a 200")
       responseGet.code should equal(200)
-      responseGet.body.extract[TransactionTypesJsonV200].transaction_types.size should equal(1)
+      responseGet.body.extractAs[TransactionTypesJsonV200].transaction_types.size should equal(1)
     }
   }
 
@@ -160,7 +161,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
       And("We should get a 400")
       responsePut2.code should equal(400)
       And("We should get a message: " + ErrorMessages.CreateTransactionTypeInsertError)
-      responsePut2.body.extract[ErrorMessage].message should startWith (ErrorMessages.CreateTransactionTypeInsertError)
+      responsePut2.body.extractAs[ErrorMessage].message should startWith (ErrorMessages.CreateTransactionTypeInsertError)
 
 
       Then("insert new data and We make the request")
@@ -178,7 +179,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
       And("We should get a 400")
       responsePut3.code should equal(400)
       And("We should get a message: " + ErrorMessages.CreateTransactionTypeUpdateError)
-      responsePut3.body.extract[ErrorMessage].message should startWith (ErrorMessages.CreateTransactionTypeUpdateError)
+      responsePut3.body.extractAs[ErrorMessage].message should startWith (ErrorMessages.CreateTransactionTypeUpdateError)
     }
 
     // the Role is at the BANK_ID in the URL, so a body naming another bank must be refused
@@ -193,7 +194,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
 
       Then("We should get a 400")
       responsePut.code should equal(400)
-      responsePut.body.extract[ErrorMessage].message should startWith (ErrorMessages.InvalidJsonValue)
+      responsePut.body.extractAs[ErrorMessage].message should startWith (ErrorMessages.InvalidJsonValue)
       And("No Transaction Type was created")
       transactionTypeCount("other-bank-new") should equal(0)
     }
@@ -212,7 +213,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
 
       Then("We should get a 400")
       responsePut.code should equal(400)
-      responsePut.body.extract[ErrorMessage].message should startWith (ErrorMessages.InvalidJsonValue)
+      responsePut.body.extractAs[ErrorMessage].message should startWith (ErrorMessages.InvalidJsonValue)
       And("The other bank's Transaction Type is unchanged")
       val stored = TransactionTypeProvider.vend.getTransactionType(otherBankType.id).openOrThrowException("type exists")
       stored.bankId.value should equal(testBankId2.value)

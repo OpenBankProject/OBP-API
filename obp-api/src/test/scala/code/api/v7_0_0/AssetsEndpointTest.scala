@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.canCreateAsset
 import code.api.util.ErrorMessages.{AssetAlreadyExists, AssetChainIdentityAlreadyExists, AssetDtiAlreadyExists, AssetNotFound,
@@ -145,7 +146,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
         val response = makeGetRequest(assets.GET <<? List(parameter))
         withClue(parameter) {
           response.code should equal(400)
-          response.body.extract[ErrorMessage].message should startWith(InvalidAssetQueryParameter)
+          response.body.extractAs[ErrorMessage].message should startWith(InvalidAssetQueryParameter)
         }
       }
     }
@@ -167,7 +168,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
         val response = makeGetRequest((assets / code).GET)
         withClue(code) {
           response.code should equal(404)
-          response.body.extract[ErrorMessage].message should startWith(AssetNotFound)
+          response.body.extractAs[ErrorMessage].message should startWith(AssetNotFound)
         }
       }
     }
@@ -190,7 +191,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       registerCardanoToken()
       val response = makeGetRequest((assets / "chain" / "CARDANO_PREPROD" / tokenChainAssetId).GET)
       response.code should equal(404)
-      response.body.extract[ErrorMessage].message should startWith(AssetNotFoundByChainIdentity)
+      response.body.extractAs[ErrorMessage].message should startWith(AssetNotFoundByChainIdentity)
     }
 
     Scenario("no public read tells who created a bank's asset, or when", ApiEndpoint, VersionOfApi) {
@@ -223,7 +224,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
     def grantAt(bank: String): Unit =
       Entitlement.entitlement.vend.addEntitlement(bank, resourceUser1.userId, canCreateAsset.toString)
 
-    def errorOf(body: JValue): String = body.extract[ErrorMessage].message
+    def errorOf(body: JValue): String = body.extractAs[ErrorMessage].message
 
     Scenario("without logging in, or without the Role, nothing is created", CreateAssetEndpoint, VersionOfApi) {
       seedRegistry()

@@ -27,16 +27,17 @@ TESOBE (http://www.tesobe.com/)
 
 package code.dynamicMessageDoc
 
+import code.util.Inject
+
 import org.json4s._
 import java.net.URLDecoder
 import com.openbankproject.commons.model.JsonFieldReName
 import net.liftweb.common.Box
 import org.json4s.JsonAST.JValue
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 
-object DynamicMessageDocProvider extends SimpleInjector {
+object DynamicMessageDocProvider {
 
   val provider = new Inject(() => buildOne) {}
 

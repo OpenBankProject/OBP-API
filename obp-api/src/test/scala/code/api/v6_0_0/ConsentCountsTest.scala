@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetConsentCounts
@@ -63,7 +64,7 @@ class ConsentCountsTest extends V600ServerSetup {
       val response = makeGetRequest(endpoint.GET)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -72,7 +73,7 @@ class ConsentCountsTest extends V600ServerSetup {
       val response = makeGetRequest(endpoint.GET <@ (user1))
       Then("error should be " + UserHasMissingRoles + CanGetConsentCounts)
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should be(UserHasMissingRoles + CanGetConsentCounts)
+      response.body.extractAs[ErrorMessage].message should be(UserHasMissingRoles + CanGetConsentCounts)
     }
   }
 
@@ -92,7 +93,7 @@ class ConsentCountsTest extends V600ServerSetup {
       val response = makeGetRequest(endpoint.GET <@ (user1))
       Then("Each Consumer has a row with its own counts")
       response.code should equal(200)
-      val rows = response.body.extract[ConsentCountsJsonV600].consent_counts
+      val rows = response.body.extractAs[ConsentCountsJsonV600].consent_counts
       rows.find(_.consumer_id == busyConsumer) should equal(
         Some(ConsentCountJsonV600(busyConsumer, consents_created = 3, consents_revoked = 1, consents_expired = 1)))
       rows.find(_.consumer_id == quietConsumer) should equal(
@@ -101,7 +102,7 @@ class ConsentCountsTest extends V600ServerSetup {
       When("We filter on one Consumer")
       val oneConsumer = makeGetRequest(endpoint.GET <@ (user1) <<? List(("consumer_id", quietConsumer)))
       Then("We get only that Consumer's row")
-      oneConsumer.body.extract[ConsentCountsJsonV600].consent_counts.map(_.consumer_id) should equal(List(quietConsumer))
+      oneConsumer.body.extractAs[ConsentCountsJsonV600].consent_counts.map(_.consumer_id) should equal(List(quietConsumer))
 
       When("We ask for a period before the Consents were created")
       val earlier = makeGetRequest(endpoint.GET <@ (user1) <<? List(
@@ -110,7 +111,7 @@ class ConsentCountsTest extends V600ServerSetup {
         ("consumer_id", busyConsumer)))
       Then("Nothing happened in that period, so there is no row")
       earlier.code should equal(200)
-      earlier.body.extract[ConsentCountsJsonV600].consent_counts should equal(Nil)
+      earlier.body.extractAs[ConsentCountsJsonV600].consent_counts should equal(Nil)
     }
   }
 
@@ -129,7 +130,7 @@ class ConsentCountsTest extends V600ServerSetup {
         ("from_date", dateOf((maxDays + 1) * oneDayInMillis))))
       Then("We get a 400 naming the limit")
       tooLongResponse.code should equal(400)
-      tooLongResponse.body.extract[ErrorMessage].message should startWith(AggregateMetricsDateRangeTooLong)
+      tooLongResponse.body.extractAs[ErrorMessage].message should startWith(AggregateMetricsDateRangeTooLong)
 
       When(s"We ask for ${maxDays - 1} days")
       val withinLimit = endpoint.GET <@ (user1) <<? List(

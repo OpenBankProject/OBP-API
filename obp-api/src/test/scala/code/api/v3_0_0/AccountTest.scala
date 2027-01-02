@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import com.openbankproject.commons.model.ErrorMessage
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
@@ -67,7 +68,7 @@ class AccountTest extends V300ServerSetup {
 
       Then("We should get a 200 and check the response body")
       httpResponse.code should equal(200)
-      httpResponse.body.extract[CoreAccountsJsonV300]
+      httpResponse.body.extractAs[CoreAccountsJsonV300]
 
     }
   

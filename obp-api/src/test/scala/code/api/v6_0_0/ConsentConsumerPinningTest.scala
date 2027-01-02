@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.RequestHeader
 import code.api.util.APIUtil.OAuth._
 import code.api.util.Consent
@@ -115,7 +116,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
       (v6_0_0_Request / "my" / "consents" / "IMPLICIT").POST <@ (user1),
       write(consentBody(consumerId)), consumerKeyHeader(consumerAKey))
     created.code should equal(201)
-    val consent = created.body.extract[ConsentJsonV310]
+    val consent = created.body.extractAs[ConsentJsonV310]
     val answered = makePostRequest(
       (v5_1_0_Request / "banks" / testBankId1.value / "consents" / consent.consent_id / "challenge").POST <@ (user1),
       write(PostConsentChallengeJsonV310(answer = Consent.challengeAnswerAtTestEnvironment)))
@@ -137,7 +138,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
         write(consentBody(Some(consumerAId)) merge (("email" -> "someone.else@example.com"): JObject)), consumerKeyHeader(consumerAKey))
       Then("We should get a 400")
       refused.code should equal(400)
-      refused.body.extract[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
+      refused.body.extractAs[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
 
       When("user1 names their own address")
       val created = makePostRequest(request,
@@ -164,7 +165,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
       Then("We should get a 401")
       response.code should equal(401)
       And("the refusal must not distinguish a Consent that is not ours from one that does not exist")
-      response.body.extract[ErrorMessage].message should include(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should include(ConsentNotFound)
     }
 
     Scenario("a missing Consumer-Key is refused by the pin, before the Consumer is validated", VersionOfApi, ConsentPinning) {
@@ -172,8 +173,8 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
       When("the Consent is presented with no Consumer-Key at all")
       val response = callAsConsent(jwt, Nil)
       Then("the pin refuses it first, so the message is ConsentNotFound and not ConsumerKeyHeaderMissing")
-      response.body.extract[ErrorMessage].message should include(ConsentNotFound)
-      response.body.extract[ErrorMessage].message should not include (ConsumerKeyHeaderMissing)
+      response.body.extractAs[ErrorMessage].message should include(ConsentNotFound)
+      response.body.extractAs[ErrorMessage].message should not include (ConsumerKeyHeaderMissing)
     }
   }
 
@@ -192,7 +193,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
       And("Consumer A, which created it, may not")
       val refused = callAsConsent(jwt, consumerKeyHeader(consumerAKey))
       refused.code should equal(401)
-      refused.body.extract[ErrorMessage].message should include(ConsentNotFound)
+      refused.body.extractAs[ErrorMessage].message should include(ConsentNotFound)
     }
 
     Scenario("omitting consumer_id names the Consumer making the call", VersionOfApi, ConsentPinning) {
@@ -205,7 +206,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
       And("Consumer B may not -- an omitted consumer_id is not a wildcard")
       val refused = callAsConsent(jwt, consumerKeyHeader(consumerBKey))
       refused.code should equal(401)
-      refused.body.extract[ErrorMessage].message should include(ConsentNotFound)
+      refused.body.extractAs[ErrorMessage].message should include(ConsentNotFound)
     }
   }
 
@@ -230,7 +231,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
 
       Then("the pin still passes -- the ids match -- but the disabled Consumer is refused")
       val response = callAsConsent(jwt, consumerKeyHeader(disabledLater.key))
-      response.body.extract[ErrorMessage].message should include(ConsumerIsDisabled)
+      response.body.extractAs[ErrorMessage].message should include(ConsumerIsDisabled)
     }
 
     // The two gates read different inputs. A caller identified by its QSealC passes the pin, because
@@ -250,7 +251,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
       } finally setPropsValues("consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE")
 
       Then("the pin passes on the resolved Consumer, and the certificate comparison refuses it")
-      response.body.extract[ErrorMessage].message should include(ConsentDoesNotMatchConsumer)
+      response.body.extractAs[ErrorMessage].message should include(ConsentDoesNotMatchConsumer)
     }
 
     // Same asymmetry the other way round: the certificate wins when resolving the caller
@@ -268,7 +269,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
         List((RequestHeader.`PSD2-CERT`, certificate)) ::: consumerKeyHeader(consumerAKey))
 
       Then("the pin passes on the certificate-resolved Consumer, and the key comparison refuses it")
-      response.body.extract[ErrorMessage].message should include(ConsentDoesNotMatchConsumer)
+      response.body.extractAs[ErrorMessage].message should include(ConsentDoesNotMatchConsumer)
     }
   }
 }

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.data.{Kleisli, OptionT}
 import cats.effect._
@@ -3623,7 +3624,7 @@ object Http4s310 {
           for {
             createMeetingJson <- NewStyle.function.tryons(
               s"$InvalidJsonFormat The Json body should be the ${classOf[code.api.v2_0_0.CreateMeetingJson].getSimpleName} ",
-              400, Some(cc)) { com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[CreateMeetingJsonV310] }
+              400, Some(cc)) { com.openbankproject.commons.util.JsonAliases.parse(rawBody).extractAs[CreateMeetingJsonV310] }
             creator = ContactDetails(
               createMeetingJson.creator.name,
               createMeetingJson.creator.mobile_phone,
@@ -4724,7 +4725,7 @@ object Http4s310 {
                   for {
                     postConsentEmailJson <- NewStyle.function.tryons(
                       s"$InvalidJsonFormat The Json body should be the $PostConsentEmailJsonV310", 400, Some(cc)) {
-                      com.openbankproject.commons.util.JsonAliases.parse(raw).extract[PostConsentEmailJsonV310]
+                      com.openbankproject.commons.util.JsonAliases.parse(raw).extractAs[PostConsentEmailJsonV310]
                     }
                     _ <- NewStyle.function.sendCustomerNotification(
                       StrongCustomerAuthentication.EMAIL,
@@ -4735,7 +4736,7 @@ object Http4s310 {
                   for {
                     postConsentPhoneJson <- NewStyle.function.tryons(
                       s"$InvalidJsonFormat The Json body should be the $PostConsentPhoneJsonV310", 400, Some(cc)) {
-                      com.openbankproject.commons.util.JsonAliases.parse(raw).extract[PostConsentPhoneJsonV310]
+                      com.openbankproject.commons.util.JsonAliases.parse(raw).extractAs[PostConsentPhoneJsonV310]
                     }
                     _ <- NewStyle.function.sendCustomerNotification(
                       StrongCustomerAuthentication.SMS,

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v5_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.ErrorMessages.AuthenticatedUserIsRequired
 import org.json4s.jvalue2extractable
 import code.api.v5_1_0.Http4s510.Implementations5_1_0
@@ -55,7 +56,7 @@ class ApiTagsTest extends V510ServerSetup {
       // Anonymous call fails
       val anonymousResponseGet = makeGetRequest(requestGet)
       anonymousResponseGet.code should equal(200)
-      anonymousResponseGet.body.extract[APITags].tags.length > 0 shouldBe (true)
+      anonymousResponseGet.body.extractAs[APITags].tags.length > 0 shouldBe (true)
       
     }
   }

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import java.util.Date
 
@@ -84,7 +85,7 @@ class CustomerEmailsTest extends V600ServerSetup {
   private def emails(customerId: String) = v7 / "banks" / bankId / "customers" / customerId / "emails"
   private def body(subject: String = "Your application was received", reference: Option[String] = Some("app:1")): String =
     write(PostCustomerEmailJsonV700(subject, "Thank you for applying.", reference))
-  private def message(response: APIResponse): String = response.body.extract[ErrorMessage].message
+  private def message(response: APIResponse): String = response.body.extractAs[ErrorMessage].message
 
   /** Removes the self-service record of one bank; the store has no per-bank delete. */
   private def forgetSelfServiceBank(bank: String): Unit = {
@@ -117,7 +118,7 @@ class CustomerEmailsTest extends V600ServerSetup {
       val (customerId, address) = customer()
       val response = withRole { makePostRequest(emails(customerId).POST <@ (user1), body()) }
       withClue(response.body) { response.code should equal(201) }
-      val queued = response.body.extract[CustomerEmailJsonV700]
+      val queued = response.body.extractAs[CustomerEmailJsonV700]
       queued.customer_id should equal(customerId)
       queued.status should equal(MessageOutbox.STATUS_PENDING)
       queued.reference should equal(Some("app:1"))

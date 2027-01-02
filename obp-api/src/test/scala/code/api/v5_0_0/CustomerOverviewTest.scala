@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.accountattribute.AccountAttributeX
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -93,7 +94,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -105,7 +106,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       And("error should be " + canGetCustomerOverview)
-      val errorMessage = response.body.extract[ErrorMessage].message
+      val errorMessage = response.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canGetCustomerOverview.toString()) should be (true)
     }
@@ -116,7 +117,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       val response = makePostRequest(request, write(getCustomerJson))
       Then("We should get a 404")
       response.code should equal(404)
-      val errorMessage = response.body.extract[ErrorMessage].message
+      val errorMessage = response.body.extractAs[ErrorMessage].message
       errorMessage contains (CustomerNotFound) should be (true)
     }
     Scenario(s"We will call the endpoint $ApiEndpoint1 with a user credentials and a proper role and successful result", ApiEndpoint1, VersionOfApi) {
@@ -129,7 +130,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       val response = makePostRequest(request, write(PostCustomerOverviewJsonV500(customer.customer_number)))
       Then("We should get a 200")
       response.code should equal(200)
-      val infoPost = response.body.extract[CustomerOverviewJsonV500]
+      val infoPost = response.body.extractAs[CustomerOverviewJsonV500]
       infoPost.legal_name should equal(legalName)
       infoPost.mobile_phone_number should equal(mobileNumber)
     }
@@ -142,7 +143,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       val response = makePostRequest(request, write(PostCustomerOverviewJsonV500(customer.customer_number)))
       Then("We should get a 200 with the account's currency and amount in their own fields")
       response.code should equal(200)
-      val accounts = response.body.extract[CustomerOverviewJsonV500].accounts
+      val accounts = response.body.extractAs[CustomerOverviewJsonV500].accounts
       accounts.map(_.account_id) should equal(List(account.accountId.value))
       accounts.head.balance.currency should equal("EUR")
       accounts.head.balance.amount should equal(account.balance.toString())
@@ -165,7 +166,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       val response = makePostRequest(request, write(PostCustomerOverviewJsonV500(customer.customer_number)))
       Then("We should get a 200 with each contract's own interest rate and the shared branch code")
       response.code should equal(200)
-      val contracts = response.body.extract[CustomerOverviewJsonV500].accounts.head.contracts.getOrElse(Nil)
+      val contracts = response.body.extractAs[CustomerOverviewJsonV500].accounts.head.contracts.getOrElse(Nil)
       contracts.map(c => (c.contract_code, c.interest_rate, c.branch_code)).sortBy(_._1) should equal(List(
         ("contract-1", Some("1.5"), Some("branch-1")),
         ("contract-2", Some("2.5"), Some("branch-1"))))
@@ -183,7 +184,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -195,7 +196,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       Then("We should get a 403")
       response.code should equal(403)
       And("error should be " + canGetCustomerOverviewFlat)
-      val errorMessage = response.body.extract[ErrorMessage].message
+      val errorMessage = response.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canGetCustomerOverviewFlat.toString()) should be (true)
     }
@@ -206,7 +207,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       val response = makePostRequest(request, write(getCustomerJson))
       Then("We should get a 404")
       response.code should equal(404)
-      val errorMessage = response.body.extract[ErrorMessage].message
+      val errorMessage = response.body.extractAs[ErrorMessage].message
       errorMessage contains (CustomerNotFound) should be (true)
     }
     Scenario(s"We will call the endpoint $ApiEndpoint2 with a user credentials and a proper role and successful result", ApiEndpoint2, VersionOfApi) {
@@ -219,7 +220,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       val response = makePostRequest(request, write(PostCustomerOverviewJsonV500(customer.customer_number)))
       Then("We should get a 200")
       response.code should equal(200)
-      val infoPost = response.body.extract[CustomerOverviewFlatJsonV500]
+      val infoPost = response.body.extractAs[CustomerOverviewFlatJsonV500]
       infoPost.legal_name should equal(legalName)
       infoPost.mobile_phone_number should equal(mobileNumber)
     }
@@ -232,7 +233,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       val response = makePostRequest(request, write(PostCustomerOverviewJsonV500(customer.customer_number)))
       Then("We should get a 200 with the account's currency and amount in their own fields")
       response.code should equal(200)
-      val accounts = response.body.extract[CustomerOverviewFlatJsonV500].accounts
+      val accounts = response.body.extractAs[CustomerOverviewFlatJsonV500].accounts
       accounts.map(_.account_id) should equal(List(account.accountId.value))
       accounts.head.balance.currency should equal("EUR")
       accounts.head.balance.amount should equal(account.balance.toString())

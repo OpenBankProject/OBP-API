@@ -60,22 +60,6 @@ trait ObpLookupSystem extends MdcLoggable {
     obpLookupSystem
   }
 
-  def getActor(actorName: String) = {
-
-    val actorPath: String = {
-
-      val hostname = ObpActorConfig.localHostname
-      val port = ObpActorConfig.localPort
-      val props_hostname = Helper.getHostname()
-      if (port == 0) {
-        logger.error("Failed to connect to local Remotedata actor, the port is 0, can not find a proper port in current machine.")
-      }
-      s"pekko.tcp://ObpActorSystem_${props_hostname}@${hostname}:${port}/user/${actorName}"
-    }
-
-    this.obpLookupSystem.actorSelection(actorPath)
-  }
-
   def getAkkaConnectorActor(actorName: String) = {
 
     val hostname = APIUtil.getPropsValue("akka_connector.hostname")

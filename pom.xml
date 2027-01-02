@@ -214,6 +214,19 @@
         <artifactId>json4s-native_${scala.version}</artifactId>
         <version>4.1.1</version>
       </dependency>
+      <!-- jsoniter-scala writes and reads the connector messages (obp-commons util.JsonCodecs). The macros
+           derive the codecs while compiling, so they are not needed at run time. -->
+      <dependency>
+        <groupId>com.github.plokhotnyuk.jsoniter-scala</groupId>
+        <artifactId>jsoniter-scala-core_${scala.version}</artifactId>
+        <version>2.38.6</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.plokhotnyuk.jsoniter-scala</groupId>
+        <artifactId>jsoniter-scala-macros_${scala.version}</artifactId>
+        <version>2.38.6</version>
+        <scope>provided</scope>
+      </dependency>
       <!-- https://mvnrepository.com/artifact/org.apache.commons/commons-lang3 -->
       <dependency>
         <groupId>org.apache.commons</groupId>

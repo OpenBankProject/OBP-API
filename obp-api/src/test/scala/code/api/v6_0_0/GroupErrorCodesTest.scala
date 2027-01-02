@@ -1,5 +1,6 @@
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
 import code.api.util.ApiRole._
@@ -23,7 +24,7 @@ class GroupErrorCodesTest extends V600ServerSetup {
   private def bankId = testBankId1.value
   private def grant(role: ApiRole, bank: String = "") =
     Entitlement.entitlement.vend.addEntitlement(bank, resourceUser1.userId, role.toString)
-  private def message(r: code.setup.APIResponse) = r.body.extract[ErrorMessage].message
+  private def message(r: code.setup.APIResponse) = r.body.extractAs[ErrorMessage].message
   private def membership(groupId: String) = compact(render("group_id" -> groupId))
   private val missing = "no-such-group-id"
 

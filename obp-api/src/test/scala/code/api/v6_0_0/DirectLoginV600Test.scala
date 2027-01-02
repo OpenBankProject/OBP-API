@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant.localIdentityProvider
 import code.api.util.ErrorMessages
@@ -281,7 +282,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       val responseCurrentUserNewStyle = makeGetRequest(requestCurrentUserNewStyle, validHeadersWithToken)
       And("We should get a 200")
       responseCurrentUserNewStyle.code should equal(200)
-      val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
+      val currentUserNewStyle = responseCurrentUserNewStyle.body.extractAs[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
       
       // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
@@ -338,7 +339,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       val responseCurrentUserNewStyle = makeGetRequest(requestCurrentUserNewStyle, validHeadersWithToken)
       And("We should get a 200")
       responseCurrentUserNewStyle.code should equal(200)
-      val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
+      val currentUserNewStyle = responseCurrentUserNewStyle.body.extractAs[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
       
       // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
@@ -395,7 +396,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       val responseCurrentUserNewStyle = makeGetRequest(requestCurrentUserNewStyle, validHeadersWithToken)
       And("We should get a 200")
       responseCurrentUserNewStyle.code should equal(200)
-      val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
+      val currentUserNewStyle = responseCurrentUserNewStyle.body.extractAs[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
       
       // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
@@ -451,14 +452,14 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       lazy val responseCurrentUserNewStyle = makeGetRequest(requestCurrentUserNewStyle, validHeadersWithToken)
       And("We should get a 401")
       responseCurrentUserNewStyle.code should equal(401)
-      responseCurrentUserNewStyle.body.extract[ErrorMessage].message should include(ErrorMessages.UsernameHasBeenLocked)
+      responseCurrentUserNewStyle.body.extractAs[ErrorMessage].message should include(ErrorMessages.UsernameHasBeenLocked)
 
       When("when we use the token to get current user and it should NOT work due to locked user - Old Style")
       lazy val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
       lazy val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
       And("We should get a 400")
       responseCurrentUserOldStyle.code should equal(400)
-      responseCurrentUserOldStyle.body.extract[ErrorMessage].message should include(ErrorMessages.UsernameHasBeenLocked)
+      responseCurrentUserOldStyle.body.extractAs[ErrorMessage].message should include(ErrorMessages.UsernameHasBeenLocked)
     }
 
     Scenario("Test the last issued token is valid as well as a previous one", ApiEndpoint1, VersionOfApi) {
@@ -484,7 +485,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       val responseCurrentUserNewStyle = makeGetRequest(requestCurrentUserNewStyle, validHeadersWithToken)
       And("We should get a 200")
       responseCurrentUserNewStyle.code should equal(200)
-      val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
+      val currentUserNewStyle = responseCurrentUserNewStyle.body.extractAs[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
 
       When("When we issue a new token")
@@ -519,7 +520,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       val responseCurrentUserNewStyle = makeGetRequest(requestCurrentUserNewStyle, validHeadersWithToken)
       And("We should get a 200")
       responseCurrentUserNewStyle.code should equal(200)
-      val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
+      val currentUserNewStyle = responseCurrentUserNewStyle.body.extractAs[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
 
       When("When we issue a new token")
@@ -533,6 +534,6 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
   }
 
   private def assertResponse(response: APIResponse, expectedErrorMessage: String): Unit = {
-    response.body.extract[ErrorMessage].message should startWith(expectedErrorMessage)
+    response.body.extractAs[ErrorMessage].message should startWith(expectedErrorMessage)
   }
 }

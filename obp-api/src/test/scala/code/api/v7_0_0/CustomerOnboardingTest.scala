@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateCustomer, CanCreateUserCustomerLink, CanSendEmailToCustomerAtOneBank}
@@ -67,7 +68,7 @@ class CustomerOnboardingTest extends V600ServerSetup {
       withScopes(CanCreateCustomer.toString, CanCreateUserCustomerLink.toString, CanSendEmailToCustomerAtOneBank.toString) {
         val created = makePostRequest((v6 / "banks" / bankId / "customers").POST <@ (application2), body)
         withClue(created.body) { created.code should equal(201) }
-        val customerId = created.body.extract[CustomerJsonV600].customer_id
+        val customerId = created.body.extractAs[CustomerJsonV600].customer_id
 
         val link = makePostRequest((v4 / "banks" / bankId / "user_customer_links").POST <@ (application2),
           write(CreateUserCustomerLinkJson(resourceUser2.userId, customerId)))

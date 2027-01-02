@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.StartConsentAuthorisationJson
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
@@ -65,7 +66,7 @@ class DeleteAccountCascadeConsentChallengeTest extends BerlinGroupConsentFixture
       (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1),
       """{"scaAuthenticationData":""}""")
     started.code should equal(201)
-    started.body.extract[StartConsentAuthorisationJson].authorisationId should not be empty
+    started.body.extractAs[StartConsentAuthorisationJson].authorisationId should not be empty
     consentId
   }
 

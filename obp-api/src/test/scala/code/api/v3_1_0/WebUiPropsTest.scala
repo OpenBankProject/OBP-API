@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.util.APIUtil.OAuth._
@@ -64,7 +65,7 @@ class WebUiPropsTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -76,7 +77,7 @@ class WebUiPropsTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
   Feature("Delete the WebUiProps specified by METHOD_ROUTING_ID v3.1.0 - Unauthorized access") {
@@ -87,7 +88,7 @@ class WebUiPropsTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -100,7 +101,7 @@ class WebUiPropsTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateWebUiProps)
-      response310.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanCreateWebUiProps)
+      response310.body.extractAs[ErrorMessage].message should equal (UserHasMissingRoles + CanCreateWebUiProps)
     }
 
     Scenario("We will call the endpoint with the proper Role " + canCreateWebUiProps , ApiEndpoint1, ApiEndpoint2, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
@@ -110,7 +111,7 @@ class WebUiPropsTest extends V310ServerSetup {
       val response310 = makePostRequest(request310, write(rightEntity))
       Then("We should get a 201")
       response310.code should equal(201)
-      val customerJson = response310.body.extract[WebUiPropsCommons]
+      val customerJson = response310.body.extractAs[WebUiPropsCommons]
 
       {
         // create a WebUiProps with wrong name
@@ -118,7 +119,7 @@ class WebUiPropsTest extends V310ServerSetup {
         val response310 = makePostRequest(request310, write(wrongEntity))
         Then("We should get a 400")
         response310.code should equal(400)
-        response310.body.extract[ErrorMessage].message should startWith (InvalidWebUiProps)
+        response310.body.extractAs[ErrorMessage].message should startWith (InvalidWebUiProps)
       }
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetWebUiProps.toString)

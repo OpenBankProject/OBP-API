@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetAnyUser
@@ -55,7 +56,7 @@ class GetUserByUserIdTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response.code should equal(401)
       And("The error message should say the user is not logged in")
-      response.body.extract[ErrorMessage].message should include("OBP-20001")
+      response.body.extractAs[ErrorMessage].message should include("OBP-20001")
     }
 
     Scenario("Authenticated user without role should fail with 403", ApiEndpoint, VersionOfApi) {
@@ -66,7 +67,7 @@ class GetUserByUserIdTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 403")
       response.code should equal(403)
       And("The error message should indicate missing role")
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetAnyUser)
+      response.body.extractAs[ErrorMessage].message should equal(UserHasMissingRoles + CanGetAnyUser)
     }
 
     Scenario("Authenticated user with CanGetAnyUser role should succeed", ApiEndpoint, VersionOfApi) {
@@ -84,7 +85,7 @@ class GetUserByUserIdTest extends V600ServerSetup with DefaultUsers {
       response.code should equal(200)
 
       And("The response should contain user details")
-      (response.body \ "user_id").extract[String] should equal(resourceUser1.userId)
+      (response.body \ "user_id").extractAs[String] should equal(resourceUser1.userId)
       And("The response should include first_name and last_name fields")
       response.body \ "first_name" should not equal org.json4s.JNothing
       response.body \ "last_name" should not equal org.json4s.JNothing

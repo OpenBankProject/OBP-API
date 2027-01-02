@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util.http4s
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import cats.effect._
 import code.api.util.APIUtil.{HTTPParam, ResourceDoc}
@@ -408,18 +409,18 @@ object Http4sRequestAttributes {
      * Parse the request body from CallContext into type B.
      * Returns Left(error message) if body is absent or not valid JSON for B.
      */
-    private def parseBody[B](cc: CallContext)(implicit formats: Formats, mf: Manifest[B]): Either[String, B] =
+    private def parseBody[B](cc: CallContext)(implicit formats: Formats, classTag: scala.reflect.ClassTag[B]): Either[String, B] =
       cc.httpBody match {
         case None | Some("") => Left(s"$InvalidJsonFormat Missing request body.")
         case Some(raw) =>
-          scala.util.Try(com.openbankproject.commons.util.JsonAliases.parse(raw).extract[B]).toEither.left.map(_ => s"$InvalidJsonFormat ${mf.runtimeClass.getSimpleName}")
+          scala.util.Try(com.openbankproject.commons.util.JsonAliases.parse(raw).extractAs[B]).toEither.left.map(_ => s"$InvalidJsonFormat ${classTag.runtimeClass.getSimpleName}")
       }
 
     /**
      * Execute POST/PUT business logic with JSON body parsing.
      * Returns 200 OK on success, 400 on body parse failure, converts errors via ErrorResponseConverter.
      */
-    def executeFutureWithBody[B, A](req: Request[IO])(f: (B, CallContext) => Future[A])(implicit formats: Formats, mf: Manifest[B]): IO[Response[IO]] = {
+    def executeFutureWithBody[B, A](req: Request[IO])(f: (B, CallContext) => Future[A])(implicit formats: Formats, classTag: scala.reflect.ClassTag[B]): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
       parseBody[B](cc) match {
         case Left(msg)   => ErrorResponseConverter.createErrorResponse(400, msg, cc).flatTap(recordMetric(msg, _))
@@ -435,7 +436,7 @@ object Http4sRequestAttributes {
      * Execute POST business logic with JSON body parsing.
      * Returns 201 Created on success, 400 on body parse failure, converts errors via ErrorResponseConverter.
      */
-    def executeFutureWithBodyCreated[B, A](req: Request[IO])(f: (B, CallContext) => Future[A])(implicit formats: Formats, mf: Manifest[B]): IO[Response[IO]] = {
+    def executeFutureWithBodyCreated[B, A](req: Request[IO])(f: (B, CallContext) => Future[A])(implicit formats: Formats, classTag: scala.reflect.ClassTag[B]): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
       parseBody[B](cc) match {
         case Left(msg)   => ErrorResponseConverter.createErrorResponse(400, msg, cc).flatTap(recordMetric(msg, _))
@@ -453,7 +454,7 @@ object Http4sRequestAttributes {
      * Execute POST/PUT business logic with JSON body parsing, requiring validated User.
      * Returns 200 OK on success, 400 on body parse failure, converts errors via ErrorResponseConverter.
      */
-    def withUserAndBody[B, A](req: Request[IO])(f: (User, B, CallContext) => Future[A])(implicit formats: Formats, mf: Manifest[B]): IO[Response[IO]] = {
+    def withUserAndBody[B, A](req: Request[IO])(f: (User, B, CallContext) => Future[A])(implicit formats: Formats, classTag: scala.reflect.ClassTag[B]): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
       parseBody[B](cc) match {
         case Left(msg) => ErrorResponseConverter.createErrorResponse(400, msg, cc).flatTap(recordMetric(msg, _))
@@ -473,7 +474,7 @@ object Http4sRequestAttributes {
      * Execute POST business logic with JSON body parsing, requiring validated User.
      * Returns 201 Created on success, 400 on body parse failure, converts errors via ErrorResponseConverter.
      */
-    def withUserAndBodyCreated[B, A](req: Request[IO])(f: (User, B, CallContext) => Future[A])(implicit formats: Formats, mf: Manifest[B]): IO[Response[IO]] = {
+    def withUserAndBodyCreated[B, A](req: Request[IO])(f: (User, B, CallContext) => Future[A])(implicit formats: Formats, classTag: scala.reflect.ClassTag[B]): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
       parseBody[B](cc) match {
         case Left(msg) => ErrorResponseConverter.createErrorResponse(400, msg, cc).flatTap(recordMetric(msg, _))
@@ -495,7 +496,7 @@ object Http4sRequestAttributes {
      * Execute POST/PUT business logic with JSON body parsing, requiring validated User and Bank.
      * Returns 200 OK on success, 400 on body parse failure, converts errors via ErrorResponseConverter.
      */
-    def withUserAndBankAndBody[B, A](req: Request[IO])(f: (User, Bank, B, CallContext) => Future[A])(implicit formats: Formats, mf: Manifest[B]): IO[Response[IO]] = {
+    def withUserAndBankAndBody[B, A](req: Request[IO])(f: (User, Bank, B, CallContext) => Future[A])(implicit formats: Formats, classTag: scala.reflect.ClassTag[B]): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
       parseBody[B](cc) match {
         case Left(msg) => ErrorResponseConverter.createErrorResponse(400, msg, cc).flatTap(recordMetric(msg, _))
@@ -516,7 +517,7 @@ object Http4sRequestAttributes {
      * Execute POST business logic with JSON body parsing, requiring validated User and Bank.
      * Returns 201 Created on success, 400 on body parse failure, converts errors via ErrorResponseConverter.
      */
-    def withUserAndBankAndBodyCreated[B, A](req: Request[IO])(f: (User, Bank, B, CallContext) => Future[A])(implicit formats: Formats, mf: Manifest[B]): IO[Response[IO]] = {
+    def withUserAndBankAndBodyCreated[B, A](req: Request[IO])(f: (User, Bank, B, CallContext) => Future[A])(implicit formats: Formats, classTag: scala.reflect.ClassTag[B]): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
       parseBody[B](cc) match {
         case Left(msg) => ErrorResponseConverter.createErrorResponse(400, msg, cc).flatTap(recordMetric(msg, _))
@@ -588,7 +589,7 @@ object Http4sRequestAttributes {
      * Execute POST business logic with JSON body parsing, requiring validated User, BankAccount, and View.
      * Returns 201 Created on success, 400 on body parse failure, converts errors via ErrorResponseConverter.
      */
-    def withViewAndBodyCreated[B, A](req: Request[IO])(f: (User, BankAccount, View, B, CallContext) => Future[A])(implicit formats: Formats, mf: Manifest[B]): IO[Response[IO]] = {
+    def withViewAndBodyCreated[B, A](req: Request[IO])(f: (User, BankAccount, View, B, CallContext) => Future[A])(implicit formats: Formats, classTag: scala.reflect.ClassTag[B]): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
       parseBody[B](cc) match {
         case Left(msg) => ErrorResponseConverter.createErrorResponse(400, msg, cc).flatTap(recordMetric(msg, _))

@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s.jvalue2monadic
 import org.json4s.jvalue2extractable
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
@@ -65,7 +66,7 @@ class GroupMembershipSyncTest extends V600ServerSetup {
   private def bankId = testBankId1.value
   private def grant(role: ApiRole, bank: String = "") =
     Entitlement.entitlement.vend.addEntitlement(bank, resourceUser1.userId, role.toString)
-  private def message(r: code.setup.APIResponse) = r.body.extract[ErrorMessage].message
+  private def message(r: code.setup.APIResponse) = r.body.extractAs[ErrorMessage].message
   private def sync(groupId: String) = v7 / "management" / "groups" / groupId / "sync-members"
   private def syncOne(groupId: String, userId: String) = v7 / "management" / "groups" / groupId / "users" / userId / "sync"
   private def syncUser(userId: String) = v7 / "management" / "users" / userId / "sync-groups"
@@ -162,16 +163,16 @@ class GroupMembershipSyncTest extends V600ServerSetup {
       GroupMemberships.groupIdsOfUser(resourceUser2.userId) should contain allOf (a.groupId, b.groupId)
       val memberships = makeGetRequest((v6_0_0_Request / "users" / resourceUser2.userId / "group-entitlements").GET <@ (user1))
       memberships.code should equal(200)
-      (memberships.body \ "group_entitlements").children.map(m => (m \ "group_id").extract[String]) should contain allOf (a.groupId, b.groupId)
+      (memberships.body \ "group_entitlements").children.map(m => (m \ "group_id").extractAs[String]) should contain allOf (a.groupId, b.groupId)
 
       When("A's Roles change to r1 and r3, and A is synced as a dry run")
       GroupTrait.group.vend.updateGroup(a.groupId, None, None, Some(List(r1, r3)), None)
       val dry = makePostRequest(sync(a.groupId).POST <@ (user1) <<? List(("dry_run", "true")), "")
       dry.code should equal(200)
-      val dryMember = (dry.body \ "members").children.find(m => (m \ "user_id").extract[String] == resourceUser2.userId).get
+      val dryMember = (dry.body \ "members").children.find(m => (m \ "user_id").extractAs[String] == resourceUser2.userId).get
       (dryMember \ "entitlements_created").extract[List[String]] should equal(List(r3))
       (dryMember \ "entitlements_deleted").extract[List[String]] shouldBe empty
-      (dryMember \ "entitlements_moved").children.map(m => (m \ "to_group_id").extract[String]) should equal(List(b.groupId))
+      (dryMember \ "entitlements_moved").children.map(m => (m \ "to_group_id").extractAs[String]) should equal(List(b.groupId))
       Then("nothing changed")
       user2Entitlements.map(_.roleName) should not contain r3
       roleGroup(r2) should equal(Some(a.groupId))
@@ -272,7 +273,7 @@ class GroupMembershipSyncTest extends V600ServerSetup {
       val dry = makePostRequest(syncOne(g.groupId, resourceUser2.userId).POST <@ (user1) <<? List(("dry_run", "true")), "")
       dry.code should equal(200)
       val members = (dry.body \ "members").children
-      members.map(m => (m \ "user_id").extract[String]) should equal(List(resourceUser2.userId))
+      members.map(m => (m \ "user_id").extractAs[String]) should equal(List(resourceUser2.userId))
       (members.head \ "entitlements_created").extract[List[String]] should equal(List(s2))
       (members.head \ "entitlements_deleted").extract[List[String]] should equal(List(s1))
       Then("nothing changed")
@@ -334,13 +335,13 @@ class GroupMembershipSyncTest extends V600ServerSetup {
       val dry = makePostRequest(syncUser(resourceUser2.userId).POST <@ (user1) <<? List(("dry_run", "true")), "")
       dry.code should equal(200)
       val groups = (dry.body \ "groups").children
-      def of(id: String) = groups.find(g => (g \ "group_id").extract[String] == id).get
+      def of(id: String) = groups.find(g => (g \ "group_id").extractAs[String] == id).get
       def created(id: String) = (of(id) \ "entitlements_created").extract[List[String]]
       Then("r8, which both C and D now grant, would be granted once")
       (created(c.groupId) ++ created(d.groupId)).count(_ == u8) should equal(1)
       created(d.groupId) should contain(u9)
-      (of(c.groupId) \ "entitlements_moved").children.map(m => (m \ "role_name").extract[String]) should equal(List(u6))
-      (of(e.groupId) \ "group_deleted").extract[Boolean] should equal(true)
+      (of(c.groupId) \ "entitlements_moved").children.map(m => (m \ "role_name").extractAs[String]) should equal(List(u6))
+      (of(e.groupId) \ "group_deleted").extractAs[Boolean] should equal(true)
       (of(e.groupId) \ "entitlements_deleted").extract[List[String]] should equal(List(u7))
       Then("nothing changed")
       roleGroup(u8) should equal(None)

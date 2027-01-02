@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.ApiRole._
@@ -72,7 +73,7 @@ class ProductTest extends V500ServerSetup {
     val response500 = makePutRequest(request500, write(json))
     Then("We should get a 201")
     response500.code should equal(201)
-    val product = response500.body.extract[ProductJsonV400]
+    val product = response500.body.extractAs[ProductJsonV400]
     product.product_code shouldBe code
     product.parent_product_code shouldBe json.parent_product_code
     product.bank_id shouldBe testBankId
@@ -91,7 +92,7 @@ class ProductTest extends V500ServerSetup {
       Then("We should get a 401")
       response400.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response400.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will call the Add endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
@@ -102,7 +103,7 @@ class ProductTest extends V500ServerSetup {
       val createProductEntitlements = canCreateProduct :: canCreateProductAtAnyBank ::  Nil
       val createProductEntitlementsRequiredText = UserHasMissingRoles + createProductEntitlements.mkString(" or ")
       And("error should be " + createProductEntitlementsRequiredText)
-      response500.body.extract[ErrorMessage].message contains (createProductEntitlementsRequiredText) should be (true)
+      response500.body.extractAs[ErrorMessage].message contains (createProductEntitlementsRequiredText) should be (true)
     }
     Scenario("We will call the Add endpoint with user credentials and role", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
@@ -118,7 +119,7 @@ class ProductTest extends V500ServerSetup {
       val responseGet400 = makeGetRequest(requestGet400)
       Then("We should get a 200")
       responseGet400.code should equal(200)
-      val product1 = responseGet400.body.extract[ProductJsonV400]
+      val product1 = responseGet400.body.extractAs[ProductJsonV400]
 
       // Create an child
       val childPutProductJsonV400 = parentPutProductJsonV500.copy(parent_product_code = product.product_code)
@@ -129,7 +130,7 @@ class ProductTest extends V500ServerSetup {
       val responseGetAll400 = makeGetRequest(requestGetAll400)
       Then("We should get a 200")
       responseGetAll400.code should equal(200)
-      val products: ProductsJsonV400 = responseGetAll400.body.extract[ProductsJsonV400]
+      val products: ProductsJsonV400 = responseGetAll400.body.extractAs[ProductsJsonV400]
       products.products.size shouldBe 3
     }
     Scenario("We will call the Add endpoint with user credentials and role and minimal PUT JSON", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
@@ -150,7 +151,7 @@ class ProductTest extends V500ServerSetup {
       val responseGet400 = makeGetRequest(requestGet400)
       Then("We should get a 200")
       responseGet400.code should equal(200)
-      val product1 = responseGet400.body.extract[ProductJsonV400]
+      val product1 = responseGet400.body.extractAs[ProductJsonV400]
 
       // Create an child
       val childPutProductJsonV400 = parentPutProductJsonV500.copy(parent_product_code = product.product_code)
@@ -161,7 +162,7 @@ class ProductTest extends V500ServerSetup {
       val responseGetAll400 = makeGetRequest(requestGetAll400)
       Then("We should get a 200")
       responseGetAll400.code should equal(200)
-      val products: ProductsJsonV400 = responseGetAll400.body.extract[ProductsJsonV400]
+      val products: ProductsJsonV400 = responseGetAll400.body.extractAs[ProductsJsonV400]
       products.products.size shouldBe 3
     }
   }

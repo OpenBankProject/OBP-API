@@ -218,7 +218,7 @@ object BerlinGroupError {
    * it carries one, else 500: a connector that could not answer has not said the resource is unknown.
    */
   def foundOrFail[T](box: net.liftweb.common.Box[T], callContext: Option[CallContext], notFoundMessage: String,
-                     notFoundCode: Int)(implicit m: Manifest[T]): T = {
+                     notFoundCode: Int): T = {
     import net.liftweb.common.{Empty, ParamFailure}
     val status = box match {
       case ParamFailure(_, _, _, failure: code.api.APIFailure) => Some(failure.responseCode)

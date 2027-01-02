@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -80,7 +81,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will call the Create endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
       When("We make a request v3.1.0")
@@ -89,7 +90,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanCreateCustomerAddress)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanCreateCustomerAddress.toString()) should be (true)
     }
@@ -101,7 +102,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will call the Get endpoint without a proper role", ApiEndpoint2, VersionOfApi) {
       When("We make a request v3.1.0")
@@ -110,7 +111,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetCustomerAddress)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanGetCustomerAddress.toString()) should be (true)
     }
@@ -122,7 +123,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will call the Delete endpoint without a proper role", ApiEndpoint3, VersionOfApi) {
       When("We make a request v3.1.0")
@@ -131,7 +132,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 403")
       response310.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanDeleteCustomerAddress)
-      val errorMessage = response310.body.extract[ErrorMessage].message
+      val errorMessage = response310.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (CanDeleteCustomerAddress.toString()) should be (true)
     }
@@ -148,28 +149,28 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
       
       When("We try to create the customer v3.1.0")
       val requestCustomer310 = (v510Request / "banks" / bankId / "customers").POST <@(user1)
       val responseCustomer310 = makePostRequest(requestCustomer310, write(postCustomerJson))
       Then("We should get a 201")
       responseCustomer310.code should equal(201)
-      val customerJson = responseCustomer310.body.extract[CustomerJsonV310]
+      val customerJson = responseCustomer310.body.extractAs[CustomerJsonV310]
 
       When("We try to create the customer address v3.1.0")
       val successReq = (v3_1_0_Request / "banks" / bankId / "customers" / customerJson.customer_id / "address").POST <@(user1)
       val successRes = makePostRequest(successReq, write(postCustomerAddressJson))
       Then("We should get a 201")
       successRes.code should equal(201)
-      val customerAddress = successRes.body.extract[CustomerAddressJsonV310]
+      val customerAddress = successRes.body.extractAs[CustomerAddressJsonV310]
       
       When("We try to update the customer address v3.1.0")
       val successUpdateReq = (v3_1_0_Request / "banks" / bankId / "customers" / customerJson.customer_id / "addresses" / customerAddress.customer_address_id).PUT <@(user1)
       val successUpdateRes = makePutRequest(successUpdateReq, write(postCustomerAddressJson.copy(city = "Novi Sad")))
       Then("We should get a 200")
       successUpdateRes.code should equal(200)
-      val address = successUpdateRes.body.extract[CustomerAddressJsonV310]
+      val address = successUpdateRes.body.extractAs[CustomerAddressJsonV310]
       address.city shouldBe "Novi Sad"
 
       When("We try to make the GET request v3.1.0")
@@ -177,7 +178,7 @@ class CustomerAddressTest extends V310ServerSetup {
       val successGetRes = makeGetRequest(successGetReq)
       Then("We should get a 200")
       successGetRes.code should equal(200)
-      val addresses = successGetRes.body.extract[CustomerAddressesJsonV310]
+      val addresses = successGetRes.body.extractAs[CustomerAddressesJsonV310]
       val customerAddressId = addresses.addresses.map(_.customer_address_id).headOption.getOrElse("CUSTOMER_ADDRESS_ID")
       addresses.addresses.flatMap(_.tags).sorted shouldBe  List("mailing", "home").sorted
 
@@ -198,11 +199,11 @@ class CustomerAddressTest extends V310ServerSetup {
     def customerWithAddress(bank: String): (String, String) = {
       val customer = makePostRequest((v510Request / "banks" / bank / "customers").POST <@(user1), write(postCustomerJson))
       customer.code should equal(201)
-      val customerId = customer.body.extract[CustomerJsonV310].customer_id
+      val customerId = customer.body.extractAs[CustomerJsonV310].customer_id
       val address = makePostRequest((v3_1_0_Request / "banks" / bank / "customers" / customerId / "address").POST <@(user1),
         write(postCustomerAddressJson))
       address.code should equal(201)
-      (customerId, address.body.extract[CustomerAddressJsonV310].customer_address_id)
+      (customerId, address.body.extractAs[CustomerAddressJsonV310].customer_address_id)
     }
 
     Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint4, VersionOfApi) {
@@ -215,7 +216,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
 
     Scenario("An address of another customer than the one in the path is not found", ApiEndpoint4, VersionOfApi) {
@@ -229,7 +230,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerAddressNotFound)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerAddressNotFound)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerAddressNotFound)
     }
 
     // The update stores the posted status and the posted state, each in its own field
@@ -243,7 +244,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 200")
       response310.code should equal(200)
       And("the address should keep the posted status and state")
-      val address = response310.body.extract[CustomerAddressJsonV310]
+      val address = response310.body.extractAs[CustomerAddressJsonV310]
       address.status shouldBe "inactive"
       address.state shouldBe "Some State"
     }
@@ -258,11 +259,11 @@ class CustomerAddressTest extends V310ServerSetup {
     def customerWithAddress(bank: String): (String, String) = {
       val customer = makePostRequest((v510Request / "banks" / bank / "customers").POST <@(user1), write(postCustomerJson))
       customer.code should equal(201)
-      val customerId = customer.body.extract[CustomerJsonV310].customer_id
+      val customerId = customer.body.extractAs[CustomerJsonV310].customer_id
       val address = makePostRequest((v3_1_0_Request / "banks" / bank / "customers" / customerId / "address").POST <@(user1),
         write(postCustomerAddressJson))
       address.code should equal(201)
-      (customerId, address.body.extract[CustomerAddressJsonV310].customer_address_id)
+      (customerId, address.body.extractAs[CustomerAddressJsonV310].customer_address_id)
     }
 
     Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
@@ -276,7 +277,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
 
     Scenario("An address of another customer than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
@@ -290,7 +291,7 @@ class CustomerAddressTest extends V310ServerSetup {
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerAddressNotFound)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerAddressNotFound)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerAddressNotFound)
     }
   }
 
@@ -303,14 +304,14 @@ class CustomerAddressTest extends V310ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankB, resourceUser1.userId, CanCreateCustomer.toString)
       val customer = makePostRequest((v510Request / "banks" / bankB / "customers").POST <@(user1), write(postCustomerJson))
       customer.code should equal(201)
-      val customerAtB = customer.body.extract[CustomerJsonV310].customer_id
+      val customerAtB = customer.body.extractAs[CustomerJsonV310].customer_id
       When("We add an address to bank B's customer through bank A's path")
       val request310 = (v3_1_0_Request / "banks" / bankA / "customers" / customerAtB / "address").POST <@(user1)
       val response310 = makePostRequest(request310, write(postCustomerAddressJson))
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
   }
 
@@ -323,14 +324,14 @@ class CustomerAddressTest extends V310ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankB, resourceUser1.userId, CanCreateCustomer.toString)
       val customer = makePostRequest((v510Request / "banks" / bankB / "customers").POST <@(user1), write(postCustomerJson))
       customer.code should equal(201)
-      val customerAtB = customer.body.extract[CustomerJsonV310].customer_id
+      val customerAtB = customer.body.extractAs[CustomerJsonV310].customer_id
       When("We get the addresses of bank B's customer through bank A's path")
       val request310 = (v3_1_0_Request / "banks" / bankA / "customers" / customerAtB / "addresses").GET <@(user1)
       val response310 = makeGetRequest(request310)
       Then("We should get a 404")
       response310.code should equal(404)
       And("error should be " + CustomerNotFoundByCustomerId)
-      response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      response310.body.extractAs[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
   }
 

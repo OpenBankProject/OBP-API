@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.UKOpenBanking.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.ErrorMessages.InvalidUKConsentPermissions
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
@@ -63,7 +64,7 @@ class UKOpenBankingV310ConsentPermissionsTests extends UKOpenBankingV310ServerSe
         body("""["ReadBalances", "ReadTransactionsBasic", "ReadTransactionsDebits"]"""),
         "account-access-consents")
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(InvalidUKConsentPermissions)
+      response.body.extractAs[ErrorMessage].message should startWith(InvalidUKConsentPermissions)
     }
 
     Scenario("empty Permissions array -> 400", UKOpenBankingV310ConsentPermissions) {

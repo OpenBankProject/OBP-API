@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v5_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.{postUserAuthContextJson, postUserAuthContextUpdateJsonV310}
@@ -89,7 +90,7 @@ class CustomerTest extends V500ServerSetup {
       val postResponseCreateCustomer = makePostRequest(postRequestCreateCustomer, write(postCustomerJson))
       Then("We should get a 201")
       postResponseCreateCustomer.code should equal(201)
-      val customerIdUser1 = postResponseCreateCustomer.body.extract[CustomerJsonV310].customer_id
+      val customerIdUser1 = postResponseCreateCustomer.body.extractAs[CustomerJsonV310].customer_id
 
       lazy val createUserCustomerLinkJson = SwaggerDefinitionsJSON.createUserCustomerLinkJson
         .copy(user_id = resourceUser1.userId, customer_id = customerIdUser1)
@@ -107,7 +108,7 @@ class CustomerTest extends V500ServerSetup {
       val postResponseCreateCustomerUser2 = makePostRequest(postRequestCreateCustomerUser2, write(postCustomerJson))
       Then("We should get a 201")
       postResponseCreateCustomerUser2.code should equal(201)
-      val customerIdUser2 = postResponseCreateCustomerUser2.body.extract[CustomerJsonV310].customer_id
+      val customerIdUser2 = postResponseCreateCustomerUser2.body.extractAs[CustomerJsonV310].customer_id
 
       lazy val createUserCustomerLinkJsonUser2 = SwaggerDefinitionsJSON.createUserCustomerLinkJson
         .copy(user_id = resourceUser2.userId, customer_id = customerIdUser2)
@@ -123,14 +124,14 @@ class CustomerTest extends V500ServerSetup {
       val responseApiEndpoint1 = makeGetRequest(requestApiEndpoint1)
       Then("We should get a 200")
       responseApiEndpoint1.code should equal(200)
-      responseApiEndpoint1.body.extract[CustomerJSONs].customers.length == 1 should be (true)
+      responseApiEndpoint1.body.extractAs[CustomerJSONs].customers.length == 1 should be (true)
 
       Then(s"We test $ApiEndpoint2")
       val requestApiEndpoint2 = (v5_0_0_Request / "banks"/ bankId /"my"/ "customers").GET <@(user1)
       val responseApiEndpoint2 = makeGetRequest(requestApiEndpoint2)
       Then("We should get a 200")
       responseApiEndpoint2.code should equal(200)
-      responseApiEndpoint2.body.extract[CustomerJSONs].customers.length == 1 should be (true)
+      responseApiEndpoint2.body.extractAs[CustomerJSONs].customers.length == 1 should be (true)
       
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
       Then(s"We test $ApiEndpoint3")
@@ -138,7 +139,7 @@ class CustomerTest extends V500ServerSetup {
       val responseApiEndpoint3 = makeGetRequest(requestApiEndpoint3)
       Then("We should get a 200")
       responseApiEndpoint3.code should equal(200)
-      responseApiEndpoint3.body.extract[CustomerJSONsV300].customers.length == 2 should be (true) 
+      responseApiEndpoint3.body.extractAs[CustomerJSONsV300].customers.length == 2 should be (true) 
       
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersMinimalAtOneBank.toString)
       Then(s"We test $ApiEndpoint4")
@@ -146,7 +147,7 @@ class CustomerTest extends V500ServerSetup {
       val responseApiEndpoint4 = makeGetRequest(requestApiEndpoint4)
       Then("We should get a 200")
       responseApiEndpoint4.code should equal(200)
-      responseApiEndpoint4.body.extract[CustomersMinimalJsonV400].customers.length == 2 should be (true)
+      responseApiEndpoint4.body.extractAs[CustomersMinimalJsonV400].customers.length == 2 should be (true)
     }
   }
 
@@ -158,7 +159,7 @@ class CustomerTest extends V500ServerSetup {
       Then("We should get a 401")
       responseApiEndpoint1.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      responseApiEndpoint1.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      responseApiEndpoint1.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario(s"$ApiEndpoint2 without a user credentials", ApiEndpoint2, VersionOfApi) {
       When("We make a request v5.0.0")
@@ -167,7 +168,7 @@ class CustomerTest extends V500ServerSetup {
       Then("We should get a 401")
       responseApiEndpoint2.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      responseApiEndpoint2.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      responseApiEndpoint2.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
 
     Scenario(s"$ApiEndpoint3 without a user credentials", ApiEndpoint3, VersionOfApi) {
@@ -177,7 +178,7 @@ class CustomerTest extends V500ServerSetup {
       Then("We should get a 401")
       responseApiEndpoint3.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      responseApiEndpoint3.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      responseApiEndpoint3.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
 
     Scenario(s"$ApiEndpoint3 miss role", ApiEndpoint3, VersionOfApi) {
@@ -187,8 +188,8 @@ class CustomerTest extends V500ServerSetup {
       Then("We should get a 403")
       responseApiEndpoint3.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetUserAuthContext)
-      responseApiEndpoint3.body.extract[ErrorMessage].message contains (UserHasMissingRoles ) should be (true)
-      responseApiEndpoint3.body.extract[ErrorMessage].message contains (CanGetCustomersAtOneBank.toString()) should be (true)
+      responseApiEndpoint3.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles ) should be (true)
+      responseApiEndpoint3.body.extractAs[ErrorMessage].message contains (CanGetCustomersAtOneBank.toString()) should be (true)
     }
 
     Scenario(s"$ApiEndpoint4 without a user credentials", ApiEndpoint4, VersionOfApi) {
@@ -198,7 +199,7 @@ class CustomerTest extends V500ServerSetup {
       Then("We should get a 401")
       responseApiEndpoint4.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      responseApiEndpoint4.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      responseApiEndpoint4.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
 
     Scenario(s"$ApiEndpoint4 miss role", ApiEndpoint4, VersionOfApi) {
@@ -208,8 +209,8 @@ class CustomerTest extends V500ServerSetup {
       Then("We should get a 403")
       responseApiEndpoint4.code should equal(403)
       And("error should be " + UserHasMissingRoles + CanGetUserAuthContext)
-      responseApiEndpoint4.body.extract[ErrorMessage].message contains (UserHasMissingRoles ) should be (true)
-      responseApiEndpoint4.body.extract[ErrorMessage].message contains (CanGetCustomersMinimalAtOneBank.toString()) should be (true)
+      responseApiEndpoint4.body.extractAs[ErrorMessage].message contains (UserHasMissingRoles ) should be (true)
+      responseApiEndpoint4.body.extractAs[ErrorMessage].message contains (CanGetCustomersMinimalAtOneBank.toString()) should be (true)
     }
   }
 
@@ -222,7 +223,7 @@ class CustomerTest extends V500ServerSetup {
       Then("We should get a 401")
       response.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
   }
 
@@ -235,7 +236,7 @@ class CustomerTest extends V500ServerSetup {
       response.code should equal(403)
       val errorMsg = UserHasMissingRoles + canCreateCustomer + " or " + canCreateCustomerAtAnyBank
       And("error should be " + errorMsg)
-      val errorMessage = response.body.extract[ErrorMessage].message
+      val errorMessage = response.body.extractAs[ErrorMessage].message
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canCreateCustomerAtAnyBank.toString()) should be (true)
     }
@@ -246,7 +247,7 @@ class CustomerTest extends V500ServerSetup {
       val response = makePostRequest(request, write(postCustomerJson))
       Then("We should get a 201")
       response.code should equal(201)
-      val infoPost = response.body.extract[CustomerJsonV310]
+      val infoPost = response.body.extractAs[CustomerJsonV310]
 
       When("We make the request: Get Customer specified by CUSTOMER_ID")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
@@ -255,7 +256,7 @@ class CustomerTest extends V500ServerSetup {
       Then("We should get a 200")
       responseGet.code should equal(200)
       And("We should get the right information back")
-      val infoGet = responseGet.body.extract[CustomerJsonV310]
+      val infoGet = responseGet.body.extractAs[CustomerJsonV310]
       And("POST feedback and GET feedback must be the same")
       infoGet should equal(infoPost)
     }
@@ -266,7 +267,7 @@ class CustomerTest extends V500ServerSetup {
       val response = makePostRequest(request, write(PostCustomerJsonV500(legal_name = "Legal Name",mobile_phone_number = "+44 07972 444 876")))
       Then("We should get a 201")
       response.code should equal(201)
-      val infoPost = response.body.extract[CustomerJsonV310]
+      val infoPost = response.body.extractAs[CustomerJsonV310]
 
       When("We make the request: Get Customer specified by CUSTOMER_ID")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
@@ -275,7 +276,7 @@ class CustomerTest extends V500ServerSetup {
       Then("We should get a 200")
       responseGet.code should equal(200)
       And("We should get the right information back")
-      val infoGet = responseGet.body.extract[CustomerJsonV310]
+      val infoGet = responseGet.body.extractAs[CustomerJsonV310]
       And("POST feedback and GET feedback must be the same")
       infoGet should equal(infoPost)
     }

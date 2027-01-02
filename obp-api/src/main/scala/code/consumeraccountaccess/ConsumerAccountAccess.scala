@@ -26,11 +26,12 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.consumeraccountaccess
 
+import code.util.Inject
+
 import java.util.Date
 
 import com.openbankproject.commons.model.{AccountId, BankId, ViewId}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 /**
  * Account access granted to a Consumer: the Consumer, acting as itself, may use this view of this account.
@@ -40,7 +41,7 @@ import net.liftweb.util.SimpleInjector
  * Consumer. The grant is consulted only for an application acting as itself (its own client-credentials
  * User), and only on endpoints whose auth mode admits an application (see APIUtil.hasConsumerAccountAccess).
  */
-object ConsumerAccountAccesses extends SimpleInjector {
+object ConsumerAccountAccesses {
   val consumerAccountAccessProvider = new Inject(() => buildOne) {}
   def buildOne: ConsumerAccountAccessProvider = ConsumerAccountAccessDbProvider
 }

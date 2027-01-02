@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant.SYSTEM_OWNER_VIEW_ID
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -87,7 +88,7 @@ class CounterpartyTest extends V400ServerSetup {
 
       Then("We should get a 201 and check all the fields")
       responsePost.code should equal(201)
-      val counterpartyWithMetadataJson = responsePost.body.extract[CounterpartyWithMetadataJson400]
+      val counterpartyWithMetadataJson = responsePost.body.extractAs[CounterpartyWithMetadataJson400]
       counterpartyWithMetadataJson.other_account_routing_address should equal(counterpartyPostJSON.other_account_routing_address)
       counterpartyWithMetadataJson.other_account_secondary_routing_scheme should equal(counterpartyPostJSON.other_account_secondary_routing_scheme)
 
@@ -101,7 +102,7 @@ class CounterpartyTest extends V400ServerSetup {
       Then("We should get a 200 and check all the fields")
       responseGet.code should equal(200)
 
-      val counterpartyWithMetadataJsonGet = responseGet.body.extract[CounterpartyWithMetadataJson400]
+      val counterpartyWithMetadataJsonGet = responseGet.body.extractAs[CounterpartyWithMetadataJson400]
 
       counterpartyWithMetadataJsonGet.other_account_routing_address should equal(counterpartyPostJSON.other_account_routing_address)
       counterpartyWithMetadataJsonGet.counterparty_id should equal(counterpartyId)
@@ -114,7 +115,7 @@ class CounterpartyTest extends V400ServerSetup {
         Then("We should get a 200 and check all the fields")
         responseGet.code should equal(200)
 
-        val counterpartyWithMetadataJsonGet = responseGet.body.extract[CounterpartyWithMetadataJson400]
+        val counterpartyWithMetadataJsonGet = responseGet.body.extractAs[CounterpartyWithMetadataJson400]
 
         counterpartyWithMetadataJsonGet.other_account_routing_address should equal(counterpartyPostJSON.other_account_routing_address)
         counterpartyWithMetadataJsonGet.counterparty_id should equal(counterpartyId)
@@ -128,7 +129,7 @@ class CounterpartyTest extends V400ServerSetup {
         Then("We should get a 200 and check all the fields")
         responseGet.code should equal(200)
 
-        val counterpartiesWithMetadataJsonGet = responseGet.body.extract[CounterpartiesJson400]
+        val counterpartiesWithMetadataJsonGet = responseGet.body.extractAs[CounterpartiesJson400]
 
         (counterpartiesWithMetadataJsonGet.counterparties.length > 0 ) should be (true)
         counterpartiesWithMetadataJsonGet.counterparties.head.other_account_routing_address should equal(counterpartyPostJSON.other_account_routing_address)
@@ -179,7 +180,7 @@ class CounterpartyTest extends V400ServerSetup {
 
       Then("We should get a 201 and check all the fields")
       responsePost.code should equal(201)
-      val counterpartyWithMetadataJson = responsePost.body.extract[CounterpartyWithMetadataJson400]
+      val counterpartyWithMetadataJson = responsePost.body.extractAs[CounterpartyWithMetadataJson400]
       counterpartyWithMetadataJson.other_account_routing_address should equal(counterpartyPostJSON.other_account_routing_address)
       counterpartyWithMetadataJson.other_account_secondary_routing_scheme should equal(counterpartyPostJSON.other_account_secondary_routing_scheme)
 
@@ -193,7 +194,7 @@ class CounterpartyTest extends V400ServerSetup {
       Then("We should get a 200 and check all the fields")
       responseGet.code should equal(200)
 
-      val counterpartyWithMetadataJsonGet = responseGet.body.extract[CounterpartyWithMetadataJson400]
+      val counterpartyWithMetadataJsonGet = responseGet.body.extractAs[CounterpartyWithMetadataJson400]
 
       counterpartyWithMetadataJsonGet.other_account_routing_address should equal(counterpartyPostJSON.other_account_routing_address)
 
@@ -216,8 +217,8 @@ class CounterpartyTest extends V400ServerSetup {
       Then("We should get a 403")
       responsePost.code should equal(403)
 
-      responsePost.body.extract[ErrorMessage].message contains (CanCreateCounterpartyAtAnyBank.toString()) should be (true)
-      responsePost.body.extract[ErrorMessage].message contains (CanCreateCounterparty.toString()) should be (true)
+      responsePost.body.extractAs[ErrorMessage].message contains (CanCreateCounterpartyAtAnyBank.toString()) should be (true)
+      responsePost.body.extractAs[ErrorMessage].message contains (CanCreateCounterparty.toString()) should be (true)
 
       Then(s"we grant one role $CanCreateCounterpartyAtAnyBank should work")
       val canCreateCounterparty = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateCounterpartyAtAnyBank.toString)
@@ -290,7 +291,7 @@ class CounterpartyTest extends V400ServerSetup {
       Then("We should get a 404")
       responsePost.code should equal(404)
 
-      responsePost.body.extract[ErrorMessage].message should startWith(ErrorMessages.BankAccountNotFound)
+      responsePost.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.BankAccountNotFound)
     }
 
     Scenario("counterparty is not unique for name/bank_id/account_id/view_id") {
@@ -312,7 +313,7 @@ class CounterpartyTest extends V400ServerSetup {
       Then("We should get a 400 and check the error massage")
       responsePost.code should equal(400)
 
-      responsePost.body.extract[ErrorMessage].message should startWith("OBP-30014")
+      responsePost.body.extractAs[ErrorMessage].message should startWith("OBP-30014")
     }
   }
 
@@ -333,7 +334,7 @@ class CounterpartyTest extends V400ServerSetup {
 
       Then("We should get a 201 and check all the fields")
       responsePost.code should equal(201)
-      val counterpartyWithMetadataJson = responsePost.body.extract[CounterpartyWithMetadataJson400]
+      val counterpartyWithMetadataJson = responsePost.body.extractAs[CounterpartyWithMetadataJson400]
       counterpartyWithMetadataJson.other_account_routing_address should equal(counterpartyPostJSON.other_account_routing_address)
       counterpartyWithMetadataJson.other_account_secondary_routing_scheme should equal(counterpartyPostJSON.other_account_secondary_routing_scheme)
 
@@ -346,7 +347,7 @@ class CounterpartyTest extends V400ServerSetup {
       Then("We should get a 200 and check all the fields")
       responseGet.code should equal(200)
 
-      val counterpartyWithMetadataJsonGet = responseGet.body.extract[CounterpartyWithMetadataJson400]
+      val counterpartyWithMetadataJsonGet = responseGet.body.extractAs[CounterpartyWithMetadataJson400]
 
       counterpartyWithMetadataJsonGet.other_account_routing_address should equal(counterpartyPostJSON.other_account_routing_address)
       counterpartyWithMetadataJsonGet.counterparty_id should equal(counterpartyId)
@@ -359,7 +360,7 @@ class CounterpartyTest extends V400ServerSetup {
         Then("We should get a 200 and check all the fields")
         responseGet.code should equal(200)
 
-        val counterpartiesWithMetadataJsonGet = responseGet.body.extract[CounterpartiesJson400]
+        val counterpartiesWithMetadataJsonGet = responseGet.body.extractAs[CounterpartiesJson400]
 
         (counterpartiesWithMetadataJsonGet.counterparties.length > 0 ) should be (true)
         counterpartiesWithMetadataJsonGet.counterparties.head.other_account_routing_address should equal(counterpartyPostJSON.other_account_routing_address)
@@ -450,11 +451,11 @@ class CounterpartyTest extends V400ServerSetup {
 
       val getResponse = makeGetRequest((accountUrl / "counterparties" / counterpartyId).GET <@ user1)
       getResponse.code should equal(400)
-      getResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
+      getResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
 
       val deleteResponse = makeDeleteRequest((accountUrl / "counterparties" / counterpartyId).DELETE <@ user1)
       deleteResponse.code should equal(400)
-      deleteResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
+      deleteResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
       stillExists(counterpartyId) should equal(true)
     }
 
@@ -465,11 +466,11 @@ class CounterpartyTest extends V400ServerSetup {
 
       val getResponse = makeGetRequest((managementUrl / "counterparties" / counterpartyId).GET <@ user1)
       getResponse.code should equal(400)
-      getResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
+      getResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
 
       val deleteResponse = makeDeleteRequest((managementUrl / "counterparties" / counterpartyId).DELETE <@ user1)
       deleteResponse.code should equal(400)
-      deleteResponse.body.extract[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
+      deleteResponse.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
       stillExists(counterpartyId) should equal(true)
 
       entitlements.foreach(Entitlement.entitlement.vend.deleteEntitlement(_))
@@ -486,7 +487,7 @@ class CounterpartyTest extends V400ServerSetup {
       val response = makePostRequest(
         (accountUrl / "transaction-request-types" / "COUNTERPARTY" / "transaction-requests").POST <@ user1, write(body))
       response.code should equal(400)
-      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
+      response.body.extractAs[ErrorMessage].message should startWith(ErrorMessages.CounterpartyNotFoundByCounterpartyId)
     }
   }
 }

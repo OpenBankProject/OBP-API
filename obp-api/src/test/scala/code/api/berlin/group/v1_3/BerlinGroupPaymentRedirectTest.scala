@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.Http4sBGv13PIS.PaymentCaller
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ErrorMessagesBG, InitiatePaymentResponseJson, StartPaymentAuthorisationJson}
@@ -119,18 +120,18 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
     val response = makePostRequest(payments.POST <@ (application1), body,
       if (withRedirects) List("TPP-Redirect-URI" -> tppRedirectUri, "TPP-Nok-Redirect-URI" -> tppNokRedirectUri) else Nil)
     response.code should equal(201)
-    (response.body.extract[InitiatePaymentResponseJson].paymentId, from, to, response)
+    (response.body.extractAs[InitiatePaymentResponseJson].paymentId, from, to, response)
   }
 
   private def startAuthorisation(paymentId: String, as: Option[(Consumer, Token)]) =
     makePostRequest((payment(paymentId) / "authorisations").POST <@ (as), "{}")
 
-  private def tppMessage(response: APIResponse) = response.body.extract[ErrorMessagesBG].tppMessages.head.text
+  private def tppMessage(response: APIResponse) = response.body.extractAs[ErrorMessagesBG].tppMessages.head.text
 
   /** A payment the caller may not address answers as one that does not exist, so ids cannot be probed. */
   private def expectUnknownPayment(response: APIResponse, paymentId: String): Unit = {
     response.code should equal(404)
-    response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("RESOURCE_UNKNOWN")
+    response.body.extractAs[ErrorMessagesBG].tppMessages.head.code should equal("RESOURCE_UNKNOWN")
     tppMessage(response) should equal(s"$InvalidTransactionRequestId Payment id: $paymentId.")
   }
 
@@ -143,16 +144,16 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       val fromBefore = balanceOf(from)
 
       Then("the payment is received, not executed, and the PSU is sent to the SCA front end")
-      val initiated = response.body.extract[InitiatePaymentResponseJson]
+      val initiated = response.body.extractAs[InitiatePaymentResponseJson]
       initiated.transactionStatus should equal(TransactionStatus.RCVD.code)
-      (response.body \ "_links" \ "scaRedirect" \ "href").extract[String] should equal(
+      (response.body \ "_links" \ "scaRedirect" \ "href").extractAs[String] should equal(
         s"https://portal.example.com/confirm-bg-payment?paymentId=$paymentId")
       balanceOf(from) should equal(fromBefore)
 
       And("the TPP reads its status with the same token")
       val status = makeGetRequest((payment(paymentId) / "status").GET <@ (application1))
       status.code should equal(200)
-      (status.body \ "transactionStatus").extract[String] should equal(TransactionStatus.RCVD.code)
+      (status.body \ "transactionStatus").extractAs[String] should equal(TransactionStatus.RCVD.code)
     }
 
     Scenario("the TPP cannot authorise the payment itself", BerlinGroupV1_3, PaymentRedirect) {
@@ -240,13 +241,13 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       val response = makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd))
 
       response.code should equal(200)
-      val shown = response.body.extract[SepaCreditTransfers]
+      val shown = response.body.extractAs[SepaCreditTransfers]
       shown.instructedAmount.amount should equal("2001")
       shown.debtorAccount.iban should equal(from.accountRouting.address)
       shown.creditorAccount.iban should equal(to.accountRouting.address)
-      (response.body \ "transactionStatus").extract[String] should equal(TransactionStatus.RCVD.code)
-      (response.body \ "_links" \ "tppRedirect" \ "href").extract[String] should equal(tppRedirectUri)
-      (response.body \ "_links" \ "tppNokRedirect" \ "href").extract[String] should equal(tppNokRedirectUri)
+      (response.body \ "transactionStatus").extractAs[String] should equal(TransactionStatus.RCVD.code)
+      (response.body \ "_links" \ "tppRedirect" \ "href").extractAs[String] should equal(tppRedirectUri)
+      (response.body \ "_links" \ "tppNokRedirect" \ "href").extractAs[String] should equal(tppNokRedirectUri)
 
       And("the TPP itself does not get those links: they are its own")
       (makeGetRequest(payment(paymentId).GET <@ (application1)).body \ "_links") should equal(JNothing)
@@ -277,7 +278,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       val response = makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd))
 
       response.code should equal(200)
-      (response.body \ "transactionStatus").extract[String] should equal(TransactionStatus.RCVD.code)
+      (response.body \ "transactionStatus").extractAs[String] should equal(TransactionStatus.RCVD.code)
       (response.body \ "_links") should equal(JNothing)
     }
 
@@ -291,13 +292,13 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       When("the PSU starts the authorisation at the front end")
       val started = startAuthorisation(paymentId, psuAtFrontEnd)
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartPaymentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartPaymentAuthorisationJson].authorisationId
 
       And("answers the challenge")
       val answered = makePutRequest((payment(paymentId) / "authorisations" / authorisationId).PUT <@ (psuAtFrontEnd),
         """{"scaAuthenticationData":"123"}""")
       answered.code should equal(200)
-      (answered.body \ "scaStatus").extract[String] should equal("finalised")
+      (answered.body \ "scaStatus").extractAs[String] should equal("finalised")
 
       Then("the money moved")
       balanceOf(from) should equal(fromBefore - BigDecimal("2001"))
@@ -306,7 +307,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       And("the TPP reads the outcome with its own token")
       val status = makeGetRequest((payment(paymentId) / "status").GET <@ (application1))
       status.code should equal(200)
-      (status.body \ "transactionStatus").extract[String] should equal(TransactionStatus.ACCP.code)
+      (status.body \ "transactionStatus").extractAs[String] should equal(TransactionStatus.ACCP.code)
     }
 
     Scenario("a PSU who may not pay from the account is refused, and does not claim the payment", BerlinGroupV1_3, PaymentRedirect) {
@@ -352,7 +353,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       setPropsValues("transactionRequests_payment_limit" -> "100000")
       val started = startAuthorisation(paymentId, psuAtFrontEnd)
       started.code should equal(201)
-      val authorisationId = started.body.extract[StartPaymentAuthorisationJson].authorisationId
+      val authorisationId = started.body.extractAs[StartPaymentAuthorisationJson].authorisationId
       setPropsValues("transactionRequests_payment_limit" -> "2000")
       val answered = makePutRequest((payment(paymentId) / "authorisations" / authorisationId).PUT <@ (psuAtFrontEnd),
         """{"scaAuthenticationData":"123"}""")
@@ -362,7 +363,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       tppMessage(answered) should include("over the payment limit")
       balanceOf(from) should equal(fromBefore)
       val status = makeGetRequest((payment(paymentId) / "status").GET <@ (application1))
-      (status.body \ "transactionStatus").extract[String] should equal(TransactionStatus.RCVD.code)
+      (status.body \ "transactionStatus").extractAs[String] should equal(TransactionStatus.RCVD.code)
     }
 
     Scenario("a PSU at the front end who may not pay from the account can neither read nor cancel the payment", BerlinGroupV1_3, PaymentRedirect) {
@@ -381,7 +382,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
       And("the payment still waits for its PSU")
       val status = makeGetRequest((payment(paymentId) / "status").GET <@ (application1))
-      (status.body \ "transactionStatus").extract[String] should equal(TransactionStatus.RCVD.code)
+      (status.body \ "transactionStatus").extractAs[String] should equal(TransactionStatus.RCVD.code)
     }
 
     Scenario("a payment is bound to one PSU only, even when a second one passed the check at the same time", BerlinGroupV1_3, PaymentRedirect) {
@@ -425,10 +426,10 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
            |}""".stripMargin
       val response = makePostRequest(payments.POST <@ (user1), body)
       response.code should equal(201)
-      response.body.extract[InitiatePaymentResponseJson].transactionStatus should equal(TransactionStatus.ACCP.code)
+      response.body.extractAs[InitiatePaymentResponseJson].transactionStatus should equal(TransactionStatus.ACCP.code)
 
       And("the front end cannot address it: it was not created for a PSU to authorise there")
-      val paymentId = response.body.extract[InitiatePaymentResponseJson].paymentId
+      val paymentId = response.body.extractAs[InitiatePaymentResponseJson].paymentId
       expectUnknownPayment(makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd)), paymentId)
     }
   }
@@ -492,7 +493,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
         val (paymentId, from, _, _) = initiateAsTpp()
         mayPayFrom(from, resourceUser1)
         val fromBefore = balanceOf(from)
-        val authorisationId = startAuthorisation(paymentId, psuAtFrontEnd).body.extract[StartPaymentAuthorisationJson].authorisationId
+        val authorisationId = startAuthorisation(paymentId, psuAtFrontEnd).body.extractAs[StartPaymentAuthorisationJson].authorisationId
         expectUnreadable(whenRecordFailsAfter(1, failure)(makePutRequest(
           (payment(paymentId) / "authorisations" / authorisationId).PUT <@ (psuAtFrontEnd), """{"scaAuthenticationData":"123"}""")))
         balanceOf(from) should equal(fromBefore)

@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.DynamicData
 
+import code.util.Inject
+
 import com.openbankproject.commons.util.ReflectUtils
 
 import org.json4s._
@@ -34,9 +36,8 @@ import com.openbankproject.commons.model.{Converter, JsonFieldReName}
 import net.liftweb.common.Box
 import java.util.Date
 import org.json4s.JObject
-import net.liftweb.util.SimpleInjector
 
-object DynamicDataProvider extends SimpleInjector {
+object DynamicDataProvider {
 
   val connectorMethodProvider = new Inject(() => buildOne) {}
 

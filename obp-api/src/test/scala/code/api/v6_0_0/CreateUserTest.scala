@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages
@@ -100,10 +101,10 @@ class CreateUserTest extends V600ServerSetup {
 
       And("The response should contain user details")
       val json = response.body
-      (json \ "user_id").extract[String] should not be empty
-      (json \ "email").extract[String] should equal(uniqueEmail)
-      (json \ "username").extract[String] should equal(uniqueUsername)
-      (json \ "provider").extract[String] should not be empty
+      (json \ "user_id").extractAs[String] should not be empty
+      (json \ "email").extractAs[String] should equal(uniqueEmail)
+      (json \ "username").extractAs[String] should equal(uniqueUsername)
+      (json \ "provider").extractAs[String] should not be empty
       
       // Clean up
       AuthUser.findByUsername(uniqueUsername).map(_.delete_!)
@@ -163,7 +164,7 @@ class CreateUserTest extends V600ServerSetup {
       response2.code should equal(409)
 
       And("The error should be OBP-20258 (DuplicateUsername)")
-      val errorMessage = response2.body.extract[ErrorMessageV600].message
+      val errorMessage = response2.body.extractAs[ErrorMessageV600].message
       errorMessage should include("OBP-20258")
       errorMessage should include("Duplicate Username")
       errorMessage should not include("OBP-10001")
@@ -182,7 +183,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be OBP-10001 (InvalidJsonFormat)")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include("OBP-10001")
       errorMessage should include("Incorrect json format")
     }
@@ -204,7 +205,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be OBP-10001 (InvalidJsonFormat)")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include("OBP-10001")
     }
 
@@ -225,7 +226,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be OBP-10001 (InvalidJsonFormat)")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include("OBP-10001")
     }
 
@@ -246,7 +247,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be OBP-10001 (InvalidJsonFormat)")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include("OBP-10001")
     }
 
@@ -267,7 +268,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be OBP-10001 (InvalidJsonFormat)")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include("OBP-10001")
     }
 
@@ -288,7 +289,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be OBP-10001 (InvalidJsonFormat)")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include("OBP-10001")
     }
 
@@ -309,7 +310,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be InvalidStrongPasswordFormat")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include(InvalidStrongPasswordFormat)
       errorMessage should not include("OBP-10001")
     }
@@ -331,7 +332,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be InvalidStrongPasswordFormat")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include(InvalidStrongPasswordFormat)
     }
 
@@ -352,7 +353,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be InvalidStrongPasswordFormat")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include(InvalidStrongPasswordFormat)
     }
 
@@ -373,7 +374,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be InvalidStrongPasswordFormat")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include(InvalidStrongPasswordFormat)
     }
 
@@ -394,7 +395,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be InvalidStrongPasswordFormat")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include(InvalidStrongPasswordFormat)
     }
 
@@ -415,7 +416,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should indicate validation failure")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include("OBP-")
     }
 
@@ -436,7 +437,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should indicate validation failure")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include("OBP-")
     }
 
@@ -458,7 +459,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(400)
 
       And("The error should be InvalidStrongPasswordFormat")
-      val errorMessage = response.body.extract[ErrorMessageV600].message
+      val errorMessage = response.body.extractAs[ErrorMessageV600].message
       errorMessage should include(InvalidStrongPasswordFormat)
     }
 
@@ -483,7 +484,7 @@ class CreateUserTest extends V600ServerSetup {
       response.code should equal(201)
       
       And("The user should be created successfully")
-      (response.body \ "username").extract[String] should equal(uniqueUsername)
+      (response.body \ "username").extractAs[String] should equal(uniqueUsername)
       
       // Clean up
       AuthUser.findByUsername(uniqueUsername).map(_.delete_!)

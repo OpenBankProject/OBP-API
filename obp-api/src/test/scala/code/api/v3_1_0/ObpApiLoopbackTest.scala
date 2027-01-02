@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.util.ErrorMessages.{MandatoryPropertyIsNotSet, NotImplemented}
 import org.json4s.jvalue2extractable
 import code.api.v3_1_0.Http4s310.Implementations3_1_0
@@ -55,7 +56,7 @@ class ObpApiLoopbackTest extends V310ServerSetup {
       val connectorVersion = code.api.Constant.CONNECTOR.openOrThrowException(s"$MandatoryPropertyIsNotSet The missing props is 'connector'")
       val errorMessage = s"${NotImplemented}"
       And("error should be " + errorMessage)
-      response310.body.extract[ErrorMessage].message should equal (errorMessage)
+      response310.body.extractAs[ErrorMessage].message should equal (errorMessage)
     }
     
   }

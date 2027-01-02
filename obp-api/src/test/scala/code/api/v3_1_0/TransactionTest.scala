@@ -25,6 +25,7 @@ TESOBE (http://www.tesobe.com/)
 */
 package code.api.v3_1_0
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import org.json4s._
 import code.api.Constant._
 import com.openbankproject.commons.model.ErrorMessage
@@ -112,7 +113,7 @@ class TransactionTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     Scenario("We will Get Transaction by Id - user is logged in", ApiEndpoint1, VersionOfApi) {
       When("We make a request v3.1.0")
@@ -124,7 +125,7 @@ class TransactionTest extends V310ServerSetup {
       val response310 = makeGetRequest(request310)
       Then("We should get a 200")
       response310.code should equal(200)
-      response310.body.extract[TransactionRequestWithChargeJSONs210]
+      response310.body.extractAs[TransactionRequestWithChargeJSONs210]
     }
     // an attribute is shown on a view only when its Attribute Definition lists that view
     Scenario("We will Get Transaction by Id - only attributes defined as seen on the view are returned", ApiEndpoint4, VersionOfApi) {
@@ -147,7 +148,7 @@ class TransactionTest extends V310ServerSetup {
       val response310 = makeGetRequest(request310)
       Then("We should get a 200 with only the attribute defined for the owner view")
       response310.code should equal(200)
-      val attributeNames = response310.body.extract[TransactionJsonV300].transaction_attributes.map(_.name)
+      val attributeNames = response310.body.extractAs[TransactionJsonV300].transaction_attributes.map(_.name)
       attributeNames should contain (shownName)
       attributeNames should not contain (hiddenName)
     }
@@ -161,7 +162,7 @@ class TransactionTest extends V310ServerSetup {
       Then("We should get a 401")
       response310.code should equal(401)
       And("error should be " + AuthenticatedUserIsRequired)
-      response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
+      response310.body.extractAs[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
     
     Scenario("We will test saveHistoricalTransaction --user is not Login, but no Role", ApiEndpoint2, VersionOfApi) {
@@ -182,7 +183,7 @@ class TransactionTest extends V310ServerSetup {
       
       Then("We should get a 201")
       response310.code should equal(201)
-      val responseJson = response310.body.extract[PostHistoricalTransactionResponseJson]
+      val responseJson = response310.body.extractAs[PostHistoricalTransactionResponseJson]
       responseJson.value should be(postJsonAccount.value)
       responseJson.description should be(postJsonAccount.description)
       responseJson.transaction_id.length > 0 should be (true)
@@ -196,12 +197,12 @@ class TransactionTest extends V310ServerSetup {
       val requestGetAccount1 = (v510Request /"my" / "banks" / bankId1/ "accounts" / bankAccountId1 / "account").GET <@ (user1)
       val httpResponseGetAccount1 = makeGetRequest(requestGetAccount1)
       httpResponseGetAccount1.code should equal(200)
-      val accountI1Balance = (httpResponseGetAccount1.body \ "balance" \ "amount").extract[String]
+      val accountI1Balance = (httpResponseGetAccount1.body \ "balance" \ "amount").extractAs[String]
 
       val requestGetAccount2 = (v510Request /"my" / "banks" / bankId2/ "accounts" / bankAccountId2 / "account").GET <@ (user1)
       val httpResponseGetAccount2 = makeGetRequest(requestGetAccount2)
       httpResponseGetAccount2.code should equal(200)
-      val accountI2Balance= (httpResponseGetAccount2.body \ "balance" \ "amount").extract[String]
+      val accountI2Balance= (httpResponseGetAccount2.body \ "balance" \ "amount").extractAs[String]
       
       
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateHistoricalTransaction.toString)
@@ -211,7 +212,7 @@ class TransactionTest extends V310ServerSetup {
 
       Then("We should get a 201")
       response310.code should equal(201)
-      val responseJson = response310.body.extract[PostHistoricalTransactionResponseJson]
+      val responseJson = response310.body.extractAs[PostHistoricalTransactionResponseJson]
       responseJson.value should be(postJsonAccount.value)
       responseJson.description should be(postJsonAccount.description)
       responseJson.transaction_id.length > 0 should be (true)
@@ -219,12 +220,12 @@ class TransactionTest extends V310ServerSetup {
       val requestGetAccount1After = (v510Request /"my" / "banks" / bankId1/ "accounts" / bankAccountId1 / "account").GET <@ (user1)
       val httpResponseGetAccount1After = makeGetRequest(requestGetAccount1)
       httpResponseGetAccount1After.code should equal(200)
-      val accountI1BalanceAfter = (httpResponseGetAccount1After.body \ "balance" \ "amount").extract[String]
+      val accountI1BalanceAfter = (httpResponseGetAccount1After.body \ "balance" \ "amount").extractAs[String]
 
       val requestGetAccount2After = (v510Request /"my" / "banks" / bankId2/ "accounts" / bankAccountId2 / "account").GET <@ (user1)
       val httpResponseGetAccount2After = makeGetRequest(requestGetAccount2)
       httpResponseGetAccount2After.code should equal(200)
-      val accountI2BalanceAfter= (httpResponseGetAccount2After.body \ "balance" \ "amount").extract[String]
+      val accountI2BalanceAfter= (httpResponseGetAccount2After.body \ "balance" \ "amount").extractAs[String]
 
       (BigDecimal(accountI1BalanceAfter) - BigDecimal(accountI1Balance)) should be (BigDecimal(-1000)) 
       (BigDecimal(accountI2BalanceAfter) - BigDecimal(accountI2Balance)) should be (BigDecimal(1000)) 
@@ -235,9 +236,9 @@ class TransactionTest extends V310ServerSetup {
       val getTransactionbyIdResponse = makeGetRequest(getTransactionbyIdRequest)
 
       getTransactionbyIdResponse.code should equal(200)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].id should be(transactionNewId)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].details.`type` should be(postJsonAccount.`type`)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].details.description should be(postJsonAccount.description)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].id should be(transactionNewId)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].details.`type` should be(postJsonAccount.`type`)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].details.description should be(postJsonAccount.description)
       
     }
 
@@ -249,12 +250,12 @@ class TransactionTest extends V310ServerSetup {
       val requestGetAccount1 = (v510Request /"my" / "banks" / bankId1/ "accounts" / bankAccountId1 / "account").GET <@ (user1)
       val httpResponseGetAccount1 = makeGetRequest(requestGetAccount1)
       httpResponseGetAccount1.code should equal(200)
-      val accountI1Balance = (httpResponseGetAccount1.body \ "balance" \ "amount").extract[String]
+      val accountI1Balance = (httpResponseGetAccount1.body \ "balance" \ "amount").extractAs[String]
 
       val requestGetAccount2 = (v510Request /"my" / "banks" / bankId2/ "accounts" / bankAccountId2 / "account").GET <@ (user1)
       val httpResponseGetAccount2 = makeGetRequest(requestGetAccount2)
       httpResponseGetAccount2.code should equal(200)
-      val accountI2Balance= (httpResponseGetAccount2.body \ "balance" \ "amount").extract[String]
+      val accountI2Balance= (httpResponseGetAccount2.body \ "balance" \ "amount").extractAs[String]
 
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateHistoricalTransaction.toString)
@@ -277,7 +278,7 @@ class TransactionTest extends V310ServerSetup {
 
       Then("We should get a 201")
       response310.code should equal(201)
-      val responseJson = response310.body.extract[PostHistoricalTransactionResponseJson]
+      val responseJson = response310.body.extractAs[PostHistoricalTransactionResponseJson]
       responseJson.value should be(postJsonAccount.value)
       responseJson.description should be(postJsonAccount.description)
       responseJson.transaction_id.length > 0 should be (true)
@@ -285,12 +286,12 @@ class TransactionTest extends V310ServerSetup {
       val requestGetAccount1After = (v510Request /"my" / "banks" / bankId1/ "accounts" / bankAccountId1 / "account").GET <@ (user1)
       val httpResponseGetAccount1After = makeGetRequest(requestGetAccount1)
       httpResponseGetAccount1After.code should equal(200)
-      val accountI1BalanceAfter = (httpResponseGetAccount1After.body \ "balance" \ "amount").extract[String]
+      val accountI1BalanceAfter = (httpResponseGetAccount1After.body \ "balance" \ "amount").extractAs[String]
 
       val requestGetAccount2After = (v510Request /"my" / "banks" / bankId2/ "accounts" / bankAccountId2 / "account").GET <@ (user1)
       val httpResponseGetAccount2After = makeGetRequest(requestGetAccount2)
       httpResponseGetAccount2After.code should equal(200)
-      val accountI2BalanceAfter= (httpResponseGetAccount2After.body \ "balance" \ "amount").extract[String]
+      val accountI2BalanceAfter= (httpResponseGetAccount2After.body \ "balance" \ "amount").extractAs[String]
 
       (BigDecimal(accountI1BalanceAfter) - BigDecimal(accountI1Balance)) should be (BigDecimal(-1000))
       (BigDecimal(accountI2BalanceAfter) - BigDecimal(accountI2Balance)) should be (BigDecimal(1000))
@@ -301,9 +302,9 @@ class TransactionTest extends V310ServerSetup {
       val getTransactionbyIdResponse = makeGetRequest(getTransactionbyIdRequest)
 
       getTransactionbyIdResponse.code should equal(200)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].id should be(transactionNewId)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].details.`type` should be(postJsonAccount.`type`)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].details.description should be(postJsonAccount.description)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].id should be(transactionNewId)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].details.`type` should be(postJsonAccount.`type`)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].details.description should be(postJsonAccount.description)
     }
 
     Scenario("We will test saveHistoricalTransaction -- counterparty  --> account", ApiEndpoint2, VersionOfApi) {
@@ -314,12 +315,12 @@ class TransactionTest extends V310ServerSetup {
       val requestGetAccount1 = (v510Request /"my" / "banks" / bankId1/ "accounts" / bankAccountId1 / "account").GET <@ (user1)
       val httpResponseGetAccount1 = makeGetRequest(requestGetAccount1)
       httpResponseGetAccount1.code should equal(200)
-      val accountI1Balance = (httpResponseGetAccount1.body \ "balance" \ "amount").extract[String]
+      val accountI1Balance = (httpResponseGetAccount1.body \ "balance" \ "amount").extractAs[String]
 
       val requestGetAccount2 = (v510Request /"my" / "banks" / bankId2/ "accounts" / bankAccountId2 / "account").GET <@ (user1)
       val httpResponseGetAccount2 = makeGetRequest(requestGetAccount2)
       httpResponseGetAccount2.code should equal(200)
-      val accountI2Balance= (httpResponseGetAccount2.body \ "balance" \ "amount").extract[String]
+      val accountI2Balance= (httpResponseGetAccount2.body \ "balance" \ "amount").extractAs[String]
 
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateHistoricalTransaction.toString)
@@ -340,7 +341,7 @@ class TransactionTest extends V310ServerSetup {
 
       Then("We should get a 201")
       response310.code should equal(201)
-      val responseJson = response310.body.extract[PostHistoricalTransactionResponseJson]
+      val responseJson = response310.body.extractAs[PostHistoricalTransactionResponseJson]
       responseJson.value should be(postJsonAccount.value)
       responseJson.description should be(postJsonAccount.description)
       responseJson.transaction_id.length > 0 should be (true)
@@ -348,12 +349,12 @@ class TransactionTest extends V310ServerSetup {
       val requestGetAccount1After = (v510Request /"my" / "banks" / bankId1/ "accounts" / bankAccountId1 / "account").GET <@ (user1)
       val httpResponseGetAccount1After = makeGetRequest(requestGetAccount1)
       httpResponseGetAccount1After.code should equal(200)
-      val accountI1BalanceAfter = (httpResponseGetAccount1After.body \ "balance" \ "amount").extract[String]
+      val accountI1BalanceAfter = (httpResponseGetAccount1After.body \ "balance" \ "amount").extractAs[String]
 
       val requestGetAccount2After = (v510Request /"my" / "banks" / bankId2/ "accounts" / bankAccountId2 / "account").GET <@ (user1)
       val httpResponseGetAccount2After = makeGetRequest(requestGetAccount2)
       httpResponseGetAccount2After.code should equal(200)
-      val accountI2BalanceAfter= (httpResponseGetAccount2After.body \ "balance" \ "amount").extract[String]
+      val accountI2BalanceAfter= (httpResponseGetAccount2After.body \ "balance" \ "amount").extractAs[String]
 
       (BigDecimal(accountI1BalanceAfter) - BigDecimal(accountI1Balance)) should be (BigDecimal(-1000))
       (BigDecimal(accountI2BalanceAfter) - BigDecimal(accountI2Balance)) should be (BigDecimal(1000))
@@ -364,9 +365,9 @@ class TransactionTest extends V310ServerSetup {
       val getTransactionbyIdResponse = makeGetRequest(getTransactionbyIdRequest)
 
       getTransactionbyIdResponse.code should equal(200)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].id should be(transactionNewId)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].details.`type` should be(postJsonAccount.`type`)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].details.description should be(postJsonAccount.description)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].id should be(transactionNewId)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].details.`type` should be(postJsonAccount.`type`)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].details.description should be(postJsonAccount.description)
     }
 
     Scenario("We will test saveHistoricalTransaction -- counterparty  --> counterparty", ApiEndpoint2, VersionOfApi) {
@@ -377,12 +378,12 @@ class TransactionTest extends V310ServerSetup {
       val requestGetAccount1 = (v510Request /"my" / "banks" / bankId1/ "accounts" / bankAccountId1 / "account").GET <@ (user1)
       val httpResponseGetAccount1 = makeGetRequest(requestGetAccount1)
       httpResponseGetAccount1.code should equal(200)
-      val accountI1Balance = (httpResponseGetAccount1.body \ "balance" \ "amount").extract[String]
+      val accountI1Balance = (httpResponseGetAccount1.body \ "balance" \ "amount").extractAs[String]
 
       val requestGetAccount2 = (v510Request /"my" / "banks" / bankId2/ "accounts" / bankAccountId2 / "account").GET <@ (user1)
       val httpResponseGetAccount2 = makeGetRequest(requestGetAccount2)
       httpResponseGetAccount2.code should equal(200)
-      val accountI2Balance= (httpResponseGetAccount2.body \ "balance" \ "amount").extract[String]
+      val accountI2Balance= (httpResponseGetAccount2.body \ "balance" \ "amount").extractAs[String]
 
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateHistoricalTransaction.toString)
@@ -406,7 +407,7 @@ class TransactionTest extends V310ServerSetup {
 
       Then("We should get a 201")
       response310.code should equal(201)
-      val responseJson = response310.body.extract[PostHistoricalTransactionResponseJson]
+      val responseJson = response310.body.extractAs[PostHistoricalTransactionResponseJson]
       responseJson.value should be(postJsonAccount.value)
       responseJson.description should be(postJsonAccount.description)
       responseJson.transaction_id.length > 0 should be (true)
@@ -414,12 +415,12 @@ class TransactionTest extends V310ServerSetup {
       val requestGetAccount1After = (v510Request /"my" / "banks" / bankId1/ "accounts" / bankAccountId1 / "account").GET <@ (user1)
       val httpResponseGetAccount1After = makeGetRequest(requestGetAccount1)
       httpResponseGetAccount1After.code should equal(200)
-      val accountI1BalanceAfter = (httpResponseGetAccount1After.body \ "balance" \ "amount").extract[String]
+      val accountI1BalanceAfter = (httpResponseGetAccount1After.body \ "balance" \ "amount").extractAs[String]
 
       val requestGetAccount2After = (v510Request /"my" / "banks" / bankId2/ "accounts" / bankAccountId2 / "account").GET <@ (user1)
       val httpResponseGetAccount2After = makeGetRequest(requestGetAccount2)
       httpResponseGetAccount2After.code should equal(200)
-      val accountI2BalanceAfter= (httpResponseGetAccount2After.body \ "balance" \ "amount").extract[String]
+      val accountI2BalanceAfter= (httpResponseGetAccount2After.body \ "balance" \ "amount").extractAs[String]
 
       (BigDecimal(accountI1BalanceAfter) - BigDecimal(accountI1Balance)) should be (BigDecimal(-1000))
       (BigDecimal(accountI2BalanceAfter) - BigDecimal(accountI2Balance)) should be (BigDecimal(1000))
@@ -430,9 +431,9 @@ class TransactionTest extends V310ServerSetup {
       val getTransactionbyIdResponse = makeGetRequest(getTransactionbyIdRequest)
 
       getTransactionbyIdResponse.code should equal(200)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].id should be(transactionNewId)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].details.`type` should be(postJsonAccount.`type`)
-      getTransactionbyIdResponse.body.extract[TransactionJsonV300].details.description should be(postJsonAccount.description)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].id should be(transactionNewId)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].details.`type` should be(postJsonAccount.`type`)
+      getTransactionbyIdResponse.body.extractAs[TransactionJsonV300].details.description should be(postJsonAccount.description)
     }
     
     Scenario(s"We will test saveHistoricalTransaction --counterparty- test error: $InvalidJsonFormat", ApiEndpoint2, VersionOfApi) {

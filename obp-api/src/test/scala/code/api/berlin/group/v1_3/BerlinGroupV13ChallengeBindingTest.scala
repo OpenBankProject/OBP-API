@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import com.openbankproject.commons.util.ClassTagExtraction.*
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{InitiatePaymentResponseJson, StartConsentAuthorisationJson, StartPaymentAuthorisationJson}
 import code.api.util.APIUtil
@@ -93,14 +94,14 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
          |}""".stripMargin
     val response = makePostRequest((V1_3_BG / payments / sepa).POST <@ (user1), body)
     response.code should equal(201)
-    response.body.extract[InitiatePaymentResponseJson].paymentId
+    response.body.extractAs[InitiatePaymentResponseJson].paymentId
   }
 
   private def startPaymentAuthorisation(paymentId: String): String = {
     val response = makePostRequest((V1_3_BG / payments / sepa / paymentId / "authorisations").POST <@ (user1),
       StartAuthorisationBody)
     response.code should equal(201)
-    response.body.extract[StartPaymentAuthorisationJson].authorisationId
+    response.body.extractAs[StartPaymentAuthorisationJson].authorisationId
   }
 
   private def startConsentAuthorisation(consentId: String): APIResponse =
@@ -110,7 +111,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
   private def paymentStatusOf(paymentId: String): String = {
     val response = makeGetRequest((V1_3_BG / payments / sepa / paymentId / "status").GET <@ (user1))
     response.code should equal(200)
-    (response.body \ "transactionStatus").extract[String]
+    (response.body \ "transactionStatus").extractAs[String]
   }
 
   Feature("a challenge only answers for the resource it was raised for") {
@@ -144,7 +145,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       val consentAuthorisation = startConsentAuthorisation(consentId)
       consentAuthorisation.code should equal(201)
-      val authorisationOfConsent = consentAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationOfConsent = consentAuthorisation.body.extractAs[StartConsentAuthorisationJson].authorisationId
       val debited = ibanAccounts.head
       val balanceBefore = balanceOf(debited)
 
@@ -174,7 +175,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentA = createUnclaimedBerlinGroupConsent().consentId
       val consentB = createUnclaimedBerlinGroupConsent().consentId
-      val authorisationOfB = startConsentAuthorisation(consentB).body.extract[StartConsentAuthorisationJson].authorisationId
+      val authorisationOfB = startConsentAuthorisation(consentB).body.extractAs[StartConsentAuthorisationJson].authorisationId
 
       val response = makeGetRequest((V1_3_BG / "consents" / consentA / "authorisations" / authorisationOfB).GET <@ (user1))
 

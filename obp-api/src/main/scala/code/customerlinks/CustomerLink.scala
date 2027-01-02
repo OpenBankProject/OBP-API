@@ -27,15 +27,16 @@ TESOBE (http://www.tesobe.com/)
 
 package code.customerlinks
 
+import code.util.Inject
+
 import java.util.Date
 
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
 
-object CustomerLinkX extends SimpleInjector {
+object CustomerLinkX {
 
   val customerLink = new Inject(() => buildOne) {}
 
